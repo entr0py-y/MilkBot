@@ -22,6 +22,14 @@ export function readMessage(message) {
   }
 }
 
+/** Reads "hinglish", "weebmode=on" or both. Null when there is anything else in it. */
+function readOptions(text) {
+  const weeb = /\bweeb\s*mode\s*[=:]?\s*(on|off)\b/i
+  const language = /\b(hinglish|english)\b/i
+  if (text.replace(weeb, '').replace(language, '').replace(/[\s,]+/g, '')) return null
+  return { language: text.match(language)?.[1].toLowerCase(), weeb: text.match(weeb)?.[1].toLowerCase() }
+}
+
 /**
  * Decides whether to answer.
  * `me` is the bot account and `owner` the ids of the owner's number.
@@ -59,16 +67,16 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     const people = mentions.filter(id => !mine.includes(id))
     const quotedPerson = userIds(context?.quotedMessage && context.participant).filter(id => !mine.includes(id))
     const targets = people.length ? people : rest ? [] : quotedPerson
-    // "/register hinglish" or "/register english" picks the group's language.
-    const language = rest.match(/^(hinglish|english)$/i)?.[1].toLowerCase()
-    const number = people.length || language ? '' : rest.replace(/\D/g, '')
+    const options = people.length || !rest ? null : readOptions(rest)
+    const number = people.length || options ? '' : rest.replace(/\D/g, '')
     return {
       admin: admin.toLowerCase(),
       targets,
       number,
-      language,
-      // On its own in a group (optionally with a language), the command is about the group.
-      wholeGroup: isGroup && !targets.length && (!rest || Boolean(language))
+      language: options?.language,
+      weeb: options?.weeb,
+      // On its own in a group (optionally with a language or weeb mode), the command is about the group.
+      wholeGroup: isGroup && !targets.length && (!rest || Boolean(options))
     }
   }
   if (isGroup && !isGroupOn) return null
@@ -81,6 +89,8 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
   return {
     prompt,
     isOwner,
+    // An untagged reply in a group may be about the bot, or meant for the others, so it still has to be judged.
+    addressed: calledDirectly || mentioned,
     quotedText: quoted?.text ?? '',
     // The message's own media comes first, then the media it replies to.
     attachments: [media, quoted?.media].filter(Boolean)

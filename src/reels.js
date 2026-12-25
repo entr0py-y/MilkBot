@@ -48,7 +48,8 @@ export async function downloadReel(link) {
       '--ignore-config', '--no-playlist', '--no-warnings', '--quiet',
       '--max-filesize', String(MAX_BYTES),
       // H.264 plays everywhere. 720p keeps the file small enough to send quickly.
-      '-f', 'bv*[vcodec^=avc][height<=720]+ba[ext=m4a]/b[ext=mp4][height<=720]/bv*[ext=mp4][height<=720]/b[height<=720]',
+      // -S res counts the short side, so tall videos count as 720p too.
+      '-f', 'bv*[vcodec^=avc]+ba[ext=m4a]/b[ext=mp4]/bv*[vcodec^=avc]/bv*[ext=mp4]/b', '-S', 'res:720',
       '--merge-output-format', 'mp4', '--postprocessor-args', 'Merger+ffmpeg_o:-movflags +faststart',
       '-o', path.join(dir, 'video.%(ext)s'), '--', url
     ], { timeout: 120_000 })
@@ -64,6 +65,7 @@ export async function downloadReel(link) {
     const reason = error.stderr.trim().split('\n').at(-1) || error.message
     console.error('yt-dlp:', reason)
     if (error.code === 'ENOENT') throw new Error('The downloader is not installed.')
+    if (/requested format/i.test(error.stderr)) throw new Error('That video only comes in a format phones cannot play.')
     if (/no video/i.test(error.stderr)) throw new Error('That link has no video in it.')
     if (/login|private|sign in|age|members only|rate.?limit|not available|empty media|unsupported url/i.test(error.stderr)) {
       throw new Error('That video is private, age-restricted or blocked, or the site is limiting downloads right now.')

@@ -30,6 +30,10 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 
 `sh phone/bot` starts the bot and restarts it after a crash. It also takes `stop`, `restart`, `status` and `log`. Run the bot in one place only: two copies of the same WhatsApp login disconnect each other.
 
+## Weeb mode
+
+`/register weebmode=on` in a group or private chat makes the bot answer goodbyes and things it agrees with using a sticker instead of text. The stickers are in `data/weeb`, which is not in this repo: `stickers.json` maps each name to what it shows and when it fits, like `"sleeping-kitten": "fast asleep in bed. good night"`, next to `sleeping-kitten.webp`. Gemini picks by description. Restart the bot after changing them.
+
 ## Good to know
 
 - In groups the bot is silent until the owner sends `/register` there. `/unregister` silences it again.

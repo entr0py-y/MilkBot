@@ -71,6 +71,17 @@ const TOOLS = [
   }
 ]
 
+const weebTool = choices => ({
+  type: 'function',
+  name: 'react_with_sticker',
+  description: `Reply with one of your stickers instead of text. Only when they are wrapping up the conversation, or when all you would say is that you agree, and only if a sticker matches what they actually said. Match the topic first (exams, food, bath, sleep), then the feeling. If none really fits, answer in text.\nStickers:\n${choices.map(({ name, when }) => `${name}: ${when}`).join('\n')}`,
+  parameters: {
+    type: 'object',
+    properties: { sticker: { type: 'string', enum: choices.map(({ name }) => name) } },
+    required: ['sticker']
+  }
+})
+
 export function createGemini(client = new GoogleGenAI({
   apiKey: config.apiKey,
   httpOptions: { apiVersion: 'v1beta', timeout: 90_000 }
@@ -130,8 +141,66 @@ export function createGemini(client = new GoogleGenAI({
       return Number(JSON.parse(interaction.output_text).start_seconds)
     },
 
+    /** Whether an untagged reply in a group is meant for the bot, and not just about it. When unsure, it isn't. */
+    async isForBot({ text, repliedTo }) {
+      const interaction = await askModel({
+        store: false,
+        system_instruction: `You judge messages in a WhatsApp group of Indian friends who write English, Hindi and Hinglish. The group has a bot. Someone replied to one of the bot's messages without tagging it. People often use replies to talk to EACH OTHER about what the bot sent.
+
+for_bot is true only when the bot is the one being spoken to:
+- a request or command it can carry out: "make it a sticker", "send another", "ab iska sticker bana", "download this"
+- a question that continues what the bot said: "why", "and capital of chile?", "kaise"
+- talking back to it in second person: "you're wrong", "your taste is worse", "tu pagal hai kya", "shut up", "thanks"
+
+for_bot is false when it is:
+- a comment about the bot in third person: "full discord type bot hai", "this bot is crazy", "kitna fast reply karta hai", "isko kaun laya"
+- a reaction with nothing to answer: "lmao", "😂😂", "nice", "op", "bruh"
+- about the people or things in a photo or video, asked to friends: "ye kaun hai", "ye kaha hai", "Sagar ye tu hai kya"
+- said to another person by name
+If you can't tell, it is false.`,
+        input: `The bot had sent: ${repliedTo}\nThe reply: ${JSON.stringify(text.slice(0, 1000))}`,
+        response_format: {
+          type: 'text', mime_type: 'application/json',
+          schema: { type: 'object', properties: { for_bot: { type: 'boolean' } }, required: ['for_bot'] }
+        },
+        generation_config: { thinking_level: 'low' }
+      })
+      return JSON.parse(interaction.output_text).for_bot === true
+    },
+
+    /** Chooses the sticker that best answers a sticker someone sent. Always returns one of `choices`. */
+    async answerSticker({ chatId, media, choices, quotedText }) {
+      const history = histories.get(chatId) ?? []
+      const interaction = await askModel({
+        store: false,
+        system_instruction: `You are chatting with friends on WhatsApp by trading stickers. Someone just sent you a sticker. Work out what it says: the feeling, any words on it, and what it means after the last messages. Then pick the one sticker from your collection that a funny friend would send back. Usually that is a reaction to it, like laughing at something funny, blushing at flirting, being offended by an insult, or comforting someone sad. Matching the same mood works too. An animated sticker is shown as three frames.\nYour stickers:\n${choices.map(({ name, when }) => `${name}: ${when}`).join('\n')}`,
+        input: [
+          // Only what was said. Earlier tool calls would need their tools declared again.
+          ...history.flat().filter(({ type }) => type === 'user_input' || type === 'model_output'),
+          { type: 'user_input', content: [...media, { type: 'text', text: quotedText ? `They sent this sticker as a reply to: ${JSON.stringify(quotedText.slice(0, 500))}` : 'They sent this sticker.' }] }
+        ],
+        response_format: {
+          type: 'text', mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              meaning: { type: 'string', description: 'What their sticker says, in under 12 words.' },
+              sticker: { type: 'string', enum: choices.map(({ name }) => name) }
+            },
+            required: ['meaning', 'sticker']
+          }
+        },
+        generation_config: { thinking_level: 'low' }
+      })
+      const { meaning, sticker } = JSON.parse(interaction.output_text)
+      if (!choices.some(({ name }) => name === sticker)) throw new Error('Gemini picked a sticker that does not exist.')
+      const turn = [{ type: 'user_input', content: [{ type: 'text', text: `[They sent a sticker: ${meaning}. You answered it with a sticker.]` }] }]
+      histories.set(chatId, [...history, turn].slice(-MAX_TURNS))
+      return sticker
+    },
+
     /** Runs one turn. `runTool(name, args)` performs an action and returns a short result. */
-    async chat({ chatId, language, text, media, runTool }) {
+    async chat({ chatId, language, weeb, text, media, runTool }) {
       const history = histories.get(chatId) ?? []
       const turn = [{ type: 'user_input', content: [...media, { type: 'text', text }] }]
       let reply = ''
@@ -140,9 +209,9 @@ export function createGemini(client = new GoogleGenAI({
         const interaction = await askModel({
           // Chats are not kept on Google's side for later retrieval, so the history is sent each time.
           store: false,
-          system_instruction: systemPrompt(language),
+          system_instruction: systemPrompt(language, Boolean(weeb?.length)),
           input: [...history.flat(), ...turn],
-          tools,
+          tools: weeb?.length ? [...tools, weebTool(weeb)] : tools,
           generation_config: { thinking_level: 'low' }
         })
         turn.push(...interaction.steps)

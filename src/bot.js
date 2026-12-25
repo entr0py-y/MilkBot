@@ -1,24 +1,29 @@
-import { imageToSticker, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
+import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
+import { labelSticker } from './label.js'
 import { downloadReel } from './reels.js'
 import { downloadSound, searchSounds } from './sounds.js'
 import { HELP, LINES } from './voice.js'
+import { createWeebStickers } from './weeb.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
 
+// Replies that only say "I agree". In weeb mode a sticker says it instead.
+const JUST_AGREES = /^(?:fr+|for real|true|facts|real|same|exactly|agreed|yep|yeah|sahi(?: baat)?(?: hai)?|sach)(?: fr| bro| bhai| tbh)*\W*$/i
+
 // The caption renderer turns emojis into white blobs.
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchReel = downloadReel }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchReel = downloadReel, weebStickers = createWeebStickers() }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
   let soundCount = 0
 
-  return async function handle({ chatId, request, send, download, language = 'english' }) {
-    const { prompt, isOwner, quotedText, attachments } = request
+  return async function handle({ chatId, request, send, download, language = 'english', weeb = false }) {
+    const { prompt, isOwner, quotedText, attachments, addressed = true } = request
 
     const command = prompt.toLowerCase()
     if (command === 'help' || command === '/help' || (!command && !attachments.length && !quotedText)) return send({ text: HELP })
@@ -30,6 +35,16 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     if (isOwner && command === 'forget') {
       gemini.forget(chatId)
       return send({ text: LINES.forgotten })
+    }
+
+    // A sticker is always answered, but a written reply without a tag may just be friends talking about the bot.
+    if (!addressed && prompt) {
+      const repliedTo = quotedText ? JSON.stringify(quotedText.slice(0, 1000)) : `a ${attachments.at(-1)?.kind ?? 'message'}`
+      const forBot = await gemini.isForBot({ text: prompt, repliedTo }).catch(error => {
+        console.error('Could not tell if a reply was for the bot:', error.message)
+        return false
+      })
+      if (!forBot) return
     }
 
     if (attachments.some(({ bytes }) => bytes > MAX_MEDIA_BYTES)) return send({ text: LINES.tooBig })
@@ -93,12 +108,21 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         audio = await toOpus(sound.audio, await pickPart(sound, { start, seconds, part }))
       }
 
+      sticker = labelSticker(sticker)
       await send({ sticker, ...(audio && { sound: audio }) })
       lastStickers.set(chatId, sticker)
       return audio ? 'Sticker with sound sent.' : 'Sticker sent.'
     }
 
+    const collection = weebStickers.choices(chatId)
+    const choices = weeb ? collection : []
+    let reacted = false
     const actions = {
+      async react_with_sticker({ sticker }) {
+        await send({ sticker: labelSticker(weebStickers.read(chatId, sticker)) })
+        reacted = true
+        return 'Sticker sent.'
+      },
       make_sticker: makeSticker,
       async find_sound({ query }) {
         const results = await search(query)
@@ -115,6 +139,13 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         await send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: false })
         return 'Sound sent.'
       },
+      async send_reel({ url }) {
+        const data = await fetchReel(url)
+        await send({ video: data, mimetype: 'video/mp4' })
+        // So "make it a sticker" works on the video that was just sent.
+        lastVisuals.set(chatId, { at: Date.now(), attachment: { kind: 'video', mimetype: 'video/mp4', bytes: data.length, data } })
+        return 'Video sent.'
+      },
       async send_poll({ question, options, allow_multiple }) {
         const values = [...new Set(options.map(option => String(option).trim()).filter(Boolean))].slice(0, 12)
         if (values.length < 2) throw new Error('A poll needs at least 2 different options.')
@@ -129,7 +160,13 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       if (attachment === attachments.find(isVisual)) lastVisuals.set(chatId, { at: Date.now(), attachment: { ...attachment, data } })
       if (attachment.kind === 'audio') media.push({ type: 'audio', mime_type: attachment.mimetype.split(';')[0] || 'audio/ogg', data: data.toString('base64') })
       else if (attachment.kind === 'video') media.push({ type: 'video', mime_type: 'video/mp4', data: data.toString('base64') })
-      else media.push({ type: 'image', mime_type: 'image/jpeg', data: (await toModelImage(data)).toString('base64') })
+      else media.push({ type: 'image', mime_type: 'image/jpeg', data: (await (attachment.kind === 'sticker' ? stickerPreview : toModelImage)(data)).toString('base64') })
+    }
+
+    // A sticker on its own is answered with a sticker, never with text.
+    if (!prompt && attachments[0]?.kind === 'sticker' && collection.length) {
+      const name = await gemini.answerSticker({ chatId, media: media.slice(0, 1), choices: collection, quotedText })
+      return send({ sticker: labelSticker(weebStickers.read(chatId, name)) })
     }
 
     const text = [
@@ -139,12 +176,14 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     ].filter(Boolean).join('\n')
 
     const reply = await gemini.chat({
-      chatId, language, text, media,
+      chatId, language, weeb: choices, text, media,
       runTool: (name, args) => {
         if (!Object.hasOwn(actions, name)) throw new Error(`Unknown tool ${name}`)
         return actions[name](args)
       }
     })
-    if (reply) await send({ text: reply })
+    // A reaction sticker is the whole reply.
+    if (!reacted && JUST_AGREES.test(reply) && choices.some(({ name }) => name === 'soft-smile')) await actions.react_with_sticker({ sticker: 'soft-smile' })
+    if (reply && !reacted) await send({ text: reply })
   }
 }

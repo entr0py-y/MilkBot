@@ -8,26 +8,36 @@ const label = ids => `@${(ids.find(id => id.endsWith('@s.whatsapp.net')) ?? ids[
  * `group` is the group it was sent in, if any.
  * `resolve(jid)` returns every id of a person, `findNumber(digits)` their id, or nothing if not on WhatsApp.
  */
-export async function runAdmin({ request, group, state, send, resolve, findNumber }) {
+export async function runAdmin({ request, chatId, group, state, send, resolve, findNumber }) {
   const { admin, number } = request
   if (admin === 'registered') {
     const users = state.users()
     const groups = state.groups()
     const text = [
       LINES.guests, ...(users.length ? users.map(label) : [LINES.nobody]), '',
-      LINES.groups, ...(groups.length ? groups.map(({ name, language }) => `${name} (${language ?? 'english'})`) : [LINES.noGroups])
+      LINES.groups, ...(groups.length ? groups.map(({ jid, name, language }) => `${name} (${language ?? 'english'}${state.isWeeb(jid) ? ', weeb' : ''})`) : [LINES.noGroups])
     ].join('\n')
     return send({ text, mentions: users.map(ids => ids[0]) })
   }
 
   if (request.wholeGroup) {
     if (admin === 'register') {
-      const language = request.language ?? 'english'
-      state.addGroup(group.jid, group.name, language)
-      return send({ text: LINES.groupOn(language) })
+      const isNew = !state.isGroupOn(group.jid)
+      state.addGroup(group.jid, group.name, request.language)
+      if (request.weeb) state.setWeeb(group.jid, request.weeb === 'on')
+      const lines = []
+      if (isNew || request.language || !request.weeb) lines.push(LINES.groupOn(state.languageOf(group.jid)))
+      if (request.weeb) lines.push(request.weeb === 'on' ? LINES.weebOn : LINES.weebOff)
+      return send({ text: lines.join('\n') })
     }
     state.removeGroup(group.jid)
     return send({ text: LINES.groupOff(group.name) })
+  }
+
+  // In a private chat, weeb mode is about that chat.
+  if (admin === 'register' && request.weeb && !request.targets.length) {
+    state.setWeeb(chatId, request.weeb === 'on')
+    return send({ text: request.weeb === 'on' ? LINES.weebOn : LINES.weebOff })
   }
 
   let targets = request.targets

@@ -133,7 +133,8 @@ async function respond(message, request) {
     sent.set(messageId, result?.message)
   }
   const typing = async status => {
-    if (!request.admin && (!isGroup(chat) || state.isGroupOn(chat))) await sock.sendPresenceUpdate(status, chat).catch(() => {})
+    // No typing indicator while it is still deciding whether to answer at all.
+    if (!request.admin && request.addressed && (!isGroup(chat) || state.isGroupOn(chat))) await sock.sendPresenceUpdate(status, chat).catch(() => {})
   }
   const download = attachment => timed('download', sock.downloadMediaMessage(
     { key: message.key, message: attachment.message }, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }
@@ -142,8 +143,8 @@ async function respond(message, request) {
   // Not awaited: the answer shouldn't wait for the typing indicator.
   typing('composing')
   try {
-    if (request.admin) await runAdmin({ request, group: metadata && { jid: chat, name: metadata.subject }, state, send, resolve: allIds, findNumber })
-    else await handle({ chatId: chat, request, send, download, language: isGroup(chat) ? state.languageOf(chat) : 'english' })
+    if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject }, state, send, resolve: allIds, findNumber })
+    else await handle({ chatId: chat, request, send, download, language: isGroup(chat) ? state.languageOf(chat) : 'english', weeb: state.isWeeb(chat) })
   } catch (error) {
     console.error('Request failed:', error.message)
     const busy = error.status === 429 || error.statusCode === 429

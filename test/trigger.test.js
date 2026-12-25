@@ -64,7 +64,7 @@ test('registered people still have to tag the bot in groups', () => {
 })
 test('only the owner can register people', () => {
   const message = text('/register @555', { mentionedJid: ['555@lid'] })
-  assert.deepEqual(run({ key: { ...other, participant: '222@lid' }, message, owner }), { admin: 'register', targets: ['555@lid'], number: '', language: undefined, wholeGroup: false })
+  assert.deepEqual(run({ key: { ...other, participant: '222@lid' }, message, owner }), { admin: 'register', targets: ['555@lid'], number: '', language: undefined, weeb: undefined, wholeGroup: false })
   assert.equal(run({ key: { ...other, participant: '777@lid' }, message, owner }), null)
   assert.equal(run({ key: { ...other, participant: '777@lid' }, message: text('@999 /register @555', { mentionedJid: ['999@lid', '555@lid'] }), owner }).admin, undefined)
 })
@@ -76,7 +76,7 @@ test('register works by reply and by number, not by plain name', () => {
   const reply = text('/register', { participant: '555@lid', quotedMessage: { conversation: 'x' } })
   assert.deepEqual(run({ key, message: reply, owner }).targets, ['555@lid'])
   assert.equal(run({ key, message: text('/register +91 98765 43210'), owner }).number, '919876543210')
-  assert.deepEqual(run({ key, message: text('/register @rahul'), owner }), { admin: 'register', targets: [], number: '', language: undefined, wholeGroup: false })
+  assert.deepEqual(run({ key, message: text('/register @rahul'), owner }), { admin: 'register', targets: [], number: '', language: undefined, weeb: undefined, wholeGroup: false })
 })
 test('an unregistered group is ignored, even for the owner and when open to everyone', () => {
   const key = { ...other, participant: '222@lid' }
@@ -100,4 +100,19 @@ test('only the owner can register a group, with the bare command', () => {
 })
 test('private chats still work without any registered group', () => {
   assert.ok(run({ key: ownerDm, message: { conversation: 'hi' }, owner, isGroupOn: false }))
+})
+test('register reads weeb mode, alone or with a language', () => {
+  const read = conversation => { const { wholeGroup, language, weeb, number } = run({ message: { conversation }, isGroupOn: false }); return [wholeGroup, language, weeb, number] }
+  assert.deepEqual(read('/register weebmode=on'), [true, undefined, 'on', ''])
+  assert.deepEqual(read('/register hinglish weebmode = off'), [true, 'hinglish', 'off', ''])
+  assert.deepEqual(read('/register Weeb mode on english'), [true, 'english', 'on', ''])
+  assert.deepEqual(read('/register weebmode=maybe'), [false, undefined, undefined, ''])
+  assert.equal(run({ key: { ...other, participant: '777@lid' }, message: { conversation: '/register weebmode=on' }, owner }), null)
+})
+test('tags and private chats are addressed to the bot, untagged group replies have to be judged', () => {
+  const replied = { stanzaId: 'BOT', quotedMessage: { conversation: 'x' } }
+  assert.equal(run().addressed, true)
+  assert.equal(run({ message: text('nice', replied) }).addressed, false)
+  assert.equal(run({ message: text('@999 nice', { ...replied, ...tagMe }) }).addressed, true)
+  assert.equal(run({ key: ownerDm, message: text('nice', replied), owner }).addressed, true)
 })

@@ -7,7 +7,7 @@ import { DATA_DIR } from './config.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { groups: [], openGroups: [], users: [] }
+  let data = { groups: [], openGroups: [], weebChats: [], users: [] }
   try {
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch (error) {
@@ -24,14 +24,23 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
     isGroupOn: jid => data.groups.some(group => group.jid === jid),
     /** The language replies use in a group. Groups registered before languages existed are English. */
     languageOf: jid => data.groups.find(group => group.jid === jid)?.language ?? 'english',
-    addGroup(jid, name, language = 'english') {
+    /** Registering again keeps the language unless a new one is given. */
+    addGroup(jid, name, language = this.languageOf(jid)) {
       data.groups = [...data.groups.filter(group => group.jid !== jid), { jid, name, language }]
       save()
     },
     /** Also closes the group, so registering it again starts with the guest list only. */
     removeGroup(jid) {
       data.groups = data.groups.filter(group => group.jid !== jid)
+      data.weebChats = data.weebChats.filter(chat => chat !== jid)
       data.openGroups = data.openGroups.filter(group => group !== jid)
+      save()
+    },
+    /** Weeb mode is per chat, so it works in private chats too. */
+    isWeeb: jid => data.weebChats.includes(jid),
+    setWeeb(jid, on) {
+      data.weebChats = data.weebChats.filter(chat => chat !== jid)
+      if (on) data.weebChats.push(jid)
       save()
     },
     isOpen: jid => data.openGroups.includes(jid),

@@ -15,6 +15,8 @@ export const config = {
   botNumber: digits(process.env.BOT_NUMBER),
   ownerNumber: digits(process.env.OWNER_NUMBER),
   botName: process.env.BOT_NAME || 'Gemini',
+  // Shown when someone taps a sticker, as "pack • maker".
+  sticker: { pack: process.env.STICKER_PACK || 'silk pi', maker: process.env.STICKER_MAKER || 'original sin' },
   musicCountry: process.env.MUSIC_COUNTRY || 'IN',
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
   models: {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -9,6 +9,8 @@ import sharp from 'sharp'
 import { readStickerSound } from '../node_modules/baileys/lib/Utils/sticker-sound.js'
 import { runAdmin } from '../src/admin.js'
 import { createBot } from '../src/bot.js'
+import { labelSticker } from '../src/label.js'
+import { createWeebStickers } from '../src/weeb.js'
 import { createGemini } from '../src/gemini.js'
 import { videoUrl } from '../src/reels.js'
 import { downloadSound } from '../src/sounds.js'
@@ -215,4 +217,142 @@ test('a fast model is asked alone, and all models failing is reported once', asy
   assert.equal(calls, 1)
   const broken = createGemini({ interactions: { create: async () => { throw Object.assign(new Error('busy'), { status: 429 }) } } }, 20)
   await assert.rejects(broken.chat({ chatId: 'b', media: [], text: 'hi', runTool: () => '' }), /busy/)
+})
+test('stickers carry the pack and maker name, and look the same', async () => {
+  const names = async webp => JSON.parse((await sharp(webp).metadata()).exif.subarray(22).toString())
+  const { ask, sent } = setup({ source: 'attached', sound: 'none' })
+  await ask([file('image', photo)])
+  await ask([file('video', video, 'video/mp4')])
+  for (const { sticker } of sent) {
+    const info = await names(sticker)
+    assert.deepEqual([info['sticker-pack-name'], info['sticker-pack-publisher']], ['silk pi', 'original sin'])
+  }
+  assert.ok(isAnimatedWebp(sent[1].sticker))
+  const shape = { create: { width: 512, height: 512, channels: 4, background: { r: 200, g: 30, b: 30, alpha: 0.5 } } }
+  const plain = sharp({ create: { ...shape.create, channels: 3, background: '#a33' } })
+  for (const webp of [await sharp(shape).webp().toBuffer(), await sharp(shape).webp({ lossless: true }).toBuffer(), await plain.webp().toBuffer()]) {
+    const once = labelSticker(webp)
+    const twice = labelSticker(once, { pack: 'भाई 😂', maker: 'x' })
+    assert.equal((await names(twice))['sticker-pack-name'], 'भाई 😂')
+    const pixels = image => sharp(image).ensureAlpha().raw().toBuffer()
+    assert.ok((await pixels(webp)).equals(await pixels(twice)))
+  }
+})
+test('weeb mode answers with a sticker only, and only where it is on', async () => {
+  const folder = path.join(dir, 'weeb')
+  const small = await sharp({ create: { width: 512, height: 512, channels: 4, background: '#e11' } }).webp().toBuffer()
+  mkdirSync(folder)
+  for (const name of ['sleeping', 'soft-smile']) writeFileSync(path.join(folder, `${name}.webp`), small)
+  writeFileSync(path.join(folder, 'stickers.json'), JSON.stringify({ sleeping: 'good night', 'soft-smile': 'true', lost: 'has no file' }))
+  const requests = []
+  const client = { interactions: { create: async request => {
+    requests.push(request)
+    return { steps: [{ type: 'function_call', id: '1', name: 'react_with_sticker', arguments: { sticker: 'sleeping' } }], output_text: 'bye bye' }
+  } } }
+  const sent = []
+  const go = (weeb, weebStickers = createWeebStickers(folder)) => createBot({ gemini: createGemini(client), state: {}, weebStickers })({
+    chatId: 'g', weeb, request: { prompt: 'gn', isOwner: true, quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {}
+  })
+  const offered = () => requests.at(-1).tools.find(tool => tool.name === 'react_with_sticker')
+  await go(true)
+  assert.deepEqual(sent.map(Object.keys), [['sticker']])
+  assert.deepEqual(offered().parameters.properties.sticker.enum, ['sleeping', 'soft-smile'])
+  const again = createWeebStickers(folder)
+  again.read('g', 'sleeping')
+  assert.deepEqual([again.choices('g').length, again.choices('other').length], [1, 2])
+  assert.throws(() => again.read('g', '../state'), /no sticker/)
+  for (const [says, kind] of [['fr', 'sticker'], ['true bro.', 'sticker'], ['true, but messi is better', 'text']]) {
+    const agrees = { interactions: { create: async () => ({ steps: [], output_text: says }) } }
+    sent.length = 0
+    await createBot({ gemini: createGemini(agrees), state: {}, weebStickers: createWeebStickers(folder) })({
+      chatId: 'g', weeb: true, request: { prompt: 'x', isOwner: true, quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {}
+    })
+    assert.deepEqual(sent.map(Object.keys), [[kind]], says)
+  }
+  await go(false)
+  assert.ok(!offered())
+  await go(true, createWeebStickers(path.join(dir, 'nothing')))
+  assert.ok(!offered())
+})
+test('weeb mode and language are kept separately, and unregistering clears both', async () => {
+  const state = createState(path.join(dir, 'modes.json'))
+  const sent = []
+  const admin = (name, options = {}, group = { jid: '1@g.us', name: 'The Boys' }) => runAdmin({
+    request: { admin: name, targets: [], number: '', wholeGroup: Boolean(group), ...options }, chatId: group?.jid ?? 'dm@lid', group, state, send: async content => { sent.push(content.text) }
+  })
+  await admin('register', { language: 'hinglish' })
+  await admin('register', { weeb: 'on' })
+  assert.deepEqual([state.languageOf('1@g.us'), state.isWeeb('1@g.us')], ['hinglish', true])
+  await admin('registered')
+  await admin('register', { language: 'english' })
+  assert.equal(state.isWeeb('1@g.us'), true)
+  await admin('unregister')
+  assert.deepEqual([state.isGroupOn('1@g.us'), state.isWeeb('1@g.us')], [false, false])
+  await admin('register', { weeb: 'on' }, null)
+  assert.deepEqual([state.isWeeb('dm@lid'), state.groups().length], [true, 0])
+})
+test('a sticker is answered with a matching sticker and no text', async () => {
+  const folder = path.join(dir, 'weeb')
+  const requests = [], sent = []
+  const client = { interactions: { create: async request => { requests.push(request); return { steps: [], output_text: '{"meaning":"laughing","sticker":"sleeping"}' } } } }
+  const handle = createBot({ gemini: createGemini(client), state: {}, weebStickers: createWeebStickers(folder) })
+  const { ask, sent: made } = setup({ source: 'attached', sound: 'none' })
+  await ask([file('video', video, 'video/mp4')])
+  const send = attachments => handle({
+    chatId: 's', request: { prompt: '', isOwner: true, quotedText: '', attachments }, send: async content => { sent.push(content) }, download: async a => a.data
+  })
+  await send([file('sticker', made[0].sticker)])
+  assert.deepEqual(sent.map(Object.keys), [['sticker']])
+  const { width, height } = await sharp(Buffer.from(requests[0].input.at(-1).content[0].data, 'base64')).metadata()
+  assert.deepEqual([width, height], [980, 320])
+  assert.equal(requests[0].tools, undefined)
+  // It never offers the one it just used, and photos still go the normal way.
+  await assert.rejects(send([file('sticker', made[0].sticker)]), /does not exist/)
+  await send([file('image', photo)])
+  assert.ok(requests.at(-1).tools)
+})
+test('every tool Gemini is offered really exists', async () => {
+  let offered
+  const client = { interactions: { create: async request => { offered = request.tools; return { steps: [], output_text: 'ok' } } } }
+  await createGemini(client).chat({ chatId: 'x', weeb: [{ name: 'a', when: 'b' }], media: [], text: 'hi', runTool: () => '' })
+  const names = offered.filter(({ type }) => type === 'function').map(({ name }) => name)
+  assert.ok(names.includes('send_reel'))
+  for (const name of names) {
+    const { ask, requests } = setup({}, name)
+    await ask([], 'go')
+    const result = requests.flatMap(({ input }) => input).find(({ type }) => type === 'function_result')?.result[0].text ?? ''
+    assert.doesNotMatch(result, /Unknown tool/, name)
+  }
+})
+test('a downloaded video is sent, and can then become a sticker', async () => {
+  const sent = []
+  const steps = [{ name: 'send_reel', arguments: { url: 'https://www.instagram.com/reel/a/' } }, { name: 'make_sticker', arguments: { source: 'attached', sound: 'none' } }]
+  const client = { interactions: { create: async () => ({ steps: [{ type: 'function_call', id: '1', ...steps.shift() }] }) } }
+  const handle = createBot({ gemini: createGemini(client), state: {}, fetchReel: async () => video })
+  for (const prompt of ['download it', 'make it a sticker']) {
+    await handle({ chatId: 'v', request: { prompt, isOwner: true, quotedText: 'https://www.instagram.com/reel/a/', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
+  }
+  assert.ok(sent[0].video)
+  assert.ok(isAnimatedWebp(sent[1].sticker))
+})
+test('an untagged reply is answered only when it is meant for the bot', async () => {
+  let forBot = false, broken = false
+  const requests = [], sent = []
+  const client = { interactions: { create: async request => {
+    requests.push(request)
+    if (broken) throw Object.assign(new Error('down'), { status: 400 })
+    return { steps: [], output_text: request.response_format ? JSON.stringify({ for_bot: forBot }) : 'cope' }
+  } } }
+  const handle = createBot({ gemini: createGemini(client), state: {} })
+  const say = addressed => handle({ chatId: 'q', request: { prompt: 'full discord type bot hai', isOwner: false, quotedText: '', attachments: [], addressed }, send: async content => { sent.push(content.text) }, download: async () => {} })
+  await say(false)
+  assert.deepEqual([sent.length, requests.length], [0, 1])
+  forBot = true
+  await say(false)
+  assert.deepEqual([sent.length, requests.length], [1, 3])
+  await say(true)
+  assert.deepEqual([sent.length, requests.length], [2, 4])
+  broken = true
+  await say(false)
+  assert.equal(sent.length, 2)
 })

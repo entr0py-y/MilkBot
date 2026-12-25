@@ -132,3 +132,16 @@ export async function toOpus(audio, { start = 0, seconds, max = MAX_SOUND_SECOND
 export const toModelImage = image =>
   sharp(image).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })
     .flatten({ background: '#fff' }).jpeg({ quality: 85 }).toBuffer()
+
+/** What the model sees of a sticker. For an animated one, three moments side by side. */
+export async function stickerPreview(webp) {
+  const { pages = 1 } = await sharp(webp).metadata()
+  if (pages < 2) return toModelImage(webp)
+  const frames = [0, Math.floor(pages / 3), Math.floor(pages * 2 / 3)]
+  const layers = await Promise.all(frames.map(async (page, index) => ({
+    input: await sharp(webp, { page }).resize(320, 320, { fit: 'contain', background: '#fff' }).flatten({ background: '#fff' }).png().toBuffer(),
+    left: index * 330,
+    top: 0
+  })))
+  return sharp({ create: { width: 980, height: 320, channels: 3, background: '#888' } }).composite(layers).jpeg({ quality: 85 }).toBuffer()
+}
