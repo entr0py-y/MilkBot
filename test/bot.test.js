@@ -56,11 +56,6 @@ test('photo becomes a 512x512 sticker, with no extra text', async () => {
   assert.ok(sent[0].sticker.length <= 100_000)
   assert.equal(sent[0].sound, undefined)
 })
-test('photo with spoken sound passes the WhatsApp sound checks', async () => {
-  const { ask, sent } = setup({ source: 'attached', sound: 'speech', speech_text: 'hello bro' })
-  await ask([file('image', photo)])
-  assert.equal((await readStickerSound(sent[0].sound)).mimetype, 'audio/ogg; codecs=opus')
-})
 test('a long voice note is cut to the 10 second limit, with nothing WhatsApp rejects', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'attached' })
   await ask([file('image', photo), file('audio', longVoice, 'audio/ogg; codecs=opus')])
@@ -92,13 +87,6 @@ test('history drops media but keeps the tool steps', async () => {
   await ask([file('image', photo)])
   assert.deepEqual(requests.at(-1).input[0].content.map(part => part.type), ['text'])
   assert.equal(requests.at(-1).input[2].type, 'function_result')
-})
-test('voice notes and commands', async () => {
-  const { ask, sent } = setup({ text: 'hi' }, 'send_voice_note')
-  await ask([], 'say hi')
-  assert.equal(sent[0].ptt, true)
-  await ask([], 'everyone on')
-  assert.match(sent[1].text, /everyone here/)
 })
 test('a playlist disguised as a video is refused', async () => {
   const secret = path.join(dir, 'a.wav')
@@ -173,12 +161,6 @@ test('sounds are only downloaded from the known sites', async () => {
     await assert.rejects(downloadSound({ url }), /unknown site/)
   }
 })
-test('a start past the end is reported instead of sending silence', async () => {
-  const { ask, sent, requests } = setup({ source: 'attached', sound: 'speech', speech_text: 'hi', sound_start: 50 })
-  await ask([file('image', photo)])
-  assert.ok(sent.every(content => !content.sticker))
-  assert.match(requests.at(-1).input.at(-1).result[0].text, /earlier/)
-})
 test('groups are registered, listed, and closed again when unregistered', async () => {
   const state = createState(path.join(dir, 'groups.json'))
   const sent = []
@@ -213,4 +195,10 @@ test('/help is answered in any chat', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'none' })
   await ask([], '/help')
   assert.match(sent[0].text, /what i do/)
+})
+test('only the last 4 exchanges are sent back to Gemini', async () => {
+  const seen = []
+  const gemini = createGemini({ interactions: { create: async request => { seen.push(request.input.length); return { steps: [], output_text: 'ok' } } } })
+  for (let i = 0; i < 6; i++) await gemini.chat({ chatId: 'cap', media: [], text: `m${i}`, runTool: () => '' })
+  assert.ok(seen.at(-1) <= 4 * 2 + 1, `sent ${seen.at(-1)} items`)
 })

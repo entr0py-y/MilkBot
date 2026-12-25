@@ -2,15 +2,10 @@ import { GoogleGenAI } from '@google/genai'
 import { config } from './config.js'
 import { systemPrompt } from './voice.js'
 
-const VOICES = ['Puck', 'Kore', 'Charon', 'Fenrir', 'Leda', 'Zephyr', 'Orus', 'Aoede', 'Enceladus', 'Umbriel']
 const MAX_ROUNDS = 5
-const MAX_TURNS = 8
+// Only the last few exchanges go back to Gemini. Fewer means cheaper, faster replies.
+const MAX_TURNS = 4
 const MODEL_TIMEOUT = 10_000
-
-const speechFields = {
-  voice: { type: 'string', enum: VOICES, description: 'Puck upbeat, Kore firm, Charon informative, Fenrir excitable, Leda youthful, Zephyr bright, Orus firm, Aoede breezy, Enceladus breathy, Umbriel easy-going.' },
-  style: { type: 'string', description: 'How to say it, e.g. "angry, shouting" or "whispering".' }
-}
 
 const trimFields = {
   sound_start: { type: 'number', description: 'Second to start the sound from. Only if they name a time.' },
@@ -41,11 +36,9 @@ const TOOLS = [
       properties: {
         source: { type: 'string', enum: ['attached', 'last_sticker'], description: 'attached: the media in this message, the one it replies to, or else the last picture, GIF or video sent to you in the past few minutes. last_sticker: the sticker you last sent in this chat.' },
         caption: { type: 'string', description: 'Words to print on the sticker. Only when the user asks for text on it. No emojis, they cannot be printed.' },
-        sound: { type: 'string', enum: ['none', 'speech', 'attached', 'found'], description: 'none unless THIS message clearly asks for sound, a song, a voice or audio. An earlier sticker having sound does not count. found: a song, meme sound or effect from find_sound, needs sound_id. speech: say speech_text aloud. attached: use the voice note, audio or video sound the user sent or replied to.' },
-        speech_text: { type: 'string', description: 'For sound=speech: exactly the words the user wants, in their language.' },
+        sound: { type: 'string', enum: ['none', 'attached', 'found'], description: 'none unless THIS message clearly asks for sound, a song or audio. An earlier sticker having sound does not count. found: a song, meme sound or effect from find_sound, needs sound_id. attached: use the audio or video sound the user sent or replied to.' },
         sound_id: { type: 'string', description: 'For sound=found: the id from find_sound.' },
         ...trimFields,
-        ...speechFields
       },
       required: ['source', 'sound']
     }
@@ -55,12 +48,6 @@ const TOOLS = [
     name: 'send_sound',
     description: 'Send a sound from find_sound as a playable audio message, only when the current message clearly asks for the sound itself and not a sticker.',
     parameters: { type: 'object', properties: { sound_id: { type: 'string' }, ...trimFields }, required: ['sound_id'] }
-  },
-  {
-    type: 'function',
-    name: 'send_voice_note',
-    description: 'Say something aloud as a WhatsApp voice note. Only when the current message clearly asks for a voice note or for you to say something aloud. Otherwise reply in text.',
-    parameters: { type: 'object', properties: { text: { type: 'string' }, ...speechFields }, required: ['text'] }
   },
   {
     type: 'function',
@@ -86,7 +73,6 @@ const TOOLS = [
 
 export function createGemini(client = new GoogleGenAI({
   apiKey: config.apiKey,
-  // Speech is only available in v1beta.
   httpOptions: { apiVersion: 'v1beta', timeout: 90_000 }
 })) {
   const tools = config.googleSearch ? [{ type: 'google_search' }, ...TOOLS] : TOOLS
@@ -109,21 +95,6 @@ export function createGemini(client = new GoogleGenAI({
   }
 
   return {
-    async speak({ text, voice, style }) {
-      const interaction = await client.interactions.create({
-        model: config.models.speech,
-        store: false,
-        input: [{
-          type: 'user_input',
-          content: [{ type: 'text', text, ...(style && { annotations: [{ type: 'speech_metadata', style }] }) }]
-        }],
-        response_format: { type: 'audio' },
-        generation_config: { speech_config: [{ voice: VOICES.includes(voice) ? voice : 'Puck' }] }
-      })
-      if (!interaction.output_audio?.data) throw new Error('Gemini returned no speech.')
-      return Buffer.from(interaction.output_audio.data, 'base64')
-    },
-
     /** Listens to a song clip and returns the second where the wanted part starts. */
     async findPart({ audio, title, part, length }) {
       const interaction = await askModel({

@@ -20,6 +20,5 @@ export const config = {
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.
     chat: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen'],
-    speech: 'gemini-3.8-flash-tts'
   }
 }

@@ -69,7 +69,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       }
     }
 
-    const makeSticker = async ({ source, caption: rawCaption, sound, speech_text, sound_id, sound_start: start, sound_seconds: seconds, sound_part: part, voice, style }) => {
+    const makeSticker = async ({ source, caption: rawCaption, sound, sound_id, sound_start: start, sound_seconds: seconds, sound_part: part }) => {
       const caption = withoutEmojis(rawCaption)
       let sticker
       if (source === 'last_sticker') {
@@ -84,12 +84,9 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       }
 
       let audio
-      if (sound === 'speech') {
-        if (!speech_text) throw new Error('speech_text is missing.')
-        audio = await toOpus(await gemini.speak({ text: speech_text, voice, style }), { start, seconds })
-      } else if (sound === 'attached') {
+      if (sound === 'attached') {
         const heard = attachments.find(({ kind }) => kind === 'audio') ?? [findVisual()].find(visual => visual?.kind === 'video')
-        if (!heard) throw new Error('There is no voice note, audio or video. Ask the user to reply to one.')
+        if (!heard) throw new Error('There is no audio or video. Ask the user to reply to one.')
         audio = await toOpus(await load(heard), { start, seconds }).catch(() => { throw new Error('That file has no usable sound.') })
       } else if (sound === 'found') {
         const sound = await loadSound(sound_id)
@@ -117,18 +114,6 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         const audio = await toOpus((await loadSound(sound_id)).audio, { start, seconds, max: 180 })
         await send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: false })
         return 'Sound sent.'
-      },
-      async send_voice_note(args) {
-        const audio = await toOpus(await gemini.speak(args), { max: 180 })
-        await send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: true })
-        return 'Voice note sent.'
-      },
-      async send_reel({ url }) {
-        const data = await fetchReel(url)
-        await send({ video: data, mimetype: 'video/mp4' })
-        // So "make it a sticker" works on the reel that was just sent.
-        lastVisuals.set(chatId, { at: Date.now(), attachment: { kind: 'video', mimetype: 'video/mp4', bytes: data.length, data } })
-        return 'Reel sent.'
       },
       async send_poll({ question, options, allow_multiple }) {
         const values = [...new Set(options.map(option => String(option).trim()).filter(Boolean))].slice(0, 12)
