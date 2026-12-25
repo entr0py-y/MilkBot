@@ -59,12 +59,16 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     const people = mentions.filter(id => !mine.includes(id))
     const quotedPerson = userIds(context?.quotedMessage && context.participant).filter(id => !mine.includes(id))
     const targets = people.length ? people : rest ? [] : quotedPerson
+    // "/register hinglish" or "/register english" picks the group's language.
+    const language = rest.match(/^(hinglish|english)$/i)?.[1].toLowerCase()
+    const number = people.length || language ? '' : rest.replace(/\D/g, '')
     return {
       admin: admin.toLowerCase(),
       targets,
-      number: people.length ? '' : rest.replace(/\D/g, ''),
-      // On its own in a group, the command is about the group.
-      wholeGroup: isGroup && !targets.length && !rest
+      number,
+      language,
+      // On its own in a group (optionally with a language), the command is about the group.
+      wholeGroup: isGroup && !targets.length && (!rest || Boolean(language))
     }
   }
   if (isGroup && !isGroupOn) return null

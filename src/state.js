@@ -22,8 +22,10 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
   return {
     groups: () => data.groups,
     isGroupOn: jid => data.groups.some(group => group.jid === jid),
-    addGroup(jid, name) {
-      data.groups = [...data.groups.filter(group => group.jid !== jid), { jid, name }]
+    /** The language replies use in a group. Groups registered before languages existed are English. */
+    languageOf: jid => data.groups.find(group => group.jid === jid)?.language ?? 'english',
+    addGroup(jid, name, language = 'english') {
+      data.groups = [...data.groups.filter(group => group.jid !== jid), { jid, name, language }]
       save()
     },
     /** Also closes the group, so registering it again starts with the guest list only. */

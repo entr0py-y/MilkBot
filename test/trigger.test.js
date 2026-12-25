@@ -64,7 +64,7 @@ test('registered people still have to tag the bot in groups', () => {
 })
 test('only the owner can register people', () => {
   const message = text('/register @555', { mentionedJid: ['555@lid'] })
-  assert.deepEqual(run({ key: { ...other, participant: '222@lid' }, message, owner }), { admin: 'register', targets: ['555@lid'], number: '', wholeGroup: false })
+  assert.deepEqual(run({ key: { ...other, participant: '222@lid' }, message, owner }), { admin: 'register', targets: ['555@lid'], number: '', language: undefined, wholeGroup: false })
   assert.equal(run({ key: { ...other, participant: '777@lid' }, message, owner }), null)
   assert.equal(run({ key: { ...other, participant: '777@lid' }, message: text('@999 /register @555', { mentionedJid: ['999@lid', '555@lid'] }), owner }).admin, undefined)
 })
@@ -76,7 +76,7 @@ test('register works by reply and by number, not by plain name', () => {
   const reply = text('/register', { participant: '555@lid', quotedMessage: { conversation: 'x' } })
   assert.deepEqual(run({ key, message: reply, owner }).targets, ['555@lid'])
   assert.equal(run({ key, message: text('/register +91 98765 43210'), owner }).number, '919876543210')
-  assert.deepEqual(run({ key, message: text('/register @rahul'), owner }), { admin: 'register', targets: [], number: '', wholeGroup: false })
+  assert.deepEqual(run({ key, message: text('/register @rahul'), owner }), { admin: 'register', targets: [], number: '', language: undefined, wholeGroup: false })
 })
 test('an unregistered group is ignored, even for the owner and when open to everyone', () => {
   const key = { ...other, participant: '222@lid' }
@@ -84,6 +84,13 @@ test('an unregistered group is ignored, even for the owner and when open to ever
   for (const over of [{ key }, {}, { key: other, isOpen: true }, { key, message: replied }, { key, message: text('@999 everyone on', tagMe) }]) {
     assert.equal(run({ owner, isGroupOn: false, ...over }), null)
   }
+})
+test('register takes a language for the group', () => {
+  const key = { ...other, participant: '222@lid' }
+  assert.equal(run({ key, message: { conversation: '/register hinglish' }, owner, isGroupOn: false }).language, 'hinglish')
+  const eng = run({ key, message: { conversation: '/register English' }, owner, isGroupOn: false })
+  assert.deepEqual([eng.wholeGroup, eng.language], [true, 'english'])
+  assert.equal(run({ key: ownerDm, message: { conversation: '/register hinglish' }, owner }).wholeGroup, false)
 })
 test('only the owner can register a group, with the bare command', () => {
   const message = { conversation: '/register' }

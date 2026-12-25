@@ -136,7 +136,7 @@ async function respond(message, request) {
   await typing('composing')
   try {
     if (request.admin) await runAdmin({ request, group: metadata && { jid: chat, name: metadata.subject }, state, send, resolve: allIds, findNumber })
-    else await handle({ chatId: chat, request, send, download })
+    else await handle({ chatId: chat, request, send, download, language: isGroup(chat) ? state.languageOf(chat) : 'english' })
   } catch (error) {
     console.error('Request failed:', error.message)
     const busy = error.status === 429 || error.statusCode === 429

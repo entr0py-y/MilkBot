@@ -1,6 +1,6 @@
 # WhatsApp Gemini bot
 
-Tag the bot's number in a WhatsApp group, or message it privately, to chat, turn a photo, GIF or video into a sticker, add a voice, song or meme sound to a sticker, download Instagram reels, or send voice notes and polls.
+Tag the bot's number in a WhatsApp group, or message it privately, to chat, turn a photo, GIF or video into a sticker, add a voice, song or meme sound to a sticker, download videos from links like Instagram reels and YouTube Shorts (up to 2 minutes), or send voice notes and polls.
 
 ## Run
 

@@ -10,7 +10,7 @@ import { readStickerSound } from '../node_modules/baileys/lib/Utils/sticker-soun
 import { runAdmin } from '../src/admin.js'
 import { createBot } from '../src/bot.js'
 import { createGemini } from '../src/gemini.js'
-import { reelUrl } from '../src/reels.js'
+import { videoUrl } from '../src/reels.js'
 import { downloadSound } from '../src/sounds.js'
 import { createState } from '../src/state.js'
 
@@ -194,10 +194,23 @@ test('groups are registered, listed, and closed again when unregistered', async 
   await admin('unregister', true)
   assert.deepEqual([state.isGroupOn('1@g.us'), state.isOpen('1@g.us'), state.isGroupOn('2@g.us')], [false, false, false])
 })
-test('only Instagram post links are accepted, without tracking', () => {
-  assert.equal(reelUrl('https://www.instagram.com/reel/Chunk8-jurw/?igsh=abc'), 'https://www.instagram.com/reel/Chunk8-jurw/')
-  for (const good of ['https://instagram.com/reels/abc', 'https://www.instagram.com/some.user/reel/abc/', 'https://www.instagram.com/share/reel/BAx_1/']) assert.ok(reelUrl(good))
-  for (const bad of ['http://www.instagram.com/reel/a/', 'https://instagram.com.evil.example/reel/a/', 'https://evil.example/reel/a/', 'https://www.instagram.com/someone/', 'file:///etc/passwd', '--exec=x', undefined]) {
-    assert.throws(() => reelUrl(bad), /not an Instagram/, String(bad))
+test('only public https video links are accepted', () => {
+  assert.equal(videoUrl('https://www.instagram.com/reel/Chunk8-jurw/'), 'https://www.instagram.com/reel/Chunk8-jurw/')
+  assert.equal(videoUrl('https://youtube.com/shorts/abc123'), 'https://youtube.com/shorts/abc123')
+  for (const bad of ['http://youtube.com/shorts/a', 'https://localhost:8080/x', 'https://192.168.1.5/x', 'https://127.0.0.1/x', 'https://user:pw@youtube.com/x', 'file:///etc/passwd', 'ftp://a.com/x', 'not a link', undefined]) {
+    assert.throws(() => videoUrl(bad), /not a public video link/, String(bad))
   }
+})
+test('a group keeps its language, and old groups default to english', async () => {
+  const state = createState(path.join(dir, 'lang.json'))
+  state.addGroup('1@g.us', 'Core team', 'hinglish')
+  state.addGroup('2@g.us', 'Old group')
+  assert.equal(state.languageOf('1@g.us'), 'hinglish')
+  assert.equal(state.languageOf('2@g.us'), 'english')
+  assert.equal(state.languageOf('3@g.us'), 'english')
+})
+test('/help is answered in any chat', async () => {
+  const { ask, sent } = setup({ source: 'attached', sound: 'none' })
+  await ask([], '/help')
+  assert.match(sent[0].text, /what i do/)
 })

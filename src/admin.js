@@ -15,15 +15,16 @@ export async function runAdmin({ request, group, state, send, resolve, findNumbe
     const groups = state.groups()
     const text = [
       LINES.guests, ...(users.length ? users.map(label) : [LINES.nobody]), '',
-      LINES.groups, ...(groups.length ? groups.map(({ name }) => name) : [LINES.noGroups])
+      LINES.groups, ...(groups.length ? groups.map(({ name, language }) => `${name} (${language ?? 'english'})`) : [LINES.noGroups])
     ].join('\n')
     return send({ text, mentions: users.map(ids => ids[0]) })
   }
 
   if (request.wholeGroup) {
     if (admin === 'register') {
-      state.addGroup(group.jid, group.name)
-      return send({ text: LINES.groupOn })
+      const language = request.language ?? 'english'
+      state.addGroup(group.jid, group.name, language)
+      return send({ text: LINES.groupOn(language) })
     }
     state.removeGroup(group.jid)
     return send({ text: LINES.groupOff(group.name) })

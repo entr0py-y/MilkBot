@@ -65,8 +65,8 @@ const TOOLS = [
   {
     type: 'function',
     name: 'send_reel',
-    description: 'Download an Instagram reel or video post from its link and send the video. Only when they ask for it to be downloaded or sent.',
-    parameters: { type: 'object', properties: { url: { type: 'string', description: 'The Instagram link, exactly as it was sent, from this message, the one it replies to, or earlier in the chat.' } }, required: ['url'] }
+    description: 'Download a video from a public link (Instagram reel, YouTube Shorts, YouTube video, or similar) up to 2 minutes long, and send it. Only when they ask for it to be downloaded or sent.',
+    parameters: { type: 'object', properties: { url: { type: 'string', description: 'The video link, exactly as it was sent, from this message, the one it replies to, or earlier in the chat.' } }, required: ['url'] }
   },
   {
     type: 'function',
@@ -142,7 +142,7 @@ export function createGemini(client = new GoogleGenAI({
     },
 
     /** Runs one turn. `runTool(name, args)` performs an action and returns a short result. */
-    async chat({ chatId, text, media, runTool }) {
+    async chat({ chatId, language, text, media, runTool }) {
       const history = histories.get(chatId) ?? []
       const turn = [{ type: 'user_input', content: [...media, { type: 'text', text }] }]
       let reply = ''
@@ -151,7 +151,7 @@ export function createGemini(client = new GoogleGenAI({
         const interaction = await askModel({
           // Chats are not kept on Google's side for later retrieval, so the history is sent each time.
           store: false,
-          system_instruction: systemPrompt(),
+          system_instruction: systemPrompt(language),
           input: [...history.flat(), ...turn],
           tools,
           generation_config: { thinking_level: 'low' }

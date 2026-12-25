@@ -17,11 +17,11 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
   const foundSounds = new Map()
   let soundCount = 0
 
-  return async function handle({ chatId, request, send, download }) {
+  return async function handle({ chatId, request, send, download, language = 'english' }) {
     const { prompt, isOwner, quotedText, attachments } = request
 
     const command = prompt.toLowerCase()
-    if (command === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: HELP })
+    if (command === 'help' || command === '/help' || (!command && !attachments.length && !quotedText)) return send({ text: HELP })
     if (isOwner && (command === 'everyone on' || command === 'everyone off')) {
       const open = command.endsWith('on')
       state.setOpen(chatId, open)
@@ -154,7 +154,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     ].filter(Boolean).join('\n')
 
     const reply = await gemini.chat({
-      chatId, text, media,
+      chatId, language, text, media,
       runTool: (name, args) => {
         if (!Object.hasOwn(actions, name)) throw new Error(`Unknown tool ${name}`)
         return actions[name](args)
