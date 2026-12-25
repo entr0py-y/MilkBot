@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { evaluate } from '../src/trigger.js'
+
+const me = { id: '911111111111:5@s.whatsapp.net', lid: '999:5@lid' }
+const group = '123@g.us'
+const tagMe = { mentionedJid: ['999@lid'] }
+const run = (over = {}) => evaluate({
+  key: { remoteJid: group, fromMe: true, id: 'A' }, message: text('@999 hi', tagMe), me,
+  isOpen: false, isRegistered: ids => ids.includes('777@lid'), isBotMessage: id => id === 'BOT', ...over
+})
+const owner = ['922222222222@s.whatsapp.net', '222@lid']
+const text = (body, contextInfo) => ({ extendedTextMessage: { text: body, contextInfo } })
+const other = { remoteJid: group, fromMe: false, participant: '555@lid', id: 'B' }
+
+test('answers the owner when tagged', () => assert.equal(run().prompt, 'hi'))
+test('ignores untagged messages, and a typed name is not a tag', () => {
+  for (const conversation of ['hi gemini', '@gemini hi']) assert.equal(run({ message: { conversation } }), null)
+})
+test('ignores messages that tag someone else', () => {
+  assert.equal(run({ message: text('@555 hi', { mentionedJid: ['555@lid'] }) }), null)
+})
+test('ignores others unless the group is open', () => {
+  assert.equal(run({ key: other }), null)
+  assert.equal(run({ key: other, isOpen: true }).isOwner, false)
+})
+test('ignores private chats with others but allows the self chat', () => {
+  assert.equal(run({ key: { remoteJid: '555@s.whatsapp.net', fromMe: true } }), null)
+  assert.ok(run({ key: { remoteJid: '999@lid', fromMe: true } }))
+})
+test('answers replies to the bot', () => {
+  const message = { extendedTextMessage: { text: 'again', contextInfo: { stanzaId: 'BOT', quotedMessage: { conversation: 'x' } } } }
+  assert.equal(run({ message }).quotedText, 'x')
+})
+test('the owner is recognised by phone number behind a hidden id', () => {
+  const key = { ...other, participantAlt: '922222222222@s.whatsapp.net' }
+  const message = { extendedTextMessage: { text: '@999 yo', contextInfo: { mentionedJid: ['999@lid'] } } }
+  const result = run({ key, message, owner })
+  assert.deepEqual([result.prompt, result.isOwner], ['yo', true])
+})
+test('collects own and quoted media, but never view-once', () => {
+  const message = { imageMessage: { caption: '@999 sticker', mimetype: 'image/jpeg', contextInfo: { ...tagMe, stanzaId: 'Z', quotedMessage: { audioMessage: { mimetype: 'audio/ogg' } } } } }
+  assert.deepEqual(run({ message }).attachments.map(a => a.kind), ['image', 'audio'])
+  const hidden = { extendedTextMessage: { text: '@999 sticker', contextInfo: { ...tagMe, quotedMessage: { viewOnceMessageV2: { message: { imageMessage: { mimetype: 'image/jpeg' } } } } } } }
+  assert.deepEqual(run({ message: hidden }).attachments, [])
+})
+
+const ownerDm = { remoteJid: '222@lid', fromMe: false, id: 'D' }
+test('the owner and registered people need no tag in a private chat', () => {
+  const message = { conversation: 'hi' }
+  assert.equal(run({ key: ownerDm, message, owner }).isOwner, true)
+  assert.equal(run({ key: { remoteJid: '777:3@lid', fromMe: false }, message, owner }).isOwner, false)
+  assert.equal(run({ key: { remoteJid: '555@lid', fromMe: false }, message, owner }), null)
+})
+test('reactions, statuses and private messages sent from the bot account are ignored', () => {
+  assert.equal(run({ key: ownerDm, message: { reactionMessage: { text: 'x' } }, owner }), null)
+  assert.equal(run({ key: { remoteJid: 'status@broadcast', participant: '222@lid', fromMe: false }, owner }), null)
+  assert.equal(run({ key: { remoteJid: '222@lid', fromMe: true }, owner }), null)
+})
+test('registered people still have to tag the bot in groups', () => {
+  const key = { ...other, participant: '777@lid' }
+  assert.equal(run({ key, owner }).isOwner, false)
+  assert.equal(run({ key, message: { conversation: 'hi' }, owner }), null)
+})
+test('only the owner can register people', () => {
+  const message = text('/register @555', { mentionedJid: ['555@lid'] })
+  assert.deepEqual(run({ key: { ...other, participant: '222@lid' }, message, owner }), { admin: 'register', targets: ['555@lid'], number: '' })
+  assert.equal(run({ key: { ...other, participant: '777@lid' }, message, owner }), null)
+  assert.equal(run({ key: { ...other, participant: '777@lid' }, message: text('@999 /register @555', { mentionedJid: ['999@lid', '555@lid'] }), owner }).admin, undefined)
+})
+test('a phone number with the same digits as the owner hidden id is not the owner', () => {
+  assert.equal(run({ key: { ...other, participant: '222@s.whatsapp.net' }, owner }), null)
+})
+test('register works by reply and by number, not by plain name', () => {
+  const key = ownerDm
+  const reply = text('/register', { participant: '555@lid', quotedMessage: { conversation: 'x' } })
+  assert.deepEqual(run({ key, message: reply, owner }).targets, ['555@lid'])
+  assert.equal(run({ key, message: text('/register +91 98765 43210'), owner }).number, '919876543210')
+  assert.deepEqual(run({ key, message: text('/register @rahul'), owner }), { admin: 'register', targets: [], number: '' })
+})

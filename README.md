@@ -1,0 +1,33 @@
+# WhatsApp Gemini bot
+
+Tag the bot's number in a WhatsApp group, or message it privately, to chat, turn a photo, GIF or video into a sticker, add sound to a sticker, or send voice notes and polls.
+
+## Run
+
+Needs Node 22.13+ and ffmpeg.
+
+    cp .env.example .env   # then fill it in
+    npm install
+    npm start
+
+The first start prints a pairing code. Later starts reconnect by themselves. The bot only answers while this is running and the computer is awake.
+
+Send the bot `help` for the list of commands.
+
+## Start with the Mac
+
+The login service `~/Library/LaunchAgents/com.whatsapp-gemini-bot.plist` starts the bot at login and restarts it after a crash. Don't also run `npm start`: two copies disconnect each other.
+
+    launchctl kickstart -k gui/$(id -u)/com.whatsapp-gemini-bot   # restart, e.g. after editing .env
+    launchctl bootout gui/$(id -u)/com.whatsapp-gemini-bot        # stop until the next login
+    tail data/bot.log                                             # see what it is doing
+
+To remove it for good, stop it and delete the plist. If you move this folder, update the paths in the plist.
+
+## Good to know
+
+- The owner is the bot's own account plus `OWNER_NUMBER` in `.env`. Others can use the bot once the owner sends `/register @someone`, or tags the bot with `everyone on` in a group.
+- In a private chat, the owner number and registered people don't need to tag the bot. Everyone else is ignored.
+- Only messages that call the bot go to Gemini, with whatever they reply to. View-once media is never sent.
+- `data/session.db` gives full access to the WhatsApp account and `.env` holds the API key. Don't share either.
+- The bot uses Baileys, an unofficial WhatsApp library. WhatsApp can restrict accounts that use one.

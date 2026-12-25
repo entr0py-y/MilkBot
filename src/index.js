@@ -1,0 +1,169 @@
+import path from 'node:path'
+import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSignalKeyStore, useSqliteAuthState } from 'baileys'
+import pino from 'pino'
+import qrcode from 'qrcode-terminal'
+import { runAdmin } from './admin.js'
+import { createBot } from './bot.js'
+import { config, DATA_DIR } from './config.js'
+import { createGemini } from './gemini.js'
+import { createState } from './state.js'
+import { evaluate, userIds } from './trigger.js'
+import { LINES } from './voice.js'
+
+const MAX_AGE_SECONDS = 120
+// The login service restarts the bot after a crash, but not after exit code 0. Problems that need a person
+// end with 0, so it never asks WhatsApp for pairing codes over and over.
+const NEEDS_YOU = 0
+
+if (!config.apiKey) {
+  console.error('GEMINI_API_KEY is missing. Copy .env.example to .env and fill it in.')
+  process.exit(NEEDS_YOU)
+}
+
+const logger = pino({ level: 'error' })
+const state = createState()
+const handle = createBot({ gemini: createGemini(), state })
+
+/** A map that forgets its oldest entries. */
+class Recent extends Map {
+  set(key, value) {
+    if (this.size >= 1000) this.delete(this.keys().next().value)
+    return super.set(key, value)
+  }
+}
+const sent = new Recent()
+const seen = new Recent()
+const groups = new Map()
+const queues = new Map()
+let owner = config.ownerNumber ? [`${config.ownerNumber}@s.whatsapp.net`] : []
+
+const { state: auth, saveCreds } = await useSqliteAuthState({ dbPath: path.join(DATA_DIR, 'session.db') })
+const sock = makeWASocket({
+  logger,
+  auth: { creds: auth.creds, keys: makeCacheableSignalKeyStore(auth.keys, logger) },
+  autoConnect: false,
+  // Keep notifications working on the phone, and leave old chats alone.
+  markOnlineOnConnect: false,
+  syncFullHistory: false,
+  shouldSyncHistoryMessage: () => false,
+  getMessage: async key => sent.get(key.id),
+  cachedGroupMetadata: async jid => groups.get(jid)
+})
+
+sock.ev.on('creds.update', saveCreds)
+for (const event of ['groups.update', 'group-participants.update']) {
+  sock.ev.on(event, update => { for (const { id } of [update].flat()) groups.delete(id) })
+}
+
+let pairing = false
+sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+  if (qr && !config.botNumber) qrcode.generate(qr, { small: true })
+  if (qr && config.botNumber && !pairing) {
+    pairing = true
+    try {
+      const code = await sock.requestPairingCode(config.botNumber)
+      console.log(`Pairing code: ${code}\nOn the phone: WhatsApp > Settings > Linked Devices > Link a Device > Link with phone number instead`)
+    } catch (error) {
+      pairing = false
+      console.error('Could not get a pairing code:', error.message)
+    }
+  }
+  if (connection === 'open') {
+    console.log(`Connected. Tag the bot in a group, or send it a private message.`)
+    if (owner.length) {
+      owner = await allIds(owner[0])
+      console.log(`Owner number set${owner.length > 1 ? '' : ', but its hidden WhatsApp id is unknown so far'}.`)
+    }
+  }
+  if (connection === 'close') {
+    const status = lastDisconnect?.error?.output?.statusCode
+    const fatal = {
+      [DisconnectReason.loggedOut]: 'WhatsApp logged the bot out. Delete data/session.db and link it again.',
+      [DisconnectReason.forbidden]: 'WhatsApp refused this account. It may be restricted.',
+      [DisconnectReason.multideviceMismatch]: 'WhatsApp refused this device. Delete data/session.db and link it again.',
+      [DisconnectReason.connectionReplaced]: 'Another copy of the bot is using this session. Stop it first.'
+    }[status]
+    if (fatal) {
+      console.error(fatal)
+      process.exit(NEEDS_YOU)
+    }
+  }
+})
+
+/** A person's phone number id and hidden id (LID), as far as WhatsApp tells us. */
+async function allIds(jid) {
+  const { lidMapping } = sock.signalRepository
+  const other = await (jid.endsWith('@lid') ? lidMapping.getPNForLID(jid) : lidMapping.getLIDForPN(jid)).catch(() => null)
+  return userIds(jid, other)
+}
+
+async function findNumber(number) {
+  const [match] = await sock.onWhatsApp(number) ?? []
+  return match?.exists ? match.jid : null
+}
+
+async function groupMetadata(jid) {
+  if (!groups.has(jid)) groups.set(jid, await sock.groupMetadata(jid))
+}
+
+async function respond(message, request) {
+  const jid = message.key.remoteJid
+  if (jid.endsWith('@g.us')) await groupMetadata(jid)
+
+  const send = async content => {
+    // The id is recorded before sending, so the bot never reacts to its own message.
+    const messageId = generateMessageIDV2(sock.user.id)
+    sent.set(messageId, undefined)
+    const result = await sock.sendMessage(jid, content, { quoted: message, messageId })
+    sent.set(messageId, result?.message)
+  }
+  const download = attachment => sock.downloadMediaMessage(
+    { key: message.key, message: attachment.message }, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }
+  )
+
+  await sock.sendPresenceUpdate('composing', jid).catch(() => {})
+  try {
+    if (request.admin) await runAdmin({ request, state, send, resolve: allIds, findNumber })
+    else await handle({ chatId: jid, request, send, download })
+  } catch (error) {
+    console.error('Request failed:', error.message)
+    const busy = error.status === 429 || error.statusCode === 429
+    await send({ text: busy ? LINES.busy : LINES.failed })
+  } finally {
+    await sock.sendPresenceUpdate('paused', jid).catch(() => {})
+  }
+}
+
+sock.ev.on('messages.upsert', ({ messages }) => {
+  for (const message of messages) {
+    const { key } = message
+    if (!message.message || sent.has(key.id) || seen.has(key.id)) continue
+    if (Date.now() / 1000 - Number(message.messageTimestamp) > MAX_AGE_SECONDS) continue
+
+    const request = evaluate({
+      key,
+      message: message.message,
+      me: sock.user,
+      owner,
+      isOpen: state.isOpen(key.remoteJid),
+      isRegistered: state.isRegistered,
+      isBotMessage: id => sent.has(id)
+    })
+    if (!request) continue
+    seen.set(key.id, true)
+
+    // One request at a time per chat, so replies stay in order.
+    const next = (queues.get(key.remoteJid) ?? Promise.resolve())
+      .then(() => respond(message, request))
+      .catch(error => console.error('Could not reply:', error.message))
+    queues.set(key.remoteJid, next)
+  }
+})
+
+// Once linked, the socket reconnects by itself. This only fails when linking did not finish or WhatsApp refused.
+try {
+  await sock.connect()
+} catch (error) {
+  console.error(auth.creds.account ? `Could not connect: ${error.message}` : 'Not linked in time. Run npm start again for a new code.')
+  process.exit(NEEDS_YOU)
+}

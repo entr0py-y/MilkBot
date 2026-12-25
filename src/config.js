@@ -1,0 +1,24 @@
+import { existsSync, mkdirSync } from 'node:fs'
+import path from 'node:path'
+
+const ROOT = path.resolve(import.meta.dirname, '..')
+const envFile = path.join(ROOT, '.env')
+if (existsSync(envFile)) process.loadEnvFile(envFile)
+
+const digits = value => (value ?? '').replace(/\D/g, '')
+
+export const DATA_DIR = path.join(ROOT, 'data')
+mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 })
+
+export const config = {
+  apiKey: process.env.GEMINI_API_KEY ?? '',
+  botNumber: digits(process.env.BOT_NUMBER),
+  ownerNumber: digits(process.env.OWNER_NUMBER),
+  botName: process.env.BOT_NAME || 'Gemini',
+  googleSearch: process.env.GOOGLE_SEARCH === 'on',
+  models: {
+    // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.
+    chat: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen'],
+    speech: 'gemini-3.8-flash-tts'
+  }
+}
