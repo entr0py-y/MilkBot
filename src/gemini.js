@@ -74,24 +74,42 @@ const TOOLS = [
 export function createGemini(client = new GoogleGenAI({
   apiKey: config.apiKey,
   httpOptions: { apiVersion: 'v1beta', timeout: 90_000 }
-})) {
+}), slowAfter = 4000) {
   const tools = config.googleSearch ? [{ type: 'google_search' }, ...TOOLS] : TOOLS
   const histories = new Map()
 
-  async function askModel(request) {
-    let failure
-    for (const model of config.models.chat) {
-      try {
-        return await client.interactions.create({ ...request, model }, { timeout: MODEL_TIMEOUT, maxRetries: 0 })
-      } catch (error) {
-        const status = error.status ?? error.statusCode
-        // A rejected request fails the same way on every model. Overload, limits and timeouts don't.
-        if (status && status < 500 && status !== 429 && status !== 408) throw error
-        console.error(`${model} is not answering (${status ?? error.name}), trying the next model.`)
-        failure = error
+  /** Asks the first model, and brings in the next one when it fails or is slow. The first answer wins. */
+  function askModel(request) {
+    const models = [...config.models.chat]
+    let running = 0
+    return new Promise((resolve, reject) => {
+      let timer
+      const next = () => {
+        clearTimeout(timer)
+        const model = models.shift()
+        if (!model) return
+        running++
+        if (models.length) timer = setTimeout(next, slowAfter)
+        client.interactions.create({ ...request, model }, { timeout: MODEL_TIMEOUT, maxRetries: 0 }).then(answer => {
+          clearTimeout(timer)
+          models.length = 0
+          resolve(answer)
+        }, error => {
+          running--
+          const status = error.status ?? error.statusCode
+          // A rejected request fails the same way on every model. Overload, limits and timeouts don't.
+          if (status && status < 500 && status !== 429 && status !== 408) {
+            clearTimeout(timer)
+            models.length = 0
+            return reject(error)
+          }
+          console.error(`${model} is not answering (${status ?? error.name}).`)
+          if (models.length) next()
+          else if (!running) reject(error)
+        })
       }
-    }
-    throw failure
+      next()
+    })
   }
 
   return {

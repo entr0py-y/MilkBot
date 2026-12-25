@@ -1,0 +1,33 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Runs the bot inside Termux: bot, bot stop, bot restart, bot status, bot log
+cd "$HOME/whatsapp-gemini-bot" || exit 1
+LOG=data/bot.log
+alive() { pgrep -f 'node src/index.js' >/dev/null; }
+
+case "${1:-start}" in
+  start)
+    if alive; then echo "bot is already running"; exit 0; fi
+    pkill -f 'phone/bot keep-alive' 2>/dev/null
+    termux-wake-lock
+    : > $LOG
+    nohup setsid sh phone/bot keep-alive >/dev/null 2>&1 &
+    for _ in $(seq 1 40); do
+      grep -q '^Connected' $LOG && echo "bot is online" && exit 0
+      sleep 1
+    done
+    echo "not connected yet:"; tail -n 3 $LOG ;;
+  keep-alive)
+    # Restarts after a crash. Exit code 0 means a person is needed, for example after a WhatsApp logout.
+    until node src/index.js >> $LOG 2>&1; do
+      echo "Crashed, starting again in 10 seconds." >> $LOG
+      sleep 10
+    done ;;
+  stop)
+    pkill -f 'phone/bot keep-alive'; pkill -f 'node src/index.js'; sleep 2
+    alive && pkill -9 -f 'node src/index.js'
+    echo "bot stopped" ;;
+  restart) sh phone/bot stop; sh phone/bot start ;;
+  status) if alive; then echo "bot is running"; else echo "bot is off. type: bot"; fi ;;
+  log) tail -n 30 $LOG ;;
+  *) echo "bot | bot stop | bot restart | bot status | bot log" ;;
+esac

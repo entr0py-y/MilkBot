@@ -202,3 +202,17 @@ test('only the last 4 exchanges are sent back to Gemini', async () => {
   for (let i = 0; i < 6; i++) await gemini.chat({ chatId: 'cap', media: [], text: `m${i}`, runTool: () => '' })
   assert.ok(seen.at(-1) <= 4 * 2 + 1, `sent ${seen.at(-1)} items`)
 })
+test('a slow model is overtaken by the next one', async () => {
+  const gemini = createGemini({ interactions: { create: ({ model }) => new Promise(resolve =>
+    setTimeout(resolve, model === 'gemini-3.5-flash-lite' ? 400 : 5, { steps: [], output_text: model })) } }, 30)
+  assert.equal(await gemini.chat({ chatId: 'slow', media: [], text: 'hi', runTool: () => '' }), 'gemini-3.1-flash-lite')
+})
+test('a fast model is asked alone, and all models failing is reported once', async () => {
+  let calls = 0
+  const create = async () => { calls++; return { steps: [], output_text: 'ok' } }
+  await createGemini({ interactions: { create } }, 20).chat({ chatId: 'f', media: [], text: 'hi', runTool: () => '' })
+  await new Promise(resolve => setTimeout(resolve, 60))
+  assert.equal(calls, 1)
+  const broken = createGemini({ interactions: { create: async () => { throw Object.assign(new Error('busy'), { status: 429 }) } } }, 20)
+  await assert.rejects(broken.chat({ chatId: 'b', media: [], text: 'hi', runTool: () => '' }), /busy/)
+})

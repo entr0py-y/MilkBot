@@ -24,6 +24,12 @@ The login service `~/Library/LaunchAgents/com.whatsapp-gemini-bot.plist` starts 
 
 To remove it for good, stop it and delete the plist. If you move this folder, update the paths in the plist.
 
+## Run on an Android phone
+
+In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install yt-dlp`, then `npm install` and `npm install --no-save @img/sharp-wasm32@<the installed sharp version>`, because sharp has no Android build. Repeat that last step after every `npm install`.
+
+`sh phone/bot` starts the bot and restarts it after a crash. It also takes `stop`, `restart`, `status` and `log`. Run the bot in one place only: two copies of the same WhatsApp login disconnect each other.
+
 ## Good to know
 
 - In groups the bot is silent until the owner sends `/register` there. `/unregister` silences it again.
