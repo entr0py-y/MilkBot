@@ -3,11 +3,11 @@ import path from 'node:path'
 import { DATA_DIR } from './config.js'
 
 /**
- * Remembers which groups are open to everyone and who the owner registered.
+ * Remembers which groups the owner registered, which of those are open to everyone, and who may use the bot.
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { openGroups: [], users: [] }
+  let data = { groups: [], openGroups: [], users: [] }
   try {
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch (error) {
@@ -20,6 +20,18 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
   const without = ids => data.users.filter(user => !user.some(id => ids.includes(id)))
 
   return {
+    groups: () => data.groups,
+    isGroupOn: jid => data.groups.some(group => group.jid === jid),
+    addGroup(jid, name) {
+      data.groups = [...data.groups.filter(group => group.jid !== jid), { jid, name }]
+      save()
+    },
+    /** Also closes the group, so registering it again starts with the guest list only. */
+    removeGroup(jid) {
+      data.groups = data.groups.filter(group => group.jid !== jid)
+      data.openGroups = data.openGroups.filter(group => group !== jid)
+      save()
+    },
     isOpen: jid => data.openGroups.includes(jid),
     setOpen(jid, open) {
       data.openGroups = data.openGroups.filter(group => group !== jid)

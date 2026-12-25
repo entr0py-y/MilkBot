@@ -4,15 +4,29 @@ import { LINES } from './voice.js'
 const label = ids => `@${(ids.find(id => id.endsWith('@s.whatsapp.net')) ?? ids[0]).split('@')[0]}`
 
 /**
- * Handles /register, /unregister and /registered. The caller has already checked that the owner sent it.
+ * Handles /register, /unregister and /registered, for people and whole groups. The caller has already checked that the owner sent it.
+ * `group` is the group it was sent in, if any.
  * `resolve(jid)` returns every id of a person, `findNumber(digits)` their id, or nothing if not on WhatsApp.
  */
-export async function runAdmin({ request, state, send, resolve, findNumber }) {
+export async function runAdmin({ request, group, state, send, resolve, findNumber }) {
   const { admin, number } = request
   if (admin === 'registered') {
     const users = state.users()
-    if (!users.length) return send({ text: LINES.nobody })
-    return send({ text: [LINES.guests, ...users.map(label)].join('\n'), mentions: users.map(ids => ids[0]) })
+    const groups = state.groups()
+    const text = [
+      LINES.guests, ...(users.length ? users.map(label) : [LINES.nobody]), '',
+      LINES.groups, ...(groups.length ? groups.map(({ name }) => name) : [LINES.noGroups])
+    ].join('\n')
+    return send({ text, mentions: users.map(ids => ids[0]) })
+  }
+
+  if (request.wholeGroup) {
+    if (admin === 'register') {
+      state.addGroup(group.jid, group.name)
+      return send({ text: LINES.groupOn })
+    }
+    state.removeGroup(group.jid)
+    return send({ text: LINES.groupOff(group.name) })
   }
 
   let targets = request.targets

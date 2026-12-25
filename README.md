@@ -1,10 +1,10 @@
 # WhatsApp Gemini bot
 
-Tag the bot's number in a WhatsApp group, or message it privately, to chat, turn a photo, GIF or video into a sticker, add sound to a sticker, or send voice notes and polls.
+Tag the bot's number in a WhatsApp group, or message it privately, to chat, turn a photo, GIF or video into a sticker, add a voice, song or meme sound to a sticker, download Instagram reels, or send voice notes and polls.
 
 ## Run
 
-Needs Node 22.13+ and ffmpeg.
+Needs Node 22.13+, ffmpeg and yt-dlp (`brew install ffmpeg yt-dlp`). Instagram changes often, so if reels stop working, run `brew upgrade yt-dlp`.
 
     cp .env.example .env   # then fill it in
     npm install
@@ -26,8 +26,10 @@ To remove it for good, stop it and delete the plist. If you move this folder, up
 
 ## Good to know
 
+- In groups the bot is silent until the owner sends `/register` there. `/unregister` silences it again.
 - The owner is the bot's own account plus `OWNER_NUMBER` in `.env`. Others can use the bot once the owner sends `/register @someone`, or tags the bot with `everyone on` in a group.
 - In a private chat, the owner number and registered people don't need to tag the bot. Everyone else is ignored.
 - Only messages that call the bot go to Gemini, with whatever they reply to. View-once media is never sent.
 - `data/session.db` gives full access to the WhatsApp account and `.env` holds the API key. Don't share either.
+- Sticker sounds are at most 10 seconds, which is WhatsApp's limit. Songs are cut from 30 second previews from Apple's public search, and meme sounds come from Myinstants. They belong to their owners, so keep it to private chats.
 - The bot uses Baileys, an unofficial WhatsApp library. WhatsApp can restrict accounts that use one.

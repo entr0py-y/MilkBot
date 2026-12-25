@@ -10,6 +10,8 @@ import { readStickerSound } from '../node_modules/baileys/lib/Utils/sticker-soun
 import { runAdmin } from '../src/admin.js'
 import { createBot } from '../src/bot.js'
 import { createGemini } from '../src/gemini.js'
+import { reelUrl } from '../src/reels.js'
+import { downloadSound } from '../src/sounds.js'
 import { createState } from '../src/state.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
@@ -59,11 +61,17 @@ test('photo with spoken sound passes the WhatsApp sound checks', async () => {
   await ask([file('image', photo)])
   assert.equal((await readStickerSound(sent[0].sound)).mimetype, 'audio/ogg; codecs=opus')
 })
-test('a long voice note is cut to the 30 second limit', async () => {
+test('a long voice note is cut to the 10 second limit, with nothing WhatsApp rejects', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'attached' })
   await ask([file('image', photo), file('audio', longVoice, 'audio/ogg; codecs=opus')])
   const { seconds } = await readStickerSound(sent[0].sound)
-  assert.ok(seconds >= 29 && seconds <= 30, `${seconds}`)
+  assert.equal(seconds, 10)
+  const probe = path.join(dir, 'probe.ogg')
+  writeFileSync(probe, sent[0].sound)
+  const packets = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', probe]).toString().trim().split('\n').map(parseFloat)
+  assert.ok(Math.abs(packets[0]) < 0.01, `starts at ${packets[0]}`)
+  assert.ok(packets.every((time, index) => index === 0 || time - packets[index - 1] < 0.021), 'has gaps')
+  assert.ok(sent[0].sound.length <= 256_000)
 })
 test('video becomes an animated sticker with caption and its own sound', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'attached', caption: 'LOL' })
@@ -137,4 +145,59 @@ test('register, list and unregister, remembered after a restart', async () => {
   assert.equal(createState(store).isRegistered(['555@lid']), false)
   await admin('register', [], '123')
   assert.match(sent.at(-1), /country code/)
+})
+test('a found song goes on the sticker, trimmed as asked', async () => {
+  const sent = []
+  const steps = [
+    { name: 'find_sound', arguments: { query: 'song' } },
+    { name: 'make_sticker', arguments: { source: 'attached', sound: 'found', sound_id: 'sound2', sound_start: 3, sound_seconds: 5 } }
+  ]
+  const client = { interactions: { create: async () => ({ steps: [{ type: 'function_call', id: '1', ...steps.shift() }] }) } }
+  const fetched = []
+  const handle = createBot({
+    gemini: createGemini(client), state: createState(path.join(dir, 'song.json')),
+    search: async () => [{ kind: 'song', title: 'Remix', url: 'a' }, { kind: 'song', title: 'Original', url: 'b' }],
+    fetchSound: async found => { fetched.push(found.url); return longVoice }
+  })
+  await handle({
+    chatId: 'g', request: { prompt: 'add song', isOwner: true, quotedText: '', attachments: [file('image', photo)] },
+    send: async content => { sent.push(content) }, download: async a => a.data
+  })
+  assert.deepEqual(fetched, ['b'])
+  assert.equal(sent.length, 1)
+  const { seconds } = await readStickerSound(sent[0].sound)
+  assert.ok(seconds >= 5 && seconds <= 6, `${seconds}`)
+})
+test('sounds are only downloaded from the known sites', async () => {
+  for (const url of ['http://www.myinstants.com/a.mp3', 'https://evil.example/a.mp3', 'https://itunes.apple.com.evil.example/a', 'file:///etc/passwd']) {
+    await assert.rejects(downloadSound({ url }), /unknown site/)
+  }
+})
+test('a start past the end is reported instead of sending silence', async () => {
+  const { ask, sent, requests } = setup({ source: 'attached', sound: 'speech', speech_text: 'hi', sound_start: 50 })
+  await ask([file('image', photo)])
+  assert.ok(sent.every(content => !content.sticker))
+  assert.match(requests.at(-1).input.at(-1).result[0].text, /earlier/)
+})
+test('groups are registered, listed, and closed again when unregistered', async () => {
+  const state = createState(path.join(dir, 'groups.json'))
+  const sent = []
+  const admin = (name, wholeGroup) => runAdmin({
+    request: { admin: name, targets: [], number: '', wholeGroup }, group: { jid: '1@g.us', name: 'The Boys' },
+    state, send: async content => { sent.push(content.text) }
+  })
+  assert.equal(state.isGroupOn('1@g.us'), false)
+  await admin('register', true)
+  state.setOpen('1@g.us', true)
+  await admin('registered', false)
+  assert.match(sent.at(-1), /The Boys/)
+  await admin('unregister', true)
+  assert.deepEqual([state.isGroupOn('1@g.us'), state.isOpen('1@g.us'), state.isGroupOn('2@g.us')], [false, false, false])
+})
+test('only Instagram post links are accepted, without tracking', () => {
+  assert.equal(reelUrl('https://www.instagram.com/reel/Chunk8-jurw/?igsh=abc'), 'https://www.instagram.com/reel/Chunk8-jurw/')
+  for (const good of ['https://instagram.com/reels/abc', 'https://www.instagram.com/some.user/reel/abc/', 'https://www.instagram.com/share/reel/BAx_1/']) assert.ok(reelUrl(good))
+  for (const bad of ['http://www.instagram.com/reel/a/', 'https://instagram.com.evil.example/reel/a/', 'https://evil.example/reel/a/', 'https://www.instagram.com/someone/', 'file:///etc/passwd', '--exec=x', undefined]) {
+    assert.throws(() => reelUrl(bad), /not an Instagram/, String(bad))
+  }
 })

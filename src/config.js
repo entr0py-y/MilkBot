@@ -15,6 +15,7 @@ export const config = {
   botNumber: digits(process.env.BOT_NUMBER),
   ownerNumber: digits(process.env.OWNER_NUMBER),
   botName: process.env.BOT_NAME || 'Gemini',
+  musicCountry: process.env.MUSIC_COUNTRY || 'IN',
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.

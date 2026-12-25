@@ -25,10 +25,12 @@ export function readMessage(message) {
 /**
  * Decides whether to answer.
  * `me` is the bot account and `owner` the ids of the owner's number.
+ * `isGroupOn` tells whether the owner registered this group. In other groups only the owner's
+ * /register commands count, everything else is ignored.
  * `isRegistered(ids)` tells whether the owner let this person use the bot, `isOpen` whether this
  * group lets everyone use it, and `isBotMessage(id)` whether the bot sent a message.
  */
-export function evaluate({ key, message, me, owner = [], isOpen, isRegistered, isBotMessage }) {
+export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage }) {
   const { text, media, context } = readMessage(message)
   const chat = key.remoteJid ?? ''
   const mine = userIds(me.id, me.lid)
@@ -56,12 +58,16 @@ export function evaluate({ key, message, me, owner = [], isOpen, isRegistered, i
   if (admin && isOwner) {
     const people = mentions.filter(id => !mine.includes(id))
     const quotedPerson = userIds(context?.quotedMessage && context.participant).filter(id => !mine.includes(id))
+    const targets = people.length ? people : rest ? [] : quotedPerson
     return {
       admin: admin.toLowerCase(),
-      targets: people.length ? people : rest ? [] : quotedPerson,
-      number: people.length ? '' : rest.replace(/\D/g, '')
+      targets,
+      number: people.length ? '' : rest.replace(/\D/g, ''),
+      // On its own in a group, the command is about the group.
+      wholeGroup: isGroup && !targets.length && !rest
     }
   }
+  if (isGroup && !isGroupOn) return null
 
   // In a private chat every message is for the bot. Reactions, edits and the like have no text or media.
   const calledDirectly = isDirect && Boolean(text || media)

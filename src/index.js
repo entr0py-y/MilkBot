@@ -104,33 +104,45 @@ async function findNumber(number) {
 
 async function groupMetadata(jid) {
   if (!groups.has(jid)) groups.set(jid, await sock.groupMetadata(jid))
+  return groups.get(jid)
 }
 
+const isGroup = jid => jid.endsWith('@g.us')
+
 async function respond(message, request) {
-  const jid = message.key.remoteJid
-  if (jid.endsWith('@g.us')) await groupMetadata(jid)
+  const chat = message.key.remoteJid
+  const metadata = isGroup(chat) ? await groupMetadata(chat) : null
 
   const send = async content => {
+    // Checked right before every send: nothing ever goes to a group that isn't registered.
+    // Answers to the owner's commands go to the owner's private chat instead.
+    const silenced = isGroup(chat) && !state.isGroupOn(chat)
+    if (silenced && !(request.admin && owner.length)) return
+    const jid = silenced ? owner[0] : chat
+
     // The id is recorded before sending, so the bot never reacts to its own message.
     const messageId = generateMessageIDV2(sock.user.id)
     sent.set(messageId, undefined)
-    const result = await sock.sendMessage(jid, content, { quoted: message, messageId })
+    const result = await sock.sendMessage(jid, content, { messageId, ...(!silenced && { quoted: message }) })
     sent.set(messageId, result?.message)
+  }
+  const typing = async status => {
+    if (!request.admin && (!isGroup(chat) || state.isGroupOn(chat))) await sock.sendPresenceUpdate(status, chat).catch(() => {})
   }
   const download = attachment => sock.downloadMediaMessage(
     { key: message.key, message: attachment.message }, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }
   )
 
-  await sock.sendPresenceUpdate('composing', jid).catch(() => {})
+  await typing('composing')
   try {
-    if (request.admin) await runAdmin({ request, state, send, resolve: allIds, findNumber })
-    else await handle({ chatId: jid, request, send, download })
+    if (request.admin) await runAdmin({ request, group: metadata && { jid: chat, name: metadata.subject }, state, send, resolve: allIds, findNumber })
+    else await handle({ chatId: chat, request, send, download })
   } catch (error) {
     console.error('Request failed:', error.message)
     const busy = error.status === 429 || error.statusCode === 429
     await send({ text: busy ? LINES.busy : LINES.failed })
   } finally {
-    await sock.sendPresenceUpdate('paused', jid).catch(() => {})
+    await typing('paused')
   }
 }
 
@@ -145,6 +157,7 @@ sock.ev.on('messages.upsert', ({ messages }) => {
       message: message.message,
       me: sock.user,
       owner,
+      isGroupOn: state.isGroupOn(key.remoteJid),
       isOpen: state.isOpen(key.remoteJid),
       isRegistered: state.isRegistered,
       isBotMessage: id => sent.has(id)

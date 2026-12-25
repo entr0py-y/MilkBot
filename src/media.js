@@ -10,7 +10,8 @@ const run = promisify(execFile)
 const SIZE = 512
 const MAX_STATIC = 100_000
 const MAX_ANIMATED = 500_000
-const MAX_SOUND_SECONDS = 30
+// WhatsApp's sticker spec: at most 10 seconds and 256 KB. Phones play longer sounds as silence.
+const MAX_SOUND_SECONDS = 10
 const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
 
 // Media comes from other people, so ffmpeg may only open plain media files, never playlists or URLs.
@@ -19,13 +20,13 @@ const SAFE_INPUT = [
   '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,matroska,webm'
 ]
 
-async function ffmpeg(input, args, extension) {
+async function ffmpeg(input, args, extension, inputArgs = []) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
   try {
     const source = path.join(dir, 'in')
     const target = path.join(dir, `out.${extension}`)
     await writeFile(source, input)
-    await run('ffmpeg', ['-v', 'error', '-nostdin', ...SAFE_INPUT, '-i', source, ...args, target], { timeout: 60_000 })
+    await run('ffmpeg', ['-v', 'error', '-nostdin', ...SAFE_INPUT, ...inputArgs, '-i', source, ...args, target], { timeout: 60_000 })
     return await readFile(target)
   } catch (error) {
     // The raw error holds local paths, and tool errors are passed on to Gemini.
@@ -111,10 +112,21 @@ export async function stickerToSticker(webp, caption) {
   return encode(quality => captionAnimated(webp, caption, quality), MAX_ANIMATED)
 }
 
-/** Ogg Opus, the format WhatsApp uses for voice notes and sticker sounds. */
-export const toOpus = (audio, seconds = MAX_SOUND_SECONDS) =>
-  // Aim just under the limit: Opus padding can otherwise tip a full clip over 30 seconds.
-  ffmpeg(audio, ['-vn', '-t', String(seconds - 0.2), '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k'], 'ogg')
+/**
+ * Ogg Opus the way WhatsApp's sticker spec asks for it: mono, even loudness, no gaps in the timestamps, no metadata.
+ * `start` and `seconds` pick a part.
+ */
+export async function toOpus(audio, { start = 0, seconds, max = MAX_SOUND_SECONDS } = {}) {
+  // Aim just under the limit: Opus padding can otherwise tip a full clip over it.
+  const length = Math.min(seconds > 0 ? seconds : max, max - 0.1)
+  const opus = await ffmpeg(audio, [
+    '-vn', '-map_metadata', '-1', '-ac', '1', '-af', 'loudnorm=I=-16:TP=-1.5,aresample=48000:async=1:first_pts=0',
+    '-c:a', 'libopus', '-b:a', '48k'
+  ], 'ogg', ['-ss', String(Math.max(0, start)), '-t', String(length)])
+  // Starting past the end gives a file with headers and next to no audio.
+  if (opus.length < 1500) throw new Error('There is no sound at that point. Use an earlier sound_start.')
+  return opus
+}
 
 /** A still JPEG the model can look at. Animated stickers give their first frame. */
 export const toModelImage = image =>

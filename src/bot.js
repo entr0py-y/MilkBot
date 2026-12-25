@@ -1,16 +1,21 @@
 import { imageToSticker, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
+import { downloadReel } from './reels.js'
+import { downloadSound, searchSounds } from './sounds.js'
 import { HELP, LINES } from './voice.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 const REMEMBER_MEDIA_MS = 10 * 60_000
+const REMEMBER_SOUNDS = 100
 
 // The caption renderer turns emojis into white blobs.
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchReel = downloadReel }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
+  const foundSounds = new Map()
+  let soundCount = 0
 
   return async function handle({ chatId, request, send, download }) {
     const { prompt, isOwner, quotedText, attachments } = request
@@ -43,7 +48,28 @@ export function createBot({ gemini, state }) {
       return attachments.find(isVisual) ?? (recent && Date.now() - recent.at < REMEMBER_MEDIA_MS ? recent.attachment : undefined)
     }
 
-    const makeSticker = async ({ source, caption: rawCaption, sound, speech_text, voice, style }) => {
+    const loadSound = async id => {
+      const found = foundSounds.get(id)
+      if (!found) throw new Error('Unknown sound_id. Call find_sound first and use an id from its results.')
+      return { found, audio: await fetchSound(found) }
+    }
+
+    /** A sticker only fits 10 seconds, so for songs Gemini listens for the part worth keeping. */
+    const pickPart = async ({ found, audio }, { start, seconds, part }) => {
+      if (found.kind !== 'song' || start !== undefined) return { start, seconds }
+      const length = Math.min(seconds > 0 ? seconds : 10, 10)
+      try {
+        const clip = await toOpus(audio, { max: 60 })
+        const from = await gemini.findPart({ audio: clip, title: found.title, part, length })
+        // Previews are 30 seconds, so keep the whole piece inside.
+        return { start: Number.isFinite(from) ? Math.min(Math.max(0, from), 30 - length) : 0, seconds }
+      } catch (error) {
+        console.error('Could not pick a part:', error.message)
+        return { start: 0, seconds }
+      }
+    }
+
+    const makeSticker = async ({ source, caption: rawCaption, sound, speech_text, sound_id, sound_start: start, sound_seconds: seconds, sound_part: part, voice, style }) => {
       const caption = withoutEmojis(rawCaption)
       let sticker
       if (source === 'last_sticker') {
@@ -60,11 +86,14 @@ export function createBot({ gemini, state }) {
       let audio
       if (sound === 'speech') {
         if (!speech_text) throw new Error('speech_text is missing.')
-        audio = await toOpus(await gemini.speak({ text: speech_text, voice, style }))
+        audio = await toOpus(await gemini.speak({ text: speech_text, voice, style }), { start, seconds })
       } else if (sound === 'attached') {
         const heard = attachments.find(({ kind }) => kind === 'audio') ?? [findVisual()].find(visual => visual?.kind === 'video')
         if (!heard) throw new Error('There is no voice note, audio or video. Ask the user to reply to one.')
-        audio = await toOpus(await load(heard)).catch(() => { throw new Error('That file has no usable sound.') })
+        audio = await toOpus(await load(heard), { start, seconds }).catch(() => { throw new Error('That file has no usable sound.') })
+      } else if (sound === 'found') {
+        const sound = await loadSound(sound_id)
+        audio = await toOpus(sound.audio, await pickPart(sound, { start, seconds, part }))
       }
 
       await send({ sticker, ...(audio && { sound: audio }) })
@@ -74,10 +103,32 @@ export function createBot({ gemini, state }) {
 
     const actions = {
       make_sticker: makeSticker,
+      async find_sound({ query }) {
+        const results = await search(query)
+        if (!results.length) return 'Nothing found. Try once more with a shorter or differently spelled query.'
+        return results.map(result => {
+          const id = `sound${++soundCount}`
+          foundSounds.set(id, result)
+          if (foundSounds.size > REMEMBER_SOUNDS) foundSounds.delete(foundSounds.keys().next().value)
+          return `${id} (${result.kind}): ${result.title}`
+        }).join('\n')
+      },
+      async send_sound({ sound_id, sound_start: start, sound_seconds: seconds }) {
+        const audio = await toOpus((await loadSound(sound_id)).audio, { start, seconds, max: 180 })
+        await send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: false })
+        return 'Sound sent.'
+      },
       async send_voice_note(args) {
-        const audio = await toOpus(await gemini.speak(args), 180)
+        const audio = await toOpus(await gemini.speak(args), { max: 180 })
         await send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: true })
         return 'Voice note sent.'
+      },
+      async send_reel({ url }) {
+        const data = await fetchReel(url)
+        await send({ video: data, mimetype: 'video/mp4' })
+        // So "make it a sticker" works on the reel that was just sent.
+        lastVisuals.set(chatId, { at: Date.now(), attachment: { kind: 'video', mimetype: 'video/mp4', bytes: data.length, data } })
+        return 'Reel sent.'
       },
       async send_poll({ question, options, allow_multiple }) {
         const values = [...new Set(options.map(option => String(option).trim()).filter(Boolean))].slice(0, 12)

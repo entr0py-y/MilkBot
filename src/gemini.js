@@ -12,7 +12,26 @@ const speechFields = {
   style: { type: 'string', description: 'How to say it, e.g. "angry, shouting" or "whispering".' }
 }
 
+const trimFields = {
+  sound_start: { type: 'number', description: 'Second to start the sound from. Only if they name a time.' },
+  sound_part: { type: 'string', description: 'For songs: which part they want, e.g. "the chorus" or the lyrics they quoted. Leave out if they did not say.' },
+  sound_seconds: { type: 'number', description: 'How long the sound should be. Only if asked. 10 at most on stickers.' }
+}
+
+// These only fetch information, so the model needs another turn to use it.
+const LOOKUPS = new Set(['find_sound'])
+
 const TOOLS = [
+  {
+    type: 'function',
+    name: 'find_sound',
+    description: 'Search online for a real song (30 second preview), meme sound or sound effect. Returns results with ids to use as sound_id in make_sticker or send_sound. Only when the current message clearly asks for a song, meme sound or effect.',
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'Short: the song name plus artist if known, or the meme name, e.g. "vine boom".' } },
+      required: ['query']
+    }
+  },
   {
     type: 'function',
     name: 'make_sticker',
@@ -22,8 +41,10 @@ const TOOLS = [
       properties: {
         source: { type: 'string', enum: ['attached', 'last_sticker'], description: 'attached: the media in this message, the one it replies to, or else the last picture, GIF or video sent to you in the past few minutes. last_sticker: the sticker you last sent in this chat.' },
         caption: { type: 'string', description: 'Words to print on the sticker. Only when the user asks for text on it. No emojis, they cannot be printed.' },
-        sound: { type: 'string', enum: ['none', 'speech', 'attached'], description: 'none unless the user asks for sound. speech: say speech_text aloud. attached: use the voice note, audio or video sound the user sent or replied to.' },
+        sound: { type: 'string', enum: ['none', 'speech', 'attached', 'found'], description: 'none unless THIS message clearly asks for sound, a song, a voice or audio. An earlier sticker having sound does not count. found: a song, meme sound or effect from find_sound, needs sound_id. speech: say speech_text aloud. attached: use the voice note, audio or video sound the user sent or replied to.' },
         speech_text: { type: 'string', description: 'For sound=speech: exactly the words the user wants, in their language.' },
+        sound_id: { type: 'string', description: 'For sound=found: the id from find_sound.' },
+        ...trimFields,
         ...speechFields
       },
       required: ['source', 'sound']
@@ -31,9 +52,21 @@ const TOOLS = [
   },
   {
     type: 'function',
+    name: 'send_sound',
+    description: 'Send a sound from find_sound as a playable audio message, only when the current message clearly asks for the sound itself and not a sticker.',
+    parameters: { type: 'object', properties: { sound_id: { type: 'string' }, ...trimFields }, required: ['sound_id'] }
+  },
+  {
+    type: 'function',
     name: 'send_voice_note',
-    description: 'Say something aloud as a WhatsApp voice note.',
+    description: 'Say something aloud as a WhatsApp voice note. Only when the current message clearly asks for a voice note or for you to say something aloud. Otherwise reply in text.',
     parameters: { type: 'object', properties: { text: { type: 'string' }, ...speechFields }, required: ['text'] }
+  },
+  {
+    type: 'function',
+    name: 'send_reel',
+    description: 'Download an Instagram reel or video post from its link and send the video. Only when they ask for it to be downloaded or sent.',
+    parameters: { type: 'object', properties: { url: { type: 'string', description: 'The Instagram link, exactly as it was sent, from this message, the one it replies to, or earlier in the chat.' } }, required: ['url'] }
   },
   {
     type: 'function',
@@ -91,6 +124,23 @@ export function createGemini(client = new GoogleGenAI({
       return Buffer.from(interaction.output_audio.data, 'base64')
     },
 
+    /** Listens to a song clip and returns the second where the wanted part starts. */
+    async findPart({ audio, title, part, length }) {
+      const interaction = await askModel({
+        store: false,
+        input: [
+          { type: 'audio', mime_type: 'audio/ogg', data: audio.toString('base64') },
+          { type: 'text', text: `This is a clip of "${title}". A ${length} second piece of it goes on a sticker. Find where this part starts: ${part || 'the most famous, catchiest part, preferably the start of its best known lyric line'}. Start right before the first word so nothing is cut off. Answer with the start in seconds from the beginning of the clip.` }
+        ],
+        response_format: {
+          type: 'text', mime_type: 'application/json',
+          schema: { type: 'object', properties: { start_seconds: { type: 'number' } }, required: ['start_seconds'] }
+        },
+        generation_config: { thinking_level: 'low' }
+      })
+      return Number(JSON.parse(interaction.output_text).start_seconds)
+    },
+
     /** Runs one turn. `runTool(name, args)` performs an action and returns a short result. */
     async chat({ chatId, text, media, runTool }) {
       const history = histories.get(chatId) ?? []
@@ -124,7 +174,7 @@ export function createGemini(client = new GoogleGenAI({
           turn.push({ type: 'function_result', name: call.name, call_id: call.id, result: [{ type: 'text', text: result }] })
         }
         // The user already has what they asked for, so only a failure needs another answer.
-        if (!failed) break
+        if (!failed && !calls.some(call => LOOKUPS.has(call.name))) break
       }
 
       // Media is dropped from history: it is large, and later turns can reply to it again.
