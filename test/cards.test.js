@@ -202,6 +202,34 @@ test('a deck shows six cards in one picture, only ones you own', async () => {
   assert.equal(await deck('clear'), LINES.deckCleared)
   assert.deepEqual([readCommand('/deck').name, readCommand('/deck').args, readCommand('/Deck add hulk').args], ['cards', 'deck', 'deck add hulk'])
 })
+test('a pack is three different cards, one of them good, and three packs a day at most', async () => {
+  const { cards, coins, run } = setup()
+  assert.equal(await run('pack'), LINES.packPoor(200, 100))
+  coins.add('g', A, 900)
+  for (const left of [2, 1, 0]) {
+    const { image, caption } = await run('pack')
+    assert.ok(image && caption.includes("ASHA'S PACK") && caption.endsWith(LINES.packLeft(left)), caption)
+    assert.equal(caption.match(/#\d+/g).length, 3)
+  }
+  assert.equal(coins.balance('g', A), 400)
+  assert.equal(await run('pack'), LINES.packEnough(3))
+  assert.equal(cards.collection('g', A).reduce((sum, { count }) => sum + count, 0), 9)
+  assert.deepEqual([readCommand('/pack').name, readCommand('/Pack').args], ['cards', 'pack'])
+  // Buying packs to sell the cards has to lose money.
+  let value = 0
+  for (let i = 0; i < 900; i++) {
+    const id = [`${i}@x`]
+    coins.add('g', id, 200)
+    const { cards: found } = cards.openPack('g', id, 'x')
+    assert.ok(found.at(-1).hero.stars >= 3 && new Set(found.map(({ hero }) => hero.n)).size === 3)
+    value += found.reduce((sum, { hero }) => sum + TIERS[hero.stars].price, 0)
+  }
+  assert.ok(value / 900 < 150, String(value / 900))
+})
+test('on a special day the hero has as many stars as wanted', () => {
+  const { cards, world } = setup()
+  for (let i = 0; i < 30; i++) { world.time += 16 * MINUTE; assert.equal(cards.spawn('g', 6).hero.stars, 6) }
+})
 test('selling, levels and the market move cards and coins correctly', async () => {
   const { cards, coins, give, run } = setup(), blob = n('Blob')
   give(A, 'Asha', 'Blob', 'Blob', 'Blob', 'Batman')

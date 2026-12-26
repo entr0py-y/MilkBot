@@ -109,6 +109,7 @@ const HELP = `*🎨 STICKERS*
 *🃏 HERO CARDS*
 \`/card\` pictures of all your cards
 \`/deck\` show off your best 6
+\`/pack\` 3 cards for 200 coins
 \`/card help\` trades, fights, market
 \`/claim spiderman\` name the hero, get the card
 
@@ -177,7 +178,8 @@ const OWNER_HELP = `*👑 SETUP (only you)*
 
 \`/update\` new version from github, in dms
 \`/backup\` coins and settings, in dms
-\`/recap off\` no sunday recap here
+\`/recap off\` no recap or new year here
+\`/newyear\` see what comes at midnight
 
 > tag me with: everyone on, everyone off, forget`
 
@@ -309,6 +311,10 @@ export const LINES = {
 \`/deck add hulk\`, \`/deck remove hulk\`
 \`/deck @someone\` look at theirs
 
+*📦 PACKS*
+\`/pack\` 3 cards for 200 coins
+> one is always 3 stars or more. 3 a day
+
 *🔁 TRADE & SELL*
 \`/card trade @someone 12 34\` 12 for 34
 \`/card market\` what's for sale
@@ -339,6 +345,23 @@ export const LINES = {
   stoneTop: '*💎 MOST STONES*',
   stoneNobody: 'nobody has a stone yet',
   stoneWho: "there's no stone like that. /stones list has all of them",
+  packTitle: (who, price) => `📦 *${who.toUpperCase()}'S PACK* (-${price} 🪙)`,
+  packLeft: left => left ? `${left} more ${left === 1 ? 'pack' : 'packs'} today` : 'that was your last pack for today',
+  packPoor: (price, have) => `a pack is ${price} 🪙, you have ${have}`,
+  packEnough: most => `${most} packs a day is enough. come back tomorrow`,
+  countdown: {
+    hour: year => `⏳ one hour until ${year}. say what you still have to say`,
+    five: year => `⏳ 5 minutes until ${year}. put the snacks down and get your glass`
+  },
+  newYear: year => `🎆 *HAPPY NEW YEAR ${year}!* 🎆\nnew year, same group. sorry`,
+  awards: '*🏆 THE AWARDS*',
+  awardYapper: (who, count) => `🗣️ never shut up: ${who}, ${count} messages this week`,
+  awardCollector: (who, count) => `🃏 best collector: ${who}, ${count} heroes`,
+  awardRich: (who, has) => `🪙 richest: ${who}, ${has}`,
+  awardStones: (who, count) => `💎 most stones: ${who}, ${count}`,
+  awardTrainer: (who, badges, level) => `🎮 best trainer: ${who}, ${badges} ${badges === 1 ? 'badge' : 'badges'}, lv ${level}`,
+  awardGhost: who => `👻 were they even here: ${who}`,
+  newYearHero: 'and the first hero of the year is a mythic one. be quick 👇',
   deckTitle: whose => `😎 *${(whose || 'someone').toUpperCase()}'S DECK*`,
   deckHow: 'pick your own with /deck and up to 6 cards. like /deck 12 34 56 or /deck batman, iron man',
   deckWho: what => `don't know "${what}". names need commas between them, like /deck batman, iron man`,

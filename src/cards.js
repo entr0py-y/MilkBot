@@ -15,6 +15,8 @@ export const MAX_LEVEL = 5
 export const DUEL_PRIZE = 30
 const MAX_WRONG = 5
 export const DECK = 6
+/** A pack costs more than its cards bring, so nobody gets rich by opening them. */
+export const PACK = { cards: 3, price: 200, perDay: 3, sure: 3 }
 const SQUAD = 3, MAX_WISHES = 3, MAX_LISTINGS = 5, MAX_PRICE = 100_000
 
 /** What the stars mean. `chance` is out of 1000 per card, `price` what the bot pays for a copy. The more famous, the rarer. */
@@ -112,6 +114,12 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
   }
   /** When the next one is due. Cards from before the times were random have none written down. */
   const nextAt = last => last ? last.next ?? last.at + SOONEST_MS : -Infinity
+  /** How many stars the next card has, by the chances of the tiers. `least` leaves out the ones below. */
+  function rollStars(least = 1) {
+    const tiers = Object.keys(TIERS).map(Number).filter(tier => tier >= least)
+    let roll = random(tiers.reduce((sum, tier) => sum + TIERS[tier].chance, 0))
+    return tiers.find(tier => (roll -= TIERS[tier].chance) < 0)
+  }
   /** A card can be claimed until the next one could come. */
   const isCurrent = last => Boolean(last) && now() < nextAt(last)
 
@@ -138,11 +146,9 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     /** Groups that should get a card now: the time for the next one has come, and someone wrote in the last 45 minutes. */
     due: () => Object.keys(data).filter(chat => data[chat].on && now() >= nextAt(data[chat].last) && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS),
 
-    /** A new hero turns up. Whoever wished for them is returned too. */
-    spawn(chat) {
-      const here = world(chat)
-      let roll = random(1000)
-      const stars = Number(Object.keys(TIERS).find(tier => (roll -= TIERS[tier].chance) < 0))
+    /** A new hero turns up. Whoever wished for them is returned too. `wanted` is for special days: how many stars it has to have. */
+    spawn(chat, wanted) {
+      const here = world(chat), stars = wanted ?? rollStars()
       const tier = HEROES.filter(hero => hero.stars === stars), fresh = tier.filter(({ n }) => !here.shown.includes(n))
       const pool = fresh.length ? fresh : tier, hero = pool[random(pool.length)]
       here.shown = [...here.shown, hero.n].slice(-NOT_AGAIN)
@@ -229,6 +235,23 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       card.level++
       store.save()
       return { level: card.level, cost }
+    },
+    /** Buys a pack. Returns { error } or { cards, left }, where the last card is always a good one. */
+    openPack(chat, ids, name) {
+      const day = today(), player = playerOf(chat, ids), opened = player?.packs?.day === day ? player.packs.count : 0
+      if (opened >= PACK.perDay) return { error: 'enough' }
+      if (coins.balance(chat, ids) < PACK.price) return { error: 'coins' }
+      coins.add(chat, ids, -PACK.price)
+      const buyer = open(chat, ids, name)
+      buyer.packs = { day, count: opened + 1 }
+      const found = []
+      while (found.length < PACK.cards) {
+        const stars = rollStars(found.length === PACK.cards - 1 ? PACK.sure : 1), tier = HEROES.filter(hero => hero.stars === stars && !found.some(({ hero: other }) => other === hero)), hero = tier[random(tier.length)]
+        const isNew = !has(buyer, hero.n), { count, level } = give(buyer, hero.n)
+        found.push({ hero, count, level, isNew })
+      }
+      store.save()
+      return { cards: found, left: PACK.perDay - opened - 1 }
     },
     /** Asks to be told when a hero shows up, or takes that back. */
     wish(chat, ids, name, n) {

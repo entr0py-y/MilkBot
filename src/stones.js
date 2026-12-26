@@ -104,7 +104,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
       return STONES.map(stone => ({ ...stone, has: Boolean(have[stone.name]), at: Math.min(now[stone.needs] ?? 0, stone === LAST ? others : stone.goal), goal: stone === LAST ? others : stone.goal }))
     },
     owners: (chat, name) => (data[chat] ?? []).filter(({ have }) => have[name]).map(player => player.name || 'someone'),
-    ranking: chat => (data[chat] ?? []).map(({ name, have }) => ({ name: name || 'someone', count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
+    ranking: chat => (data[chat] ?? []).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
     save() { if (changed) { store.save(); changed = false } }
   }
 }

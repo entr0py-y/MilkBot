@@ -543,7 +543,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
     },
     /** Everyone who plays, best first. */
     ranking: chat => Object.values(saves[chat] ?? {}).filter(({ party }) => party.length)
-      .map(({ name: who, party, box, caught, beaten }) => ({ name: who, badges: BADGES.filter(key => beaten.includes(key)).length, caught: caught.length, level: Math.max(...[...party, ...box].map(({ level }) => level)) }))
+      .map(({ name: who, ids, party, box, caught, beaten }) => ({ name: who, ids, badges: BADGES.filter(key => beaten.includes(key)).length, caught: caught.length, level: Math.max(...[...party, ...box].map(({ level }) => level)) }))
       .sort((a, b) => b.badges - a.badges || b.level - a.level || b.caught - a.caught),
 
     isBusy: chat => duels.has(chat) || trades.has(chat),

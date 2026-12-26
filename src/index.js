@@ -15,6 +15,7 @@ import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
 import { createLimit } from './limit.js'
 import { createMemory } from './memory.js'
+import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPhotos } from './photos.js'
 import { personOf, playFlag, playGuess } from './play.js'
 import { buildRecap, isRecapTime } from './recap.js'
@@ -278,6 +279,30 @@ function dealCards() {
 }
 setInterval(dealCards, 15_000).unref()
 
+const awards = async chat => awardsOf({ chat, people: (await groupInfo(chat)).people, activity, cards, coins, stones, poke })
+/** When someone last wrote in each group, since the bot started. */
+const wroteAt = new Map()
+/** On New Year's Eve: a word an hour and five minutes before, and at midnight the awards and a mythic hero. Looks every second, to be on time. */
+function celebrate() {
+  const moment = online && momentAt(Date.now())
+  if (!moment) return
+  const { key, year } = moment, what = `${year} ${key}`
+  for (const { jid } of state.groups()) {
+    // Groups that don't want the weekly recap don't want this either.
+    if (state.hadNewYear(jid, what) || state.recapOf(jid).off) continue
+    state.setNewYear(jid, what)
+    // The countdown is for people who are there. Midnight is for everyone.
+    if (key !== 'midnight' && Date.now() - (wroteAt.get(jid) ?? 0) > 2 * 60 * 60_000) continue
+    inOrder(jid, async () => {
+      if (key !== 'midnight') return tell(jid, { text: LINES.countdown[key](year) })
+      const hero = cards.isOn(jid)
+      await tell(jid, greeting({ year, awards: await awards(jid).catch(() => []), hero }))
+      if (hero) await tell(jid, await dealCard({ cards, portrait, chat: jid, stars: 6 }))
+    })
+  }
+}
+setInterval(celebrate, 1000).unref()
+
 async function respond(message, request) {
   const chat = message.key.remoteJid
   const began = Date.now()
@@ -340,6 +365,8 @@ async function respond(message, request) {
       if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
     },
     sendBackup,
+    /** What the midnight message would look like now. */
+    newYear: async () => greeting({ year: new Date().getFullYear() + 1, awards: await awards(chat), hero: cards.isOn(chat), nameOf: ids => activity.nameOf(chat, ids) }).text,
     update: updateBot,
     show: view => showScreen(chat, view, message),
     group: () => groupInfo(chat)
@@ -452,6 +479,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     return true
   }
   if (!tooOld) {
+    wroteAt.set(chat, Date.now())
     cards.talked(chat)
     // Everyone in the group can play this one, registered or not.
     const guess = media || !cards.isOn(chat) ? null : claimOf(text)

@@ -1,5 +1,5 @@
 import { collage, heroPicture } from './cardart.js'
-import { DECK, findHero, heroOf, MAX_LEVEL, STATS, starsOf, statsAt, TIERS, VERSES } from './cards.js'
+import { DECK, findHero, heroOf, PACK, MAX_LEVEL, STATS, starsOf, statsAt, TIERS, VERSES } from './cards.js'
 import { tag } from './fun.js'
 import { HEROES } from './heroes.js'
 import { LINES } from './voice.js'
@@ -11,8 +11,8 @@ const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
 const short = (hero, level = 1) => `#${hero.n} *${hero.name}* ${starsOf(hero)}${level > 1 ? ` lv ${level}` : ''}`
 
 /** A hero who just turned up. Their name is for the others to find, so it's neither on the card nor below it. */
-export async function dealCard({ cards, portrait, chat }) {
-  const { hero, wishers } = cards.spawn(chat)
+export async function dealCard({ cards, portrait, chat, stars }) {
+  const { hero, wishers } = cards.spawn(chat, stars)
   const image = await heroPicture(hero, await portrait(hero), 1, { nameless: true })
   return { image, caption: LINES.cardNew(starsOf(hero), TIERS[hero.stars].name, hero.verse, wishers.map(tag)), mentions: wishers }
 }
@@ -83,6 +83,12 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
         list: () => {
           const verse = VERSES.find(each => each.toLowerCase() === rest.filter(part => !/^\d+$/.test(part)).join(' ')), stars = /^([1-6])\s*(?:\*|★|stars?)$/.exec(rest.join(' '))?.[1]
           return showAll(sender, LINES.cardYours, verse ?? (stars ? Number(stars) : null), stars ? 1 : numbers.find(Boolean))
+        },
+        pack: async () => {
+          const pack = cards.openPack(chatId, sender, clean(name))
+          if (pack.error) return say(pack.error === 'coins' ? LINES.packPoor(PACK.price, coins.balance(chatId, sender)) : LINES.packEnough(PACK.perDay))
+          const image = await collage(await withFaces(pack.cards), { columns: 3, tile: 360 })
+          return send({ image, caption: [LINES.packTitle(clean(name), PACK.price), ...pack.cards.map(({ hero, count, isNew }) => `${short(hero)}${isNew ? ' new' : `, you have ${count} now`}`), LINES.packLeft(pack.left)].join('\n') })
         },
         deck: async () => {
           const other = await someone(), mineNow = cards.hasDeck(chatId, sender) ? cards.deck(chatId, sender).map(({ hero }) => hero.n) : []

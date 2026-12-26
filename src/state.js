@@ -7,7 +7,7 @@ import { DATA_DIR } from './config.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, recaps: {}, users: [], warnings: {} }
+  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {} }
   try {
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch (error) {
@@ -48,6 +48,12 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
     recapOf: jid => data.recaps[jid] ?? {},
     setRecap(jid, change) {
       data.recaps[jid] = { ...data.recaps[jid], ...change }
+      save()
+    },
+    /** Which New Year messages a group already had, like "2027 midnight". */
+    hadNewYear: (jid, what) => Boolean(data.newYears[jid]?.includes(what)),
+    setNewYear(jid, what) {
+      data.newYears[jid] = [...data.newYears[jid] ?? [], what].slice(-6)
       save()
     },
     /** The couple of the day, as { day, pair }. */

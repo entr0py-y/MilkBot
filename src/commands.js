@@ -11,7 +11,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', newyear: 'newyear', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -26,8 +26,8 @@ const VARIANT = /remix|cover|lo-?fi|slowed|reverb|sped|karaoke|8-?bit|instrument
 export function readCommand(prompt) {
   // "/set language hinglish" is what people type before they read the help.
   const [, word, args = ''] = prompt.replace(/^\/set\s+lang(?:uage)?\b/i, '/language').match(/^\/([a-z0-9]+)(?:\s+(.*))?$/is) ?? []
-  // A deck is part of the card game.
-  if (word?.toLowerCase() === 'deck') return { name: 'cards', word: 'deck', args: `deck ${args}`.trim() }
+  // Decks and packs are part of the card game.
+  if (/^(?:deck|pack)$/i.test(word ?? '')) return { name: 'cards', word: word.toLowerCase(), args: `${word.toLowerCase()} ${args}`.trim() }
   const name = word && Object.hasOwn(ALIASES, word.toLowerCase()) ? ALIASES[word.toLowerCase()] : null
   return name ? { name, word: word.toLowerCase(), args: args.trim() } : null
 }
@@ -200,7 +200,12 @@ export async function runCommand({ command: { name, word = name, args }, request
     },
     ping: () => say(LINES.ping),
     update: () => forOwner(() => chat.update(say)),
-    backup: () => forOwner(() => chat.sendBackup())
+    backup: () => forOwner(() => chat.sendBackup()),
+    /** What the group would get at midnight, without tagging anyone. */
+    async newyear() {
+      if (!isOwner) return say(LINES.ownerOnly)
+      return chat.isGroup ? say(await chat.newYear()) : say(LINES.groupsOnly)
+    }
   }
 
   /** These are about the bot itself, so they stay in the owner's private chat. */

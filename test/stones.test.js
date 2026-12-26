@@ -43,7 +43,7 @@ test('stones are given once, all at once when several are due, and never taken b
   assert.deepEqual(next.check('g', A, 'Asha'), [])
   const all = next.of('g', A), one = name => all.find(stone => stone.name === name)
   assert.deepEqual([one('Copper').has, one('Pantheon').has, one('Pantheon').at, one('Genesis').at, one('Genesis').goal], [true, false, 26, 5, STONES.length - 1])
-  assert.deepEqual([next.owners('g', 'Vault'), next.owners('g', 'Myth'), next.ranking('g')], [['Asha'], [], [{ name: 'Asha', count: 5 }]])
+  assert.deepEqual([next.owners('g', 'Vault'), next.owners('g', 'Myth'), next.ranking('g')], [['Asha'], [], [{ name: 'Asha', ids: A, count: 5 }]])
   assert.equal(next.of('other', A).filter(({ has }) => has).length, 0)
 })
 test('messages are counted without writing every time, and the last stone needs all the others', () => {
