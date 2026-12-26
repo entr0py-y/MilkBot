@@ -6,7 +6,6 @@ import { personOf } from './play.js'
 const SOONEST_MS = 10 * 60_000, LATEST_MS = 15 * 60_000
 const SILENT_MS = 45 * 60_000
 const HEAD_START_MS = 20_000
-const HINT_MS = 4 * 60_000
 const OFFER_MS = 10 * 60_000
 const TURN_MS = 60_000
 const NOT_AGAIN = 40
@@ -14,6 +13,7 @@ const LEVEL_BONUS = 4
 export const MAX_LEVEL = 5
 export const DUEL_PRIZE = 30
 const MAX_WRONG = 5
+export const DECK = 6
 const SQUAD = 3, MAX_WISHES = 3, MAX_LISTINGS = 5, MAX_PRICE = 100_000
 
 /** What the stars mean. `chance` is out of 1000 per card, `price` what the bot pays for a copy. The more famous, the rarer. */
@@ -101,6 +101,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     if (--player.cards[n].count > 0) return
     delete player.cards[n]
     player.squad = player.squad.filter(other => other !== n)
+    if (player.deck) player.deck = player.deck.filter(other => other !== n)
   }
   const owned = player => Object.entries(player?.cards ?? {}).map(([n, { count, level }]) => ({ hero: heroOf(Number(n)), count, level })).filter(({ hero }) => hero)
   /** The three they chose, filled up with their strongest. */
@@ -134,19 +135,6 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     talked(chat) { if (data[chat]?.on) talkedAt.set(chat, now()) },
     /** Groups that should get a card now: the time for the next one has come, and someone wrote in the last 45 minutes. */
     due: () => Object.keys(data).filter(chat => data[chat].on && now() >= nextAt(data[chat].last) && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS),
-
-    /** Groups where a hero has been standing around unnamed for a while. Quiet groups are left alone. */
-    hintsDue: () => Object.keys(data).filter(chat => {
-      const { on, last } = data[chat]
-      return on && isCurrent(last) && !last.by && !last.hinted && now() - last.at >= HINT_MS && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS
-    }),
-    /** The first letter of each word, and a gap for every other one. Given once per card. */
-    hint(chat) {
-      const { last } = data[chat]
-      last.hinted = true
-      store.save()
-      return heroOf(last.n).name.replace(/(?<=[\p{L}\p{N}])[\p{L}\p{N}]/gu, '_').split('').join(' ')
-    },
 
     /** A new hero turns up. Whoever wished for them is returned too. */
     spawn(chat) {
@@ -207,6 +195,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
 
     card: (chat, ids, n) => has(playerOf(chat, ids), n) ?? null,
     owners: (chat, n) => (data[chat]?.players ?? []).filter(player => has(player, n)).map(({ name }) => name),
+    nameOf: (chat, ids) => playerOf(chat, ids)?.name ?? '',
     /** Best first. */
     collection: (chat, ids) => owned(playerOf(chat, ids)).sort((a, b) => b.hero.stars - a.hero.stars || b.level - a.level || a.hero.name.localeCompare(b.hero.name)),
     ranking: chat => (data[chat]?.players ?? []).map(player => {
@@ -302,6 +291,25 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       return squad
     },
     squad: (chat, ids) => { const player = playerOf(chat, ids); return player ? squadOf(player).map(n => ({ hero: heroOf(n), level: has(player, n).level })) : [] },
+
+    /** The cards someone shows off: the ones they chose, or their best while they haven't. */
+    deck(chat, ids) {
+      const player = playerOf(chat, ids)
+      if (!player) return []
+      const chosen = player.deck?.length ? player.deck.filter(n => has(player, n)) : this.collection(chat, ids).slice(0, DECK).map(({ hero }) => hero.n)
+      return chosen.map(n => ({ hero: heroOf(n), level: has(player, n).level }))
+    },
+    /** Whether they picked it themselves. */
+    hasDeck: (chat, ids) => Boolean(playerOf(chat, ids)?.deck?.length),
+    /** Returns { missing } with the first one they don't own, { full } when it's too many, or { deck }. No numbers empties it. */
+    setDeck(chat, ids, numbers) {
+      const player = playerOf(chat, ids), deck = [...new Set(numbers)], missing = deck.find(n => !has(player, n))
+      if (missing !== undefined || !player) return { missing: missing ?? 0 }
+      if (deck.length > DECK) return { full: true }
+      player.deck = deck
+      store.save()
+      return { deck }
+    },
 
     isBusy: chat => duels.has(chat),
     invite(chat, from, to) { invites.set(`${chat} ${personOf(to)}`, { from, at: now() }) },

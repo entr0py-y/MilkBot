@@ -26,6 +26,8 @@ const VARIANT = /remix|cover|lo-?fi|slowed|reverb|sped|karaoke|8-?bit|instrument
 export function readCommand(prompt) {
   // "/set language hinglish" is what people type before they read the help.
   const [, word, args = ''] = prompt.replace(/^\/set\s+lang(?:uage)?\b/i, '/language').match(/^\/([a-z0-9]+)(?:\s+(.*))?$/is) ?? []
+  // A deck is part of the card game.
+  if (word?.toLowerCase() === 'deck') return { name: 'cards', word: 'deck', args: `deck ${args}`.trim() }
   const name = word && Object.hasOwn(ALIASES, word.toLowerCase()) ? ALIASES[word.toLowerCase()] : null
   return name ? { name, word: word.toLowerCase(), args: args.trim() } : null
 }

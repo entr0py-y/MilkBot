@@ -107,7 +107,8 @@ const HELP = `*🎨 STICKERS*
 \`/pick 3 clowns\` tags 3 random people
 
 *🃏 HERO CARDS*
-\`/card\` your cards
+\`/card\` pictures of all your cards
+\`/deck\` show off your best 6
 \`/card help\` trades, fights, market
 \`/claim spiderman\` name the hero, get the card
 
@@ -279,7 +280,6 @@ export const LINES = {
   cardStopped: 'no more heroes here. everyone keeps their cards',
   cardOff: "hero cards aren't on in this group",
   cardNew: (stars, tier, verse, wishers) => `🃏 *who's this?*\n${stars} ${tier} · ${verse}${wishers.length ? `\n${wishers.join(' ')} you'll want this one` : ''}\n\n/claim and their name, first one gets it`,
-  cardHint: letters => `nobody knows them? here's a hint:\n\`\`\`${letters}\`\`\``,
   cardAsk: 'say who it is. like /claim spiderman',
   cardWrong: left => left ? `nope, not them. ${left} ${left === 1 ? 'try' : 'tries'} left` : "nope, and that was your last try. wait for the next one",
   cardNoHelp: "not telling. /claim is for people who know their heroes",
@@ -296,6 +296,13 @@ export const LINES = {
 \`/card album\` how much you have
 \`/card top\` best collectors
 \`/card wish batman\` tags you if they come
+
+*😎 DECK*
+\`/deck\` your 6 in one picture
+\`/deck 12 34 56\` choose them
+\`/deck batman, iron man\` or by name
+\`/deck add hulk\`, \`/deck remove hulk\`
+\`/deck @someone\` look at theirs
 
 *🔁 TRADE & SELL*
 \`/card trade @someone 12 34\` 12 for 34
@@ -320,6 +327,12 @@ export const LINES = {
   cardTheirs: 'THEIR CARDS',
   cardNone: 'no cards. name a hero with /claim when one shows up',
   cardPage: (at, pages) => `page ${at} of ${pages}. /card list ${at < pages ? at + 1 : 1}`,
+  deckTitle: whose => `😎 *${(whose || 'someone').toUpperCase()}'S DECK*`,
+  deckHow: 'pick your own with /deck and up to 6 cards. like /deck 12 34 56 or /deck batman, iron man',
+  deckWho: what => `don't know "${what}". names need commas between them, like /deck batman, iron man`,
+  deckMissing: name => `you don't have ${name}. a deck is for cards you own`,
+  deckFull: most => `a deck has ${most} cards at most. /deck remove one first`,
+  deckCleared: 'deck is empty. until you pick, /deck shows your best 6',
   cardAlbum: '*🃏 YOUR ALBUM*',
   cardTop: '*🃏 BEST COLLECTORS*',
   cardNobody: 'nobody has a card yet',

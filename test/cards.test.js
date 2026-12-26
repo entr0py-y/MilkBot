@@ -9,6 +9,7 @@ import { createPortraits, heroPicture } from '../src/cardart.js'
 import { cardCommands, claimCard, claimOf, dealCard, pickStat, TOO_SLOW } from '../src/cardgame.js'
 import { createCards, findHero, heroOf, isRight, statsAt, TIERS } from '../src/cards.js'
 import { createCoins } from '../src/coins.js'
+import { readCommand } from '../src/commands.js'
 import { HEROES } from '../src/heroes.js'
 import { createState } from '../src/state.js'
 import { openStore } from '../src/store.js'
@@ -140,41 +141,17 @@ test('the first right name gets it, and the last winner gives the others a head 
   world.time += 15 * MINUTE + 1
   assert.equal(claim(B, 'Bo', 'thor'), LINES.cardNothing)
 })
-test('a hero nobody can name gets one hint after 4 minutes, but not in a dead group', () => {
-  const { cards, world } = setup()
-  cards.spawn('g')
-  cards.force('g', n('Spider-Man'))
-  assert.deepEqual(cards.hintsDue(), [])
-  world.time += 4 * MINUTE
-  assert.deepEqual(cards.hintsDue(), ['g'])
-  assert.equal(cards.hint('g'), 'S _ _ _ _ _ - M _ _')
-  assert.deepEqual(cards.hintsDue(), [])
-  // A new card starts over, and one that was claimed needs no hint.
-  const next = name => { world.time += 16 * MINUTE; cards.talked('g'); cards.spawn('g'); cards.force('g', n(name)); world.time += 4 * MINUTE }
-  next('Doctor Doom')
-  assert.equal(cards.hint('g'), 'D _ _ _ _ _   D _ _ _')
-  next('Thor')
-  cards.claim('g', A, 'Asha', 'thor')
-  assert.deepEqual(cards.hintsDue(), [])
-  next('Hulk')
-  world.time += 6 * MINUTE
-  const quiet = setup()
-  quiet.world.time += 44 * MINUTE
-  quiet.cards.spawn('g')
-  quiet.world.time += 4 * MINUTE
-  assert.deepEqual([cards.hintsDue(), quiet.cards.hintsDue()], [['g'], []])
-  // A hint never gives the whole name away.
-  for (const hero of HEROES) { cards.force('g', hero.n); assert.ok(cards.hint('g').includes('_') && !cards.isSpoiled('g', cards.hint('g')), hero.name) }
-})
 test('collection, wishes, album and ranking', async () => {
   const { cards, give, run, world, make } = setup()
   assert.equal(await run(), LINES.cardNone)
   give(A, 'Asha', 'Batman', 'Blob', 'Blob')
   give(B, 'Bo', 'Raven')
-  assert.match(await run(), /YOUR CARDS\* \(2 of 259\)\n#255 \*Batman\* ★★★★★★\n#3 \*Blob\* ★ x2$/)
-  assert.match(await run('list dc'), /\(1 of/)
-  assert.match(await run('list 1 star'), /Blob/)
-  assert.match(await run('', { targets: B }), /THEIR CARDS[\s\S]*Raven/)
+  const all = await run()
+  assert.match(all.caption, /YOUR CARDS\* \(2 of 259\)$/)
+  assert.equal((await sharp(all.image).metadata()).format, 'jpeg')
+  assert.match((await run('list dc')).caption, /\(1 of/)
+  assert.match((await run('list 1 star')).caption, /\(1 of/)
+  assert.match((await run('', { targets: B })).caption, /THEIR CARDS\* \(1 of/)
   assert.match(await run('album'), /Marvel ░* 1\/\d+\nDC ░* 1\/\d+/)
   assert.match(await run('top'), /1\. Asha: \*37\* points, 2 heroes\n2\. Bo: \*16\*/)
   assert.equal(await run('wish batman', { who: B }), LINES.cardWish('Batman'))
@@ -189,6 +166,41 @@ test('collection, wishes, album and ranking', async () => {
   assert.match((await run('hulk')).caption, /don't have[\s\S]*nobody here/)
   assert.equal(await run('dance party'), LINES.cardWho)
   assert.equal(make().collection('g', ['91@s.whatsapp.net']).length, 2)
+})
+test('a big collection comes in pages of 25 pictures', async () => {
+  const { give, run } = setup()
+  give(A, 'Asha', ...HEROES.slice(0, 27).map(({ name }) => name))
+  const first = await run(), second = await run('list 2')
+  assert.match(first.caption, /\(27 of 259\)\npage 1 of 2\. \/card list 2/)
+  assert.match(second.caption, /page 2 of 2/)
+  const [a, b] = [await sharp(first.image).metadata(), await sharp(second.image).metadata()]
+  assert.ok(a.width > 1300 && a.height > 1700 && b.height < 500, `${a.width}x${a.height} ${b.width}x${b.height}`)
+})
+test('a deck shows six cards in one picture, only ones you own', async () => {
+  const { cards, give, run } = setup(), deck = (args = '', more) => run(`deck ${args}`.trim(), more)
+  assert.equal(await deck(), LINES.cardNone)
+  give(A, 'Asha', 'Batman', 'Iron Man', 'Hulk', 'Blob', 'Raven', 'Loki', 'Klaw', 'Joker')
+  // Until someone picks, it's their best six.
+  const auto = await deck()
+  assert.match(auto.caption, /ASHA'S DECK\*\n(?:Batman|Hulk|Iron Man|Joker), .*\npick your own/)
+  assert.equal(auto.caption.split('\n')[1].split(', ').length, 6)
+  assert.match((await deck('batman, iron man, blob')).caption, /DECK\*\nBatman, Iron Man, Blob$/)
+  assert.match((await deck(`${n('Hulk')} #${n('Klaw')}, ${n('Batman')}`)).caption, /\nHulk, Klaw, Batman$/)
+  assert.match((await deck('add raven, loki')).caption, /\nHulk, Klaw, Batman, Raven, Loki$/)
+  assert.match((await deck('remove klaw')).caption, /\nHulk, Batman, Raven, Loki$/)
+  const { width, height } = await sharp((await deck('batman, iron man, hulk, blob, raven, loki')).image).metadata()
+  assert.ok(width > 1100 && height > 980 && height < 1100, `${width}x${height}`)
+  assert.equal(await deck('add joker'), LINES.deckFull(6))
+  assert.equal(await deck('thor'), LINES.deckMissing('Thor'))
+  assert.equal(await deck('batman, nobody here'), LINES.deckWho('nobody here'))
+  assert.match((await deck('', { who: B, targets: A })).caption, /ASHA'S DECK\*\nBatman, Iron Man, Hulk, Blob, Raven, Loki$/)
+  assert.equal(await deck('', { who: C, targets: B }), LINES.cardNone)
+  assert.equal(await deck('batman', { who: B }), LINES.deckMissing('Batman'))
+  // Selling the last copy takes it out of the deck.
+  await run('sell blob')
+  assert.deepEqual(cards.deck('g', A).map(({ hero }) => hero.name), ['Batman', 'Iron Man', 'Hulk', 'Raven', 'Loki'])
+  assert.equal(await deck('clear'), LINES.deckCleared)
+  assert.deepEqual([readCommand('/deck').name, readCommand('/deck').args, readCommand('/Deck add hulk').args], ['cards', 'deck', 'deck add hulk'])
 })
 test('selling, levels and the market move cards and coins correctly', async () => {
   const { cards, coins, give, run } = setup(), blob = n('Blob')

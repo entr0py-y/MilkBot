@@ -1,10 +1,12 @@
-import { heroPicture } from './cardart.js'
-import { findHero, heroOf, MAX_LEVEL, STATS, starsOf, statsAt, TIERS, VERSES } from './cards.js'
+import { collage, heroPicture } from './cardart.js'
+import { DECK, findHero, heroOf, MAX_LEVEL, STATS, starsOf, statsAt, TIERS, VERSES } from './cards.js'
 import { tag } from './fun.js'
 import { HEROES } from './heroes.js'
 import { LINES } from './voice.js'
 
 const PAGE = 15
+/** Cards in one picture of a collection: five rows of five. */
+const ALBUM_PAGE = 25
 const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
 const short = (hero, level = 1) => `#${hero.n} *${hero.name}* ${starsOf(hero)}${level > 1 ? ` lv ${level}` : ''}`
 
@@ -59,11 +61,20 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
       const someone = async () => targets.length ? (await people()).find(ids => ids.includes(targets[0])) : null
       const mine = n => cards.card(chatId, sender, n)
 
-      const showAll = (ids, title, filter, page = 1) => {
+      const withFaces = list => Promise.all(list.map(async each => ({ ...each, face: await portrait(each.hero) })))
+      const showAll = async (ids, title, filter, page = 1) => {
         const all = cards.collection(chatId, ids).filter(({ hero }) => !filter || hero.stars === filter || hero.verse === filter)
         if (!all.length) return say(LINES.cardNone)
-        const pages = Math.ceil(all.length / PAGE), at = Math.min(Math.max(1, page), pages)
-        return say([`*🃏 ${title}* (${all.length} of ${HEROES.length})`, ...all.slice((at - 1) * PAGE, at * PAGE).map(({ hero, count, level }) => `${short(hero, level)}${count > 1 ? ` x${count}` : ''}`), ...(pages > 1 ? [LINES.cardPage(at, pages)] : [])].join('\n'))
+        const pages = Math.ceil(all.length / ALBUM_PAGE), at = Math.min(Math.max(1, page), pages)
+        const image = await collage(await withFaces(all.slice((at - 1) * ALBUM_PAGE, at * ALBUM_PAGE)), { columns: Math.min(5, Math.ceil(Math.sqrt(Math.min(all.length, ALBUM_PAGE)))), tile: 260 })
+        return send({ image, caption: [`*🃏 ${title}* (${all.length} of ${HEROES.length})`, ...(pages > 1 ? [LINES.cardPage(at, pages)] : [])].join('\n') })
+      }
+      /** Up to six cards someone is proud of, in one picture. */
+      const showDeck = async (ids, whose, isOwn) => {
+        const deck = cards.deck(chatId, ids)
+        if (!deck.length) return say(LINES.cardNone)
+        const image = await collage(await withFaces(deck), { columns: deck.length === 4 ? 2 : 3, tile: 360 })
+        return send({ image, caption: [LINES.deckTitle(whose), deck.map(({ hero }) => hero.name).join(', '), ...(isOwn && !cards.hasDeck(chatId, ids) ? [LINES.deckHow] : [])].join('\n') })
       }
 
       const words = {
@@ -72,6 +83,24 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
         list: () => {
           const verse = VERSES.find(each => each.toLowerCase() === rest.filter(part => !/^\d+$/.test(part)).join(' ')), stars = /^([1-6])\s*(?:\*|★|stars?)$/.exec(rest.join(' '))?.[1]
           return showAll(sender, LINES.cardYours, verse ?? (stars ? Number(stars) : null), stars ? 1 : numbers.find(Boolean))
+        },
+        deck: async () => {
+          const other = await someone(), mineNow = cards.hasDeck(chatId, sender) ? cards.deck(chatId, sender).map(({ hero }) => hero.n) : []
+          if (other && !other.some(id => sender.includes(id))) return showDeck(other, cards.nameOf(chatId, other), false)
+          const wish = plain.split(' ').slice(1).join(' '), [, act, what] = /^(add|remove|clear|reset)\b\s*(.*)$/i.exec(wish) ?? []
+          if (!wish) return showDeck(sender, clean(name), true)
+          if (/^(?:clear|reset)$/i.test(act)) { cards.setDeck(chatId, sender, []); return say(LINES.deckCleared) }
+          // Numbers can stand next to each other, names need commas because many have two words.
+          const list = what ?? wish, parts = /^[#\d\s,]+$/.test(list) ? list.split(/[\s,]+/).filter(Boolean) : list.split(',').map(part => part.trim()).filter(Boolean)
+          const heroes = parts.map(findHero), unknown = parts[heroes.findIndex(hero => !hero)]
+          if (!parts.length) return say(LINES.deckHow)
+          if (unknown !== undefined) return say(LINES.deckWho(unknown))
+          const chosen = heroes.map(({ n }) => n), lower = act?.toLowerCase()
+          const next = lower === 'add' ? [...mineNow, ...chosen] : lower === 'remove' ? mineNow.filter(n => !chosen.includes(n)) : chosen
+          const done = cards.setDeck(chatId, sender, next)
+          if (done.missing !== undefined) return say(LINES.deckMissing(heroOf(done.missing)?.name ?? 'any cards'))
+          if (done.full) return say(LINES.deckFull(DECK))
+          return done.deck.length ? showDeck(sender, clean(name), true) : say(LINES.deckCleared)
         },
         album: () => {
           const all = cards.collection(chatId, sender)

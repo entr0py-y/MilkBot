@@ -19,6 +19,13 @@ const LOOKS = {
 const STAR = 'M0 -10 2.9 -3.4 10 -3.1 4.6 1.5 6.2 8.6 0 4.8 -6.2 8.6 -4.6 1.5 -10 -3.1 -2.9 -3.4z'
 const svg = body => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${body}</svg>`)
 
+/** A name at its normal size, or smaller when it's long, so nobody loses their last letters. */
+function nameAt(name, size, limit) {
+  const words = shapeAll(name, loadFonts().bold), wide = words ? widthOf(words, size) : 0
+  if (words && wide <= limit / 0.5) return { words, size: Math.min(size, size * limit / wide) }
+  return { words: fitName(name, size * 0.5, limit), size: size * 0.5 }
+}
+
 /** Hero pictures, fetched once and kept small on this device. Null when one can't be had. */
 export function createPortraits({ dir = path.join(DATA_DIR, 'heroes'), get = fetch } = {}) {
   return async function portrait({ n, picture }) {
@@ -50,6 +57,7 @@ export async function heroPicture(hero, face, level = 1, { nameless = false } = 
     const words = shapeAll(text, bold), width = widthOf(words, 24) + 32, left = end ? x - width : x
     return `<rect x="${left}" y="34" width="${width}" height="40" rx="20" fill="#0c1115" opacity="0.88"/>${paths(words, left + 16, 62, 24, light)}`
   }
+  const title = nameless ? { words: shapeAll('? ? ?', bold), size: 60 } : nameAt(hero.name, 60, FACE_W - 60)
   const back = svg(`<defs><linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">${frame.map((colour, index) => `<stop offset="${index / (frame.length - 1)}" stop-color="${colour}"/>`).join('')}</linearGradient></defs>
 <rect width="${W}" height="${H}" fill="url(#frame)"/><rect x="${EDGE}" y="${EDGE}" width="${FACE_W}" height="${H - EDGE * 2}" fill="${panel}"/>${face ? '' : centred(nameless ? shapeAll('?', bold) : initialOf(hero.name), 420, 300, light)}`)
 
@@ -62,7 +70,45 @@ export async function heroPicture(hero, face, level = 1, { nameless = false } = 
   // The picture only gets darker at the very bottom, where the name begins.
   const front = svg(`<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${panel}" stop-opacity="0"/><stop offset="0.9" stop-color="${panel}"/></linearGradient></defs>
 <rect x="${EDGE}" y="${seam - 130}" width="${FACE_W}" height="131" fill="url(#fade)"/>${label(hero.verse, 40)}${label(level > 1 ? `LEVEL ${level}` : TIERS[hero.stars].name.toUpperCase(), W - 40, true)}
-${centred(nameless ? shapeAll('? ? ?', bold) : fitName(hero.name, 60, FACE_W - 60), seam + 36, 60, '#fff')}${stars}${numbers}`)
+${centred(title.words, seam + 36, title.size, '#fff')}${stars}${numbers}`)
 
   return sharp(back).composite([...face ? [{ input: face, left: EDGE, top: EDGE }] : [], { input: front }]).jpeg({ quality: 90 }).toBuffer()
+}
+
+/**
+ * Many heroes in one picture, each with their name, stars and number. `items` have { hero, face, level, count }.
+ * Lighter than drawing every card, because a phone does this.
+ */
+export async function collage(items, { columns, tile }) {
+  const { bold } = loadFonts(), gap = Math.round(tile * 0.045), edge = Math.max(4, Math.round(tile * 0.022)), high = Math.round(tile * 1.36), unit = tile / 300
+  const across = Math.min(columns, items.length), rows = Math.ceil(items.length / across)
+  const width = gap + across * (tile + gap), height = gap + rows * (high + gap)
+  const at = index => {
+    const row = Math.floor(index / across), last = row === rows - 1 ? items.length - row * across : across
+    // A last row that isn't full stands in the middle.
+    return { x: gap + (index % across) * (tile + gap) + Math.round((across - last) * (tile + gap) / 2), y: gap + row * (high + gap) }
+  }
+  const wrap = body => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`)
+  const faces = await Promise.all(items.map(async ({ face }, index) => {
+    if (!face) return null
+    const { x, y } = at(index), input = await sharp(face).resize(tile - edge * 2, high - edge * 2, { fit: 'cover', position: 'top' }).toBuffer().catch(() => null)
+    return input && { input, left: x + edge, top: y + edge }
+  }))
+  const frames = Object.entries(LOOKS).map(([stars, { frame }]) => `<linearGradient id="f${stars}" x1="0" y1="0" x2="1" y2="1">${frame.map((colour, index) => `<stop offset="${index / (frame.length - 1)}" stop-color="${colour}"/>`).join('')}</linearGradient>`).join('')
+  const back = items.map(({ hero }, index) => {
+    const { x, y } = at(index), initial = initialOf(hero.name), size = 150 * unit
+    return `<rect x="${x}" y="${y}" width="${tile}" height="${high}" fill="url(#f${hero.stars})"/><rect x="${x + edge}" y="${y + edge}" width="${tile - edge * 2}" height="${high - edge * 2}" fill="#151c22"/>${faces[index] ? '' : paths(initial, x + tile / 2 - widthOf(initial, size) / 2, y + high * 0.5, size, LOOKS[hero.stars].light)}`
+  }).join('')
+  const front = items.map(({ hero, level = 1, count = 1 }, index) => {
+    const { x, y } = at(index), { light } = LOOKS[hero.stars], { words: name, size } = nameAt(hero.name, 34 * unit, tile - edge * 2 - 18 * unit)
+    const chip = (text, end) => {
+      const words = shapeAll(text, bold), wide = widthOf(words, 19 * unit) + 18 * unit, left = end ? x + tile - edge - 8 * unit - wide : x + edge + 8 * unit
+      return `<rect x="${left}" y="${y + edge + 8 * unit}" width="${wide}" height="${28 * unit}" rx="${14 * unit}" fill="#0c1115" opacity="0.88"/>${paths(words, left + 9 * unit, y + edge + 28.5 * unit, 19 * unit, light)}`
+    }
+    const stars = Array.from({ length: hero.stars }, (_, star) => `<path d="${STAR}" transform="translate(${x + tile / 2 + (star - (hero.stars - 1) / 2) * 27 * unit} ${y + high - edge - 24 * unit}) scale(${1.1 * unit})" fill="${light}"/>`).join('')
+    const extra = [level > 1 && `LV ${level}`, count > 1 && `X${count}`].filter(Boolean).join('  ')
+    return `<rect x="${x + edge}" y="${y + high * 0.6}" width="${tile - edge * 2}" height="${high * 0.4 - edge}" fill="url(#fade)"/>${paths(name, x + tile / 2 - widthOf(name, size) / 2, y + high - edge - 50 * unit, size, '#fff')}${stars}${chip(`#${hero.n}`)}${extra ? chip(extra, true) : ''}`
+  }).join('')
+  return sharp(wrap(`<defs>${frames}</defs><rect width="${width}" height="${height}" fill="#0b141a"/>${back}`))
+    .composite([...faces.filter(Boolean), { input: wrap(`<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0f13" stop-opacity="0"/><stop offset="0.65" stop-color="#0b0f13" stop-opacity="0.9"/><stop offset="1" stop-color="#0b0f13"/></linearGradient></defs>${front}`) }]).jpeg({ quality: 88 }).toBuffer()
 }
