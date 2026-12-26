@@ -5,7 +5,7 @@ import { downloadReel } from './reels.js'
 import { claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
 import { downloadSound, searchSounds } from './sounds.js'
-import { HELP, LINES, systemPrompt } from './voice.js'
+import { help, LINES, systemPrompt } from './voice.js'
 import { createWeebStickers } from './weeb.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
@@ -29,7 +29,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     const { prompt, isOwner, quotedText, attachments, addressed = true } = request
 
     const command = prompt.toLowerCase()
-    if (command === 'help' || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: HELP })
+    if (command === 'help' || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: help(isOwner) })
     if (isOwner && (command === 'everyone on' || command === 'everyone off')) {
       const open = command.endsWith('on')
       state.setOpen(chatId, open)

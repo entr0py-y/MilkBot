@@ -514,3 +514,10 @@ test('delete and tagall respect who is an admin', async () => {
   await outsider.run('/delete', theirs)
   assert.equal(outsider.removed.length, 0)
 })
+test('help shows owner commands only to the owner, in lines that fit a phone', async () => {
+  const { run } = commandSetup()
+  const friend = (await run('/help'))[0].text, owner = (await run('/help', { isOwner: true }))[0].text
+  assert.doesNotMatch(friend, /register/)
+  assert.match(owner, /register weebmode/)
+  for (const line of owner.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+})
