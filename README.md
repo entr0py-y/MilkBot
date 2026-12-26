@@ -1,6 +1,6 @@
 # WhatsApp Gemini bot
 
-Tag the bot's number in a WhatsApp group, or message it privately, to chat, turn a photo, GIF or video into a sticker, add a song or meme sound to a sticker, download videos from links like Instagram reels and YouTube Shorts (up to 2 minutes), or send polls.
+Tag the bot's number in a WhatsApp group, or message it privately, to chat, turn a photo, GIF or video into a sticker, add a song or meme sound to a sticker, download photos and videos from links like Instagram posts and YouTube Shorts (videos up to 2 minutes), or send polls.
 
 ## Run
 
@@ -47,6 +47,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 - Plain sticker requests ("make it a sticker", "write MONDAY on it") are handled on the device, without AI.
 - Other messages that call the bot go to Gemini, with whatever they reply to. With an NVIDIA key, Nemotron on NVIDIA's API checks who untagged group replies are for, and answers text when Gemini is at its limit. View-once media is never sent.
 - `data/session.db` gives full access to the WhatsApp account and `.env` holds the API key. Don't share either.
+- Photos on X are looked up through vxtwitter.com, which gets the number of the post. Instagram, Pinterest and videos are read directly, without any account.
 - Sticker sounds are at most 10 seconds, which is WhatsApp's limit. Songs are cut from 30 second previews from Apple's public search, and meme sounds come from Myinstants. They belong to their owners, so keep it to private chats.
 - The bot uses Baileys, an unofficial WhatsApp library. WhatsApp can restrict accounts that use one.
 - Text on stickers uses the Anton and Baloo 2 fonts in `fonts/`, both under the SIL Open Font License.

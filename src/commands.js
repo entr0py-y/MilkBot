@@ -33,7 +33,7 @@ const duration = seconds => {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendVideo, sendPoll, search, fetchSound, fetchReel, mode, state }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -89,12 +89,14 @@ export async function runCommand({ command: { name, word = name, args }, request
     },
     async download() {
       if (!link) return say(LINES.noLink)
-      await sendVideo({ url: link })
+      await sendPost({ url: link })
     },
     async audio() {
       const heard = attachments.find(({ kind }) => kind === 'audio' || kind === 'video')
       if (!heard && !link) return say(LINES.noAudio)
-      await sendAudio(heard ? await load(heard) : await fetchReel(link), 180)
+      const data = heard ? await load(heard) : (await fetchPost(link)).find(({ kind }) => kind === 'video')?.data
+      if (!data) return say(LINES.noAudio)
+      await sendAudio(data, 180)
     },
     song: () => findAndSend('song'),
     sound: () => findAndSend('meme'),

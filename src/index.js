@@ -144,7 +144,7 @@ async function respond(message, request) {
   }
   const metadata = isGroup(chat) ? await groupMetadata(chat) : null
 
-  const send = async content => {
+  const send = async (content, { quote = true } = {}) => {
     // Checked right before every send: nothing ever goes to a group that isn't registered.
     // Answers to the owner's commands go to the owner's private chat instead.
     const silenced = isGroup(chat) && !state.isGroupOn(chat)
@@ -154,7 +154,7 @@ async function respond(message, request) {
     // The id is recorded before sending, so the bot never reacts to its own message.
     const messageId = generateMessageIDV2(sock.user.id)
     sent.set(messageId, undefined)
-    const result = await timed('send', sock.sendMessage(jid, content, { messageId, ...(!silenced && { quoted: message }) }))
+    const result = await timed('send', sock.sendMessage(jid, content, { messageId, ...(!silenced && quote && { quoted: message }) }))
     sent.set(messageId, result?.message)
     if (!silenced) sentIn.set(chat, [...(sentIn.get(chat) ?? []), messageId].slice(-50))
   }

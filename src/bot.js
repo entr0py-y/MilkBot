@@ -1,7 +1,7 @@
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
 import { runCommand } from './commands.js'
-import { downloadReel } from './reels.js'
+import { downloadPost } from './posts.js'
 import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
 import { downloadSound, searchSounds } from './sounds.js'
@@ -16,7 +16,7 @@ const REMEMBER_SOUNDS = 100
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchReel = downloadReel, weebStickers = createWeebStickers() }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers() }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -151,11 +151,15 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         return 'Sound sent.'
       },
       async send_reel({ url }) {
-        const data = await fetchReel(url)
-        await send({ video: data, mimetype: 'video/mp4' })
-        // So "make it a sticker" works on the video that was just sent.
-        lastVisuals.set(chatId, { at: Date.now(), attachment: { kind: 'video', mimetype: 'video/mp4', bytes: data.length, data } })
-        return 'Video sent.'
+        const items = await fetchPost(url)
+        for (const [index, { kind, data }] of items.entries()) {
+          // Only the first one quotes the request, so WhatsApp can show several photos together.
+          await send(kind === 'video' ? { video: data, mimetype: 'video/mp4' } : { image: data }, { quote: index === 0 })
+        }
+        // So "make it a sticker" works on what was just sent.
+        const [{ kind, data }] = items
+        lastVisuals.set(chatId, { at: Date.now(), attachment: { kind, mimetype: kind === 'video' ? 'video/mp4' : 'image/jpeg', bytes: data.length, data } })
+        return `Sent ${items.length} ${items.length === 1 ? kind : 'photos or videos'}.`
       },
       async send_poll({ question, options, allow_multiple }) {
         const values = [...new Set(options.map(option => String(option).trim()).filter(Boolean))].slice(0, 12)
@@ -169,7 +173,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendVideo: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchReel, state,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

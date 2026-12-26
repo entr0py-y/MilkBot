@@ -12,7 +12,7 @@ import { createBot } from '../src/bot.js'
 import { labelSticker } from '../src/label.js'
 import { createWeebStickers } from '../src/weeb.js'
 import { createGemini } from '../src/gemini.js'
-import { videoUrl } from '../src/reels.js'
+import { videoUrl } from '../src/posts.js'
 import { downloadSound } from '../src/sounds.js'
 import { config } from '../src/config.js'
 import { askNvidia } from '../src/nvidia.js'
@@ -329,7 +329,7 @@ test('a downloaded video is sent, and can then become a sticker', async () => {
   const sent = []
   const steps = [{ name: 'send_reel', arguments: { url: 'https://www.instagram.com/reel/a/' } }, { name: 'make_sticker', arguments: { source: 'attached', sound: 'none' } }]
   const client = { interactions: { create: async () => ({ steps: [{ type: 'function_call', id: '1', ...steps.shift() }] }) } }
-  const handle = createBot({ gemini: createGemini(client), state: {}, fetchReel: async () => video })
+  const handle = createBot({ gemini: createGemini(client), state: {}, fetchPost: async () => [{ kind: 'video', data: video }] })
   for (const prompt of ['download it', 'sticker with that sound']) {
     await handle({ chatId: 'v', request: { prompt, isOwner: true, quotedText: 'https://www.instagram.com/reel/a/', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
   }
@@ -456,7 +456,7 @@ function commandSetup({ admins = [], botIsAdmin = false } = {}) {
   const sent = [], removed = []
   const client = { interactions: { create: async () => { throw new Error('the AI was asked') } } }
   const handle = createBot({
-    gemini: createGemini(client), state: { isOpen: () => false }, fetchReel: async url => { if (url.includes('long')) throw new Error('That video is longer than 2 minutes. Send a shorter one.'); if (url.includes('odd')) throw new Error('spawn /usr/bin/x ENOENT'); return video },
+    gemini: createGemini(client), state: { isOpen: () => false }, fetchPost: async url => { if (url.includes('long')) throw new Error('That video is longer than 2 minutes. Send a shorter one.'); if (url.includes('odd')) throw new Error('spawn /usr/bin/x ENOENT'); if (url.includes('photos')) return [1, 2, 3].map(() => ({ kind: 'image', data: photo })); return [{ kind: 'video', data: video }] },
     search: async () => [{ kind: 'meme', title: 'Boom', url: 'm' }, { kind: 'song', title: 'Tum Hi Ho (Lofi Remix)', url: 'r' }, { kind: 'song', title: 'Tum Hi Ho', url: 's' }],
     fetchSound: async ({ url }) => { sent.push({ fetched: url }); return wav }
   })
@@ -472,6 +472,10 @@ test('commands do their job without the AI', async () => {
   assert.ok((await run('/sticker MONDAY', { attachments: [file('image', photo)] }))[0].sticker)
   assert.ok((await run('/download https://x.com/a/status/1'))[0].video)
   assert.ok((await run('/dl', { quotedText: 'dekh https://youtube.com/shorts/a peh' }))[0].video)
+  assert.deepEqual((await run('/download https://a.b/photos')).map(content => Object.keys(content)[0]), ['image', 'image', 'image'])
+  // What was just downloaded can be made into a sticker right away.
+  assert.ok((await run('/sticker'))[0].sticker)
+  assert.equal((await run('/audio https://a.b/photos'))[0].text, LINES.noAudio)
   assert.match((await run('/download'))[0].text, /link/)
   assert.equal((await run('/download https://a.b/long'))[0].text, 'that video is longer than 2 minutes. send a shorter one.')
   assert.equal((await run('/download https://a.b/odd'))[0].text, LINES.failed)

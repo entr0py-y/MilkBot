@@ -54,8 +54,8 @@ const TOOLS = [
   {
     type: 'function',
     name: 'send_reel',
-    description: 'Download a video from a public link (Instagram reel, YouTube Shorts, YouTube video, or similar) up to 2 minutes long, and send it. Only when they ask for it to be downloaded or sent.',
-    parameters: { type: 'object', properties: { url: { type: 'string', description: 'The video link, exactly as it was sent, from this message, the one it replies to, or earlier in the chat.' } }, required: ['url'] }
+    description: 'Download the photos or video from a public link (Instagram post or reel, X post, Pinterest, YouTube Shorts and more; videos up to 2 minutes) and send them. Only when they ask for it to be downloaded or sent.',
+    parameters: { type: 'object', properties: { url: { type: 'string', description: 'The link, exactly as it was sent, from this message, the one it replies to, or earlier in the chat.' } }, required: ['url'] }
   },
   {
     type: 'function',

@@ -124,3 +124,7 @@ export async function stickerPreview(webp) {
 
 /** A sticker back as a normal picture. Animated ones give their first frame. */
 export const toPicture = webp => sharp(webp).png().toBuffer()
+
+/** A downloaded photo in a size and format WhatsApp likes. */
+export const toPhoto = image =>
+  sharp(image).rotate().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer()
