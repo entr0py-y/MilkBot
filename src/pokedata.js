@@ -6,7 +6,9 @@ import { openStore } from './store.js'
 const API = 'https://pokeapi.co/api/v2/'
 const SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/firered-leafgreen/'
 const GAME = 'firered-leafgreen', VERSION = 'firered', GENERATION = 3, LAST_SPECIES = 151
-const AT_ONCE = 6
+const AT_ONCE = 6, TRIES = 3
+/** Goes up when species are stored with something new, so they are fetched again. */
+const FACTS = 2
 const SHORT = { hp: 'hp', attack: 'atk', defense: 'def', 'special-attack': 'spa', 'special-defense': 'spd', speed: 'spe', accuracy: 'acc', evasion: 'eva' }
 
 const idOf = ({ url }) => Number(url.match(/(\d+)\/$/)[1])
@@ -22,10 +24,11 @@ const asBefore = (past = [], now, read) => {
  * Names, numbers and pictures from PokéAPI, a free public database. Each thing is fetched once and then kept on this device,
  * so none of it has to be in this repo and the game runs without waiting.
  */
-export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch } = {}) {
+export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch, retryAfter = 700 } = {}) {
   mkdirSync(dir, { recursive: true })
   const { data, save } = openStore(path.join(dir, 'facts.json'))
   for (const part of ['species', 'moves', 'types', 'places']) data[part] ??= {}
+  if (data.version !== FACTS) { data.species = {}; data.version = FACTS }
   const loading = new Map()
 
   let running = 0
@@ -35,9 +38,20 @@ export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch 
     if (running >= AT_ONCE) await new Promise(resolve => line.push(resolve))
     running++
     try {
-      const response = await get(API + what, { signal: AbortSignal.timeout(15_000) })
-      if (!response.ok) throw new Error(`PokéAPI answered ${response.status} for ${what}`)
-      return await response.json()
+      for (let left = TRIES; ; left--) {
+        try {
+          // Its address ends in a slash. Without one it's cached separately, which helps when one of the copies is broken.
+          const response = await get(`${API}${what}${left % 2 ? '/' : ''}`, { signal: AbortSignal.timeout(15_000) })
+          if (!response.ok) throw new Error(`PokéAPI answered ${response.status} for ${what}`)
+          const found = await response.json()
+          // Now and then it says everything is fine and sends an error message anyway.
+          if (found.status && found.message) throw new Error(`PokéAPI had a hiccup with ${what}`)
+          return found
+        } catch (error) {
+          if (left <= 1) throw error
+          await new Promise(resolve => setTimeout(resolve, retryAfter))
+        }
+      }
     } finally {
       running--
       line.shift()?.()
@@ -66,7 +80,10 @@ export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch 
       const [body, kind] = await Promise.all([ask(`pokemon/${id}`), ask(`pokemon-species/${id}`)])
       const { chain } = await ask(`evolution-chain/${idOf(kind.evolution_chain)}`)
       const find = node => idOf(node.species) === id ? node : node.evolves_to.map(find).find(Boolean)
-      const next = (find(chain)?.evolves_to ?? []).flatMap(node => node.evolution_details.filter(how => how.trigger.name === 'level-up' && how.min_level).map(how => ({ to: idOf(node.species), level: how.min_level })))
+      const after = find(chain)?.evolves_to ?? []
+      // Some only change when they are traded. Ones that need an item for it came later.
+      const traded = after.find(node => idOf(node.species) <= LAST_SPECIES && node.evolution_details.some(how => how.trigger.name === 'trade' && !how.held_item))
+      const next = after.flatMap(node => node.evolution_details.filter(how => how.trigger.name === 'level-up' && how.min_level).map(how => ({ to: idOf(node.species), level: how.min_level })))
         .find(({ to }) => to <= LAST_SPECIES)
       const learns = body.moves.flatMap(({ move, version_group_details: details }) => details
         .filter(({ version_group: group, move_learn_method: how }) => group.name === GAME && how.name === 'level-up').map(({ level_learned_at: level }) => [level, idOf(move)])).sort((a, b) => a[0] - b[0])
@@ -74,16 +91,17 @@ export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch 
       await Promise.all([need('types', types), need('moves', learns.map(([, move]) => move))])
       return {
         id, name: (english(kind.names) ?? body.name).replace('♀', ' F').replace('♂', ' M'), types, stats: Object.fromEntries(body.stats.map(({ stat, base_stat: value }) => [SHORT[stat.name], value])),
-        exp: body.base_experience ?? 60, rate: kind.capture_rate, growth: kind.growth_rate.name, learns, evolves: next ?? null
+        exp: body.base_experience ?? 60, rate: kind.capture_rate, growth: kind.growth_rate.name, learns, evolves: next ?? null, trades: traded ? idOf(traded.species) : null
       }
     },
     /** `key` is "location" or "location/area". An area says what lives there. */
     async places(key) {
       const [location, area] = String(key).split('/')
       const [place, wild] = await Promise.all([ask(`location/${location}`), area ? ask(`location-area/${area}`) : null])
-      const lives = (wild?.pokemon_encounters ?? []).flatMap(({ pokemon, version_details: details }) => details.filter(({ version }) => version.name === VERSION)
-        .flatMap(({ encounter_details: slots }) => slots.filter(({ method }) => method.name === 'walk').map(({ chance, min_level: min, max_level: max }) => ({ id: idOf(pokemon), chance, min, max }))))
-      return { name: english(place.names) ?? place.name, wild: lives }
+      const living = how => (wild?.pokemon_encounters ?? []).flatMap(({ pokemon, version_details: details }) => details.filter(({ version }) => version.name === VERSION)
+        .flatMap(({ encounter_details: slots }) => slots.filter(({ method }) => method.name === how).map(({ chance, min_level: min, max_level: max }) => ({ id: idOf(pokemon), chance, min, max }))))
+      const walking = living('walk')
+      return { name: english(place.names) ?? place.name, wild: walking.length ? walking : living('surf') }
     }
   }
 
@@ -95,8 +113,10 @@ export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch 
       if (!loading.has(name)) loading.set(name, loaders[part](key).then(found => { data[part][key] = found }).finally(() => loading.delete(name)))
       return loading.get(name)
     })
-    await Promise.all(work)
+    // Whatever did arrive is kept, so a second try only fetches the rest.
+    const results = await Promise.allSettled(work)
     if (missing.length) save()
+    for (const { reason } of results) if (reason) throw reason
   }
 
   return {

@@ -109,6 +109,7 @@ const HELP = `*🎨 STICKERS*
 \`/poke\` your own journey, text the numbers
 \`/poke team\` picture of your team
 \`/poke battle @someone\` fight a friend
+\`/poke trade @someone\` swap one each
 \`/poke help\` the rest
 
 *🪙 GAMES & COINS*
@@ -268,22 +269,27 @@ export const LINES = {
 \`/poke\` start, or go on where you left off
 \`/poke team\` your team as a picture
 \`/poke battle @someone\` fight a friend
-\`/poke accept\` say yes to a fight
+\`/poke trade @someone\` swap one each
+\`/poke accept\` say yes to either
 \`/poke rank\` who's furthest here
-\`/poke quit\` close it, or give up a fight
+\`/poke quit\` close it, give up, call it off
 \`/poke reset\` start over
 > then just text the numbers, no tag
 > your game saves itself`,
   pokeEscaped: [name => `so close. ${name} broke out`, name => `${name} broke free and looks offended`, name => `the ball shook once. ${name} is out`],
-  pokeBadge: paid => `🏅 *you got the badge!*${paid ? ` +${paid} 🪙` : ''} the road behind the city is open. more gyms are coming`,
+  pokeBadge: (count, all, paid) => `🏅 *badge ${count} of ${all}!*${paid ? ` +${paid} 🪙` : ''} ${count === all ? "that's all of them. you finished it, now go outside" : count === 7 ? 'the closed gym in the second city just opened its doors' : 'balls and potions work better now, and a new road is open'}`,
   pokeBlackout: lost => `everyone fainted. you ran back to town and lost $${lost} on the way`,
   pokeWon: (winner, loser, paid) => `🏆 *${winner}* beat ${loser}${paid ? `, +${paid} 🪙` : ''}`,
   pokeAsleep: name => `${name} took too long.`,
-  pokeInvite: (who, name) => `${who}, ${name} wants to fight your team. /poke accept if you're brave. 3 minutes`,
-  pokeNoInvite: 'nobody is waiting to fight you',
-  pokeBattleHow: 'fight who? like /poke battle @someone',
-  pokeSelf: 'fighting yourself. deep, but no',
-  pokeBusy: 'two people are already fighting here. wait your turn',
+  pokeInvite: (who, name, kind) => kind === 'trade' ? `${who}, ${name} wants to trade with you. /poke accept to look at it. 3 minutes` : `${who}, ${name} wants to fight your team. /poke accept if you're brave. 3 minutes`,
+  pokeNoInvite: 'nobody is waiting for you',
+  pokeWithHow: kind => `${kind} with who? like /poke ${kind} @someone`,
+  pokeSelf: kind => kind === 'trade' ? 'trading with yourself. bold business plan' : 'fighting yourself. deep, but no',
+  pokeBusy: 'two people are already at it here. wait your turn',
+  pokeTied: name => `${name} has to finish something first: a fight, or a move to learn`,
+  pokeTooStrong: (name, most) => `⚠️ ${name} can only handle up to lv ${most} for now. more badges, more levels`,
+  pokeTradeOff: 'trade is off. everyone keeps their own',
+  pokeTradeGone: 'one of them is busy or gone, so nothing was traded',
   pokeNoTeam: 'you have no team yet. /poke starts your journey',
   pokeTheyNoTeam: "they haven't started yet. tell them to send /poke",
   pokeRank: '*🎮 BEST TRAINERS HERE*',

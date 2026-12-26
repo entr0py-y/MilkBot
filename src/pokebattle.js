@@ -161,10 +161,10 @@ export function chooseMove(data, attacker, defender, random) {
   return moves.reduce((best, move) => worth(move) > worth(best) ? move : best)
 }
 
-/** The chance out of 100 that a ball works: better when it's weak or can't move. */
-export function catchChance(data, mon) {
+/** The chance out of 100 that a ball works: better when it's weak or can't move, and with every badge. */
+export function catchChance(data, mon, badges = 0) {
   const most = maxHp(data, mon)
-  const chance = (3 * most - 2 * mon.hp) * data.species(mon.id).rate / (3 * most) * (['sleep', 'freeze'].includes(mon.status) ? 2 : mon.status ? 1.5 : 1)
+  const chance = (3 * most - 2 * mon.hp) * data.species(mon.id).rate / (3 * most) * (['sleep', 'freeze'].includes(mon.status) ? 2 : mon.status ? 1.5 : 1) * (1 + badges / 4)
   return Math.min(100, chance / 255 * 100)
 }
 

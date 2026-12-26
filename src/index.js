@@ -294,7 +294,7 @@ async function respond(message, request) {
     },
     sendBackup,
     update: updateBot,
-    show: (owner, view, options) => showScreen(chat, owner, view, { ...options, quoted: message }),
+    show: view => showScreen(chat, view, message),
     group: () => groupInfo(chat)
   }
   const typing = async status => {
@@ -333,22 +333,8 @@ async function tell(jid, content, options) {
   return sock.sendMessage(jid, content, options).catch(error => { console.error('Could not send a notice:', error.message); return null })
 }
 
-const EDIT_MS = 12 * 60_000
-const STILL_VISIBLE = 4
-/** The last game screen of each player, and how many messages came after it. */
-const screens = new Map()
-/**
- * Shows a game screen. While the last one is still in sight it is changed in place, so a long fight doesn't fill the chat.
- * WhatsApp can't turn a picture into text or the other way round, so those are always new.
- */
-async function showScreen(chat, player, { text, image }, { fresh = false, quoted } = {}) {
-  const id = `${chat} ${player}`, last = screens.get(id)
-  if (!fresh && !image && last && !last.image && last.after <= STILL_VISIBLE && Date.now() - last.at < EDIT_MS) {
-    if (await tell(chat, { text, edit: last.key })) return
-  }
-  const result = await tell(chat, image ? { image, caption: text } : { text }, quoted && { quoted })
-  if (result) screens.set(id, { key: result.key, at: Date.now(), after: 0, image: Boolean(image) })
-}
+/** Shows a game screen, as a reply to the player whose turn it was, so several people can play at once. */
+const showScreen = (chat, { text, image }, quoted) => tell(chat, image ? { image, caption: text } : { text }, { quoted })
 
 let apologyTimer
 /** Everything missed arrives at once after a break, so each chat gets one answer, to its latest message. */
@@ -399,14 +385,12 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   if (!text && !media) return false
   noticed.set(key.id, true)
   const sender = userIds(key.participant, key.participantAlt)
-  for (const [id, screen] of screens) if (id.startsWith(`${chat} `)) screen.after++
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
   if (!tooOld && !media && mayPlay && poke.isInput(chat, sender, text)) {
     // Playing isn't talking, so it doesn't count for /top.
     inOrder(chat, async () => {
-      const player = poke.screenOf(chat, sender)
       const view = await poke.play(chat, sender, text).catch(error => { console.error('Poke failed:', error.message); return { text: LINES.pokeOffline } })
-      if (view) await showScreen(chat, player, view, { quoted: { key, message } })
+      if (view) await showScreen(chat, view, { key, message })
     })
     return true
   }

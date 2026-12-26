@@ -5,7 +5,8 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import sharp from 'sharp'
 import { createCoins } from '../src/coins.js'
-import { createPoke, STARTERS, TRAINERS, WORLD } from '../src/poke.js'
+import { createPoke, pokeCommands } from '../src/poke.js'
+import { BADGES, STARTERS, TRAINERS, WORLD } from '../src/pokeworld.js'
 import { teamPicture } from '../src/pokeart.js'
 import { catchChance, endTurn, expAt, freshSide, gainExp, makeMon, maxHp, statsOf, useMove } from '../src/pokebattle.js'
 import { createPokedata } from '../src/pokedata.js'
@@ -28,7 +29,7 @@ const answers = {
   }),
   'pokemon-species': id => ({ names: en(`Mon${id}`), capture_rate: 255, growth_rate: { name: 'medium' }, evolution_chain: link('evolution-chain', id) }),
   // 4 becomes 5 at level 7. Everything else stays what it is, or would become something newer than the game.
-  'evolution-chain': id => ({ chain: { species: link('s', id), evolves_to: [{ species: link('s', id === 4 ? 5 : 900), evolution_details: [{ trigger: { name: 'level-up' }, min_level: 7 }], evolves_to: [] }] } }),
+  'evolution-chain': id => ({ chain: { species: link('s', id), evolves_to: [{ species: link('s', id === 4 ? 5 : id === 10 ? 11 : 900), evolution_details: [id === 10 ? { trigger: { name: 'trade' } } : { trigger: { name: 'level-up' }, min_level: 7 }], evolves_to: [] }] } }),
   move: id => ({
     names: en(['', 'Hit', 'Glare', 'Bite', 'Doze', 'Fix'][id]), type: { name: 'normal' }, damage_class: { name: id === 1 || id === 3 ? 'physical' : 'status' }, power: id === 1 ? 40 : id === 3 ? 60 : null, accuracy: id === 1 ? 100 : null,
     priority: 0, target: { name: id === 5 ? 'user' : 'selected-pokemon' }, stat_changes: id === 2 ? [{ stat: { name: 'defense' }, change: -1 }] : [],
@@ -52,7 +53,7 @@ const get = async url => {
   const [, what, id] = url.match(/v2\/([\w-]+)\/([\w-]+)/)
   return Response.json(answers[what](Number(id) || id))
 }
-const freshData = () => createPokedata({ dir: mkdtempSync(path.join(dir, 'data-')), get })
+const freshData = () => createPokedata({ dir: mkdtempSync(path.join(dir, 'data-')), get, retryAfter: 1 })
 /** A dice that says what it's told, and 0 after that. */
 const dice = (...rolls) => () => rolls.shift() ?? 0
 
@@ -82,6 +83,19 @@ test('facts are asked for once, in the old generation\'s version, and survive a 
   assert.equal(requests, before)
   assert.equal((await Promise.all([1, 2, 3, 6, 8, 9, 11, 12].map(id => data.need('species', [id])))).length, 8)
 })
+test('an error dressed up as a good answer is asked for again', async () => {
+  let hiccups = 2
+  const flaky = async url => url.includes('/move/3') && hiccups-- > 0 ? Response.json({ status: 'error', message: 'x' }) : get(url)
+  const data = createPokedata({ dir: mkdtempSync(path.join(dir, 'flaky-')), get: flaky, retryAfter: 1 })
+  await data.need('species', [4])
+  assert.equal(data.move(3).name, 'Bite')
+  // When it stays broken, the rest is still kept.
+  const folder = mkdtempSync(path.join(dir, 'broken-')), broken = createPokedata({ dir: folder, get: async url => url.includes('/move/3') ? Response.json({ status: 'error', message: 'x' }) : get(url), retryAfter: 1 })
+  await assert.rejects(broken.need('species', [4]), /hiccup/)
+  assert.equal(createPokedata({ dir: folder, get }).move(1).name, 'Hit')
+})
+const freshBox = freshData()
+await freshBox.need('species', [7])
 test('the math of the old games', async () => {
   const data = freshData()
   await data.need('species', [4, 7, 1])
@@ -188,7 +202,7 @@ test('friends fight with copies at one level, one at a time, and walking away lo
   assert.equal(await poke.accept('g', ['c@lid'], 'Cy'), null)
   let view = await poke.accept('g', B, 'Bo')
   assert.match(view.text, /BATTLE[\s\S]*Asha: Mon4 lv 20[\s\S]*Bo: Mon1 lv 20[\s\S]*\*Asha\*, your move/)
-  assert.deepEqual([poke.isBusy('g'), poke.isInput('g', A, '1'), poke.isInput('g', B, '1'), poke.screenOf('g', A), poke.screenOf('g', B)], [true, true, false, 'duel', 'duel'])
+  assert.deepEqual([poke.isBusy('g'), poke.isInput('g', A, '1'), poke.isInput('g', B, '1')], [true, true, false])
   let turns = 0
   while (poke.isBusy('g') && turns++ < 60) view = await poke.play('g', turns % 2 ? A : B, '1')
   assert.match(view.text, /🏆 \*Asha\* beat Bo, \+30 🪙/)
@@ -231,4 +245,109 @@ test('the world fits together', () => {
   }
   assert.equal(STARTERS.length, 3)
   for (const line of LINES.pokeHelp.split('\n')) assert.ok(line.length <= 48, line)
+})
+
+/** Two players with teams of [species, level], and one with none. */
+async function withTeams(teams, over = {}) {
+  const all = setup()
+  const saves = { g: {} }
+  await all.data.need('species', Object.values(teams).flat().map(([id]) => id))
+  for (const [person, team] of Object.entries(teams)) {
+    saves.g[person] = {
+      chat: 'g', ids: [person], name: person[0].toUpperCase(), place: 'town2', home: 'town2', money: 0, items: { ball: 0, potion: 0 }, box: [], caught: [], beaten: [], pending: [], battle: null, mode: 'place', runs: 0, starter: 1,
+      party: team.map(([id, level], index) => ({ ...makeMon(all.data, id, level, () => 0), uid: `${person}${index}` })), ...over[person]
+    }
+  }
+  writeFileSync(all.file, JSON.stringify(saves))
+  return { ...all, poke: all.make() }
+}
+test('a trade needs both picks and both yeses, and can make one evolve', async () => {
+  const { poke, save, timers, said } = await withTeams({ 'a@lid': [[10, 12], [16, 40]], 'b@lid': [[7, 9]] })
+  const start = async () => { poke.invite('g', A, 'b@lid', 'Asha', 'trade'); return poke.accept('g', B, 'Bo') }
+  let view = await start()
+  assert.match(view.text, /🔁 \*TRADE\*\nAsha gives: \.\.\.\nBo gives: \.\.\.\n\n\*Asha\*, who[\s\S]*\*1\* Mon10 lv 12\n\*2\* Mon16 lv 40\n\*3\* cancel/)
+  assert.deepEqual([poke.isInput('g', A, '1'), poke.isInput('g', B, '1')], [true, false])
+  // Too strong for someone without badges, so it's still the same person's turn.
+  view = await poke.play('g', A, '2')
+  assert.match(view.text, /Bo can only handle up to lv 20[\s\S]*\*Asha\*, who/)
+  await poke.play('g', A, '1')
+  view = await poke.play('g', B, '1')
+  assert.match(view.text, /Asha gives: \*Mon10\* lv 12\nBo gives: \*Mon7\* lv 9\n\n\*Asha\*, deal/)
+  view = await poke.play('g', A, '1')
+  assert.match(view.text, /\*Bo\*, deal/)
+  assert.equal(save('a@lid').party[0].id, 10)
+  view = await poke.play('g', B, '1')
+  assert.match(view.text, /Asha got \*Mon7\* lv 9\nBo got \*Mon10\* lv 12\n✨ \*and it evolved into Mon11!\*/)
+  assert.deepEqual([save('a@lid').party.map(({ id }) => id), save('b@lid').party.map(({ id }) => id), save('b@lid').caught, poke.isBusy('g')], [[7, 16], [11], [11], false])
+
+  // Saying no, giving up or going quiet changes nothing.
+  const before = JSON.stringify([save('a@lid').party, save('b@lid').party])
+  await start()
+  assert.match((await poke.play('g', A, '3')).text, /trade is off/)
+  await start()
+  assert.match(poke.giveUp('g', B), /trade is off/)
+  timers.length = 0
+  await start()
+  await poke.play('g', A, '1')
+  timers[0]()
+  assert.equal(said.length, 0)
+  timers[1]()
+  assert.match(said[0], /Bo took too long.*trade is off/)
+  assert.deepEqual([poke.isBusy('g'), JSON.stringify([save('a@lid').party, save('b@lid').party])], [false, before])
+})
+test('nobody trades away one that is in a fight', async () => {
+  const { poke, save } = await withTeams({ 'a@lid': [[10, 12]], 'b@lid': [[7, 9]] }, { 'b@lid': { pending: [{ uid: 'b@lid0', move: 3 }] } })
+  poke.invite('g', A, 'b@lid', 'Asha', 'trade')
+  assert.equal((await poke.accept('g', B, 'Bo')).text, LINES.pokeTied('Bo'))
+  assert.deepEqual([poke.isBusy('g'), save('a@lid').party[0].id], [false, 10])
+})
+test('the commands say who is missing and tag who is asked', async () => {
+  const { poke } = await withTeams({ 'a@lid': [[10, 12]], 'b@lid': [[7, 9]] }), sent = [], shown = []
+  const run = async (args, targets = [], sender = A) => {
+    sent.length = shown.length = 0
+    const send = async content => { sent.push(content) }
+    await pokeCommands({ request: { sender, targets, name: 'Asha' }, args, chatId: 'g', send, say: text => send({ text }), poke, chat: { isGroup: true, show: async view => { shown.push(view.text) }, group: async () => ({ people: [A, B, ['c@lid']] }) } }).poke()
+    return sent[0]
+  }
+  for (const kind of ['trade', 'battle']) {
+    assert.equal((await run(kind)).text, LINES.pokeWithHow(kind))
+    assert.equal((await run(`${kind} @a`, ['a@lid'])).text, LINES.pokeSelf(kind))
+    assert.equal((await run(`${kind} @c`, ['c@lid'])).text, LINES.pokeTheyNoTeam)
+    assert.deepEqual(await run(`${kind} @b`, ['b@lid']), { text: LINES.pokeInvite('@b', 'Asha', kind), mentions: ['b@lid'] })
+  }
+  assert.equal((await run('accept')).text, LINES.pokeNoInvite)
+  await run('trade @b', ['b@lid'])
+  await run('accept', [], B)
+  assert.match(shown[0], /TRADE/)
+  assert.equal((await run('battle @b', ['b@lid'])).text, LINES.pokeBusy)
+  assert.equal((await run('quit')).text, LINES.pokeTradeOff)
+})
+test('every place works at every stage, with never more than nine choices', async () => {
+  for (const done of [0, 3, 7, 8]) for (const place of Object.keys(WORLD)) {
+    const { poke } = await withTeams({ 'a@lid': [[4, 30], [7, 5]] }, { 'a@lid': { place, box: [{ ...makeMon(freshBox, 7, 5, () => 0) }], beaten: Object.values(WORLD).filter(({ gym }) => BADGES.slice(0, done).includes(gym)).flatMap(({ trainers }) => trainers), visited: Object.keys(WORLD).filter(key => WORLD[key].town) } })
+    const { text } = await poke.open('g', A, 'Asha')
+    const numbers = [...text.matchAll(/\*(\d+)\* /g)].map(([, value]) => Number(value))
+    assert.ok(numbers.length <= 9 && numbers.at(-1) === numbers.length, `${place} after ${done}: ${text}`)
+    assert.equal(/fly/.test(text), Boolean(WORLD[place].town && place !== 'home' && done >= 3), place)
+    if (place === 'town1') assert.equal(/gym here is closed/.test(text), done < 7)
+    if (/fly/.test(text)) {
+      const view = await poke.play('g', A, number({ text }, 'fly'))
+      assert.ok([...view.text.matchAll(/\*(\d+)\* /g)].length <= 9)
+      assert.match((await poke.play('g', A, '1')).text, /📍 \*Place/)
+    }
+  }
+})
+test('every place can be reached, and saves from the first version go on', async () => {
+  const beaten = new Set(), seen = new Set(['home'])
+  for (let before = -1; before !== seen.size + beaten.size;) {
+    before = seen.size + beaten.size
+    for (const key of seen) {
+      for (const to of WORLD[key].to) if (!WORLD[to].needs || beaten.has(WORLD[to].needs)) seen.add(to)
+      if (!WORLD[key].gymNeeds || beaten.has(WORLD[key].gymNeeds)) for (const trainer of WORLD[key].trainers ?? []) beaten.add(trainer)
+    }
+  }
+  assert.deepEqual([seen.size, beaten.size, BADGES.length], [Object.keys(WORLD).length, Object.keys(TRAINERS).length - 1, 8])
+  const { poke, save } = await withTeams({ 'a@lid': [[4, 15]] }, { 'a@lid': { place: 'road3', beaten: ['rival1', 'bug1', 'gym1', 'leader1'] } })
+  assert.match((await poke.open('g', A, 'Asha')).text, /🏅 1/)
+  assert.deepEqual(save('a@lid').visited, ['home', 'town1', 'town2'])
 })
