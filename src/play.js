@@ -14,9 +14,10 @@ const ROB_MIN = 50
 const LISTED = 5
 const PER_LETTER = 10
 const WORD_BONUS = 50
+export const FLAG_PRIZE = 30
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, sendPoll, asked, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, sendPoll, asked, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = act => async () => {
@@ -46,6 +47,15 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       }
       if (board) return say(`${LINES.hangOn}\n${board}`)
       await say(`${LINES.hangStart}\n${hangman.start(chatId, sender)}`)
+    },
+
+    async flag() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      if (flags.isOn(chatId)) return say(LINES.flagOn)
+      const later = text => send({ text }, { quote: false }).catch(error => console.error('Could not finish a flag game:', error.message))
+      await say(LINES.flagStart(FLAG_PRIZE))
+      // On its own, WhatsApp shows the flag big.
+      await send({ text: flags.start(chatId, { hint: letters => later(LINES.flagHint(letters)), end: name => later(LINES.flagOver(name)) }) }, { quote: false })
     },
 
     coins: inGroup(async ({ idsOf, me }) => {
@@ -120,4 +130,12 @@ export function playGuess({ hangman, coins, chatId, sender, name, text }) {
     lost: () => `${LINES.hangLost(word)}\n${drawing}`,
     won: () => LINES.hangWon(who, word, earned)
   }[result]()
+}
+
+/** Settles a right answer to /flag. Returns what to say, or nothing when someone else was faster. */
+export function winFlag({ flags, coins, chatId, sender, name, text }) {
+  const country = flags.win(chatId, text)
+  if (!country) return ''
+  coins.add(chatId, sender, FLAG_PRIZE)
+  return LINES.flagWon(name.replace(/[*_~]/g, '').trim() || 'someone', country, FLAG_PRIZE)
 }

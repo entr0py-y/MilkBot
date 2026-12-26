@@ -3,6 +3,7 @@ import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus,
 import { labelSticker } from './label.js'
 import { createCoins } from './coins.js'
 import { runCommand } from './commands.js'
+import { createFlags } from './flags.js'
 import { createHangman } from './hangman.js'
 import { downloadPost } from './posts.js'
 import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
@@ -14,15 +15,18 @@ import { createWeebStickers } from './weeb.js'
 const MAX_MEDIA_BYTES = 16_000_000
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
+const STICKER_EVERY_MS = 5000
 
 // The caption renderer turns emojis into white blobs.
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman() }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags() }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
+  /** When the bot last reacted with a sticker in each chat. */
+  const reactedAt = new Map()
   /** Which dilemmas each chat had lately. */
   const asked = new Map()
   let soundCount = 0
@@ -41,6 +45,10 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       gemini.forget(chatId)
       return send({ text: LINES.forgotten })
     }
+
+    // People send stickers in bursts. One gets an answer, and the rest of the burst is dropped before it costs anything.
+    const onlySticker = !prompt && attachments[0]?.kind === 'sticker'
+    if (onlySticker && Date.now() - (reactedAt.get(chatId) ?? -Infinity) < STICKER_EVERY_MS) return
 
     if (attachments.some(({ bytes }) => bytes > MAX_MEDIA_BYTES)) return send({ text: LINES.tooBig })
 
@@ -144,6 +152,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         const picture = labelSticker(weebStickers.read(chatId, fits || !choices.some(({ name }) => name === 'peace-sign') ? sticker : 'peace-sign'))
         // The line above already replied to the message, so the sticker just follows it. On its own, the sticker is the reply.
         await send({ sticker: picture }, { quote: !said })
+        reactedAt.set(chatId, Date.now())
         reacted = true
         return 'Sticker sent.'
       },
@@ -186,7 +195,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, asked, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, asked, postSticker,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
@@ -237,9 +246,11 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     }
 
     // A sticker on its own is answered with a sticker, never with text.
-    if (!prompt && attachments[0]?.kind === 'sticker' && collection.length) {
+    if (onlySticker && collection.length) {
       const name = await gemini.answerSticker({ chatId, media: media.slice(0, 1), choices: collection, quotedText })
-      return send({ sticker: labelSticker(weebStickers.read(chatId, name)) })
+      await send({ sticker: labelSticker(weebStickers.read(chatId, name)) })
+      reactedAt.set(chatId, Date.now())
+      return
     }
 
     const from = chat?.isGroup ? name : ''

@@ -7,7 +7,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -39,7 +39,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, asked, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, asked, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -67,7 +67,7 @@ export async function runCommand({ command: { name, word = name, args }, request
 
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, postSticker }),
-    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, asked, sendPoll }),
+    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, asked, sendPoll }),
     kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
       const text = await change('remove', LINES.kicked)(member, who)
       state.clearWarnings(chatId, member)

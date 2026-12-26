@@ -102,6 +102,7 @@ const HELP = `*🎨 STICKERS*
 
 *🪙 GAMES & COINS*
 \`/hangman\` just text letters to guess
+\`/flag\` name the country first
 \`/wyr\` would you rather, as a poll
 \`/daily\` free coins, more on a streak
 \`/bet 50\` or \`all\`
@@ -205,6 +206,11 @@ export const LINES = {
   hangWrong: letter => `no *${letter.toUpperCase()}*. poor guy`,
   hangLost: word => `he's dead and it's on all of you. it was *${word}*`,
   hangWon: (who, word, earned) => `*${word}*. ${who} saved him, +${earned} 🪙`,
+  flagStart: prize => `which country? first one gets ${prize} 🪙`,
+  flagOn: "there's already a flag up. answer that one",
+  flagHint: letters => `nobody? here: \`\`\`${letters}\`\`\``,
+  flagOver: name => `time's up, it was *${name}*. geography teachers are crying`,
+  flagWon: (who, name, prize) => `*${name}*, correct. ${who} +${prize} 🪙`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
   coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,
   coinsNobody: "they're not in this group",

@@ -27,9 +27,10 @@ import { createActivity } from '../src/activity.js'
 import { createAfk } from '../src/afk.js'
 import { shipScore } from '../src/fun.js'
 import { createCoins } from '../src/coins.js'
+import { createFlags } from '../src/flags.js'
 import { createHangman } from '../src/hangman.js'
 import { isHinglish } from '../src/language.js'
-import { playCommands, playGuess } from '../src/play.js'
+import { FLAG_PRIZE, playCommands, playGuess, winFlag } from '../src/play.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -358,7 +359,16 @@ test('a sticker is answered with a matching sticker and no text', async () => {
   assert.deepEqual([width, height], [980, 320])
   assert.equal(requests[0].tools, undefined)
   // It never offers the one it just used, and photos still go the normal way.
-  await assert.rejects(send([file('sticker', made[0].sticker)]), /does not exist/)
+  const real = Date.now
+  try {
+    // A burst gets one answer, and costs one question to the AI.
+    let start = real()
+    Date.now = () => start + 4900
+    for (let i = 0; i < 5; i++) await send([file('sticker', made[0].sticker)])
+    assert.deepEqual([sent.length, requests.length], [1, 1])
+    Date.now = () => start + 6000
+    await assert.rejects(send([file('sticker', made[0].sticker)]), /does not exist/)
+  } finally { Date.now = real }
   await send([file('image', photo)])
   assert.ok(requests.at(-1).tools)
 })
@@ -1044,4 +1054,32 @@ test('would you rather sends a fresh poll each time', async () => {
   for (let i = 0; i < 30; i++) await run('wyr', '', { isGroup: i % 2 === 0 })
   assert.equal(new Set(polls.map(({ options }) => options[0])).size, 30)
   assert.ok(polls.every(({ options }) => options.length === 2 && options.every(option => option.length <= 100)))
+})
+
+test('flag takes the first right answer, forgives a typo, and gives up by itself', async () => {
+  const timers = [], sent = [], coins = createCoins(path.join(dir, 'flag.coins'))
+  let code = 'ZM'
+  const flags = createFlags({ pick: list => list.find(country => country.code === code) ?? list[0], later: act => { timers.push(act); return {} } })
+  const start = () => { sent.length = timers.length = 0; const send = async content => { sent.push(content.text) }; return playCommands({ request: { sender: ['a@lid'] }, args: '', chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true }, coins, flags }).flag() }
+  const win = (id, text) => winFlag({ flags, coins, chatId: 'g', sender: [id], name: 'Bo', text })
+  await start()
+  assert.deepEqual(sent, [LINES.flagStart(FLAG_PRIZE), '🇿🇲'])
+  // Gambia is one letter away from Zambia, but it's an answer of its own.
+  assert.deepEqual(['zambia', 'Its Zambia!!', 'zambiaa', 'gambia', 'i went to zambia once', 'ok', ''].map(text => flags.isGuess('g', text)), [true, true, true, false, false, false, false])
+  assert.equal(win('b@lid', 'Zambia'), LINES.flagWon('Bo', 'zambia', FLAG_PRIZE))
+  assert.equal(win('c@lid', 'zambia'), '')
+  assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [130, 100])
+  // Timers of a finished game stay quiet, even when the next flag is already up.
+  const old = [...timers]
+  code = 'KR'
+  await start()
+  for (const act of old) act()
+  assert.equal(sent.length, 2)
+  await playCommands({ request: { sender: [] }, args: '', chatId: 'g', say: async text => { sent.push(text) }, chat: { isGroup: true }, flags }).flag()
+  assert.equal(sent.pop(), LINES.flagOn)
+  timers[0]()
+  assert.equal(sent.at(-1), LINES.flagHint('s _ _ _ _   k _ _ _ _'))
+  timers[1]()
+  assert.equal(sent.at(-1), LINES.flagOver('south korea'))
+  assert.equal(flags.isOn('g'), false)
 })

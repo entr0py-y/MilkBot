@@ -32,7 +32,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 
 ## Commands
 
-`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/pick`, `/quote`, `/ship`, `/couple`, `/top`, `/afk`, `/hangman`, `/wyr`, `/coins`, `/daily`, `/bet`, `/rob`, `/rich`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner and the group's admins also have `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`. The AI cannot reach these, and they never touch the owner. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
+`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/pick`, `/quote`, `/ship`, `/couple`, `/top`, `/afk`, `/hangman`, `/wyr`, `/flag`, `/coins`, `/daily`, `/bet`, `/rob`, `/rich`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner and the group's admins also have `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`. The AI cannot reach these, and they never touch the owner. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
 
 ## Weeb mode
 
@@ -47,6 +47,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 - In groups the AI also gets the sender's WhatsApp name. The last 4 exchanges of each chat are kept in `data/memory.json` for a week. Tag the bot with `forget` to delete them.
 - For `/top`, the bot counts how many messages each person sends per day in registered groups, and keeps their WhatsApp name with it, in `data/activity.json`. It never saves what they say there. Counts are kept for a week and deleted when the group is unregistered.
 - Coins are play money, separate for each group, kept in `data/coins.json`. Everyone starts with 100. They can't be bought or cashed in.
+- A sticker sent to the bot gets a sticker back, at most once every 5 seconds per chat. The others in a burst are ignored.
 - While `/hangman` is on, single letters from people who may use the bot count as guesses, without a tag. A game ends after 15 quiet minutes or a restart.
 - The AI tends to copy the language of the chat. In English chats it gets a reminder with each message, its own Hinglish lines are left out of its memory, and a reply that still comes out in Hinglish is rewritten before it's sent.
 - `/afk` works per group. The bot answers whoever tags or replies to someone who is away, at most every 2 minutes, and stops once they text again.

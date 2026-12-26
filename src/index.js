@@ -9,10 +9,11 @@ import { createAfk } from './afk.js'
 import { createAway } from './away.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
+import { createFlags } from './flags.js'
 import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
 import { createMemory } from './memory.js'
-import { playGuess } from './play.js'
+import { playGuess, winFlag } from './play.js'
 import { createState } from './state.js'
 import { createCoins } from './coins.js'
 import { readCommand } from './commands.js'
@@ -38,7 +39,8 @@ const activity = createActivity()
 const checkAfk = createAfk({ state })
 const coins = createCoins()
 const hangman = createHangman()
-const handle = createBot({ gemini, state, activity, coins, hangman })
+const flags = createFlags()
+const handle = createBot({ gemini, state, activity, coins, hangman, flags })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -311,9 +313,13 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
 
   // Only people who may use the bot can play, like with everything else.
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
-  if (tooOld || media || !mayPlay || !hangman.isGuess(chat, said)) return false
+  if (tooOld || media || !mayPlay) return false
+  const play = flags.isGuess(chat, said) ? () => winFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+    : hangman.isGuess(chat, said) ? () => playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+      : null
+  if (!play) return false
   inOrder(chat, async () => {
-    const line = playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+    const line = play()
     if (line) await tell(chat, { text: line }, { quoted: { key, message } })
   })
   return true
