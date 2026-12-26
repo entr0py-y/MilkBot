@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai'
 import { config } from './config.js'
+import { askNvidia, hasMedia } from './nvidia.js'
 import { systemPrompt } from './voice.js'
 
 const MAX_ROUNDS = 5
@@ -14,6 +15,9 @@ const trimFields = {
 }
 
 // These only fetch information, so the model needs another turn to use it.
+// Songs and stickers with extras need several careful steps, which Gemini does better than Nemotron.
+const NEEDS_GEMINI = /sticker|stiker|\b(?:sounds?|songs?|audio|music|gaa?na|laga\w*|add)\b/i
+
 const LOOKUPS = new Set(['find_sound'])
 
 const TOOLS = [
@@ -85,13 +89,15 @@ const weebTool = choices => ({
 export function createGemini(client = new GoogleGenAI({
   apiKey: config.apiKey,
   httpOptions: { apiVersion: 'v1beta', timeout: 90_000 }
-}), slowAfter = 4000) {
+}), slowAfter = 4000, backup = askNvidia) {
   const tools = config.googleSearch ? [{ type: 'google_search' }, ...TOOLS] : TOOLS
   const histories = new Map()
 
   /** Asks the first model, and brings in the next one when it fails or is slow. The first answer wins. */
-  function askModel(request) {
-    const models = [...config.models.chat]
+  function askModel(request, nvidiaFirst = false) {
+    const isNvidia = model => model.startsWith('nvidia/')
+    const models = config.models.chat.filter(model => !isNvidia(model) || !hasMedia(request))
+    if (nvidiaFirst) models.sort((a, b) => isNvidia(b) - isNvidia(a))
     let running = 0
     return new Promise((resolve, reject) => {
       let timer
@@ -101,7 +107,10 @@ export function createGemini(client = new GoogleGenAI({
         if (!model) return
         running++
         if (models.length) timer = setTimeout(next, slowAfter)
-        client.interactions.create({ ...request, model }, { timeout: MODEL_TIMEOUT, maxRetries: 0 }).then(answer => {
+        const answering = isNvidia(model)
+          ? backup(request, { model, timeout: MODEL_TIMEOUT })
+          : client.interactions.create({ ...request, model }, { timeout: MODEL_TIMEOUT, maxRetries: 0 })
+        answering.then(answer => {
           clearTimeout(timer)
           models.length = 0
           resolve(answer)
@@ -109,7 +118,7 @@ export function createGemini(client = new GoogleGenAI({
           running--
           const status = error.status ?? error.statusCode
           // A rejected request fails the same way on every model. Overload, limits and timeouts don't.
-          if (status && status < 500 && status !== 429 && status !== 408) {
+          if (status && status < 500 && status !== 429 && status !== 408 && !isNvidia(model)) {
             clearTimeout(timer)
             models.length = 0
             return reject(error)
@@ -164,7 +173,7 @@ If you can't tell, it is false.`,
           schema: { type: 'object', properties: { for_bot: { type: 'boolean' } }, required: ['for_bot'] }
         },
         generation_config: { thinking_level: 'low' }
-      })
+      }, true)
       return JSON.parse(interaction.output_text).for_bot === true
     },
 
@@ -204,6 +213,7 @@ If you can't tell, it is false.`,
       const history = histories.get(chatId) ?? []
       const turn = [{ type: 'user_input', content: [...media, { type: 'text', text }] }]
       let reply = ''
+      let usedNvidia = false
 
       for (let round = 0; round < MAX_ROUNDS; round++) {
         const interaction = await askModel({
@@ -213,7 +223,9 @@ If you can't tell, it is false.`,
           input: [...history.flat(), ...turn],
           tools: weeb?.length ? [...tools, weebTool(weeb)] : tools,
           generation_config: { thinking_level: 'low' }
-        })
+          // A turn that Nemotron started stays with it: Gemini rejects tool calls it didn't make itself.
+        }, usedNvidia || !NEEDS_GEMINI.test(text))
+        usedNvidia ||= Boolean(interaction.backup)
         turn.push(...interaction.steps)
         const calls = interaction.steps.filter(step => step.type === 'function_call')
         reply = interaction.output_text?.trim() ?? ''
@@ -237,8 +249,16 @@ If you can't tell, it is false.`,
 
       // Media is dropped from history: it is large, and later turns can reply to it again.
       turn[0] = { type: 'user_input', content: [{ type: 'text', text }] }
+      const done = turn.filter(({ type }) => type === 'function_call').map(({ name }) => name)
+      // For the same reason, Nemotron's tool calls are remembered as a note.
+      if (usedNvidia && done.length) turn.splice(0, turn.length, { type: 'user_input', content: [{ type: 'text', text: `${text}\n[You already did this, using ${done.join(', ')}.]` }] })
       histories.set(chatId, [...history, turn].slice(-MAX_TURNS))
       return reply
+    },
+
+    /** Remembers something that happened without the AI, so follow-ups make sense. */
+    note(chatId, text) {
+      histories.set(chatId, [...(histories.get(chatId) ?? []), [{ type: 'user_input', content: [{ type: 'text', text }] }]].slice(-MAX_TURNS))
     },
 
     forget: chatId => histories.delete(chatId)

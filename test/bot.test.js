@@ -14,6 +14,9 @@ import { createWeebStickers } from '../src/weeb.js'
 import { createGemini } from '../src/gemini.js'
 import { videoUrl } from '../src/reels.js'
 import { downloadSound } from '../src/sounds.js'
+import { config } from '../src/config.js'
+import { askNvidia } from '../src/nvidia.js'
+import { readStickerRequest } from '../src/shortcut.js'
 import { createState } from '../src/state.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
@@ -41,7 +44,7 @@ function setup(args, name = 'make_sticker') {
   } } }
   const sent = []
   const handle = createBot({ gemini: createGemini(client), state: createState(path.join(dir, `${Math.random()}.json`)) })
-  const ask = (attachments, prompt = 'make it a sticker') => handle({
+  const ask = (attachments, prompt = 'sticker with that sound') => handle({
     chatId: 'g', request: { prompt, isOwner: true, quotedText: '', attachments },
     send: async content => { sent.push(content) }, download: async a => a.data
   })
@@ -114,7 +117,7 @@ test('an overloaded model is skipped, a rejected request is not retried', async 
 test('a sticker can be asked for one message after the picture', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'none' })
   await ask([file('image', photo)], 'look')
-  await ask([], 'make it a sticker')
+  await ask([], 'sticker with that sound')
   assert.equal(sent.filter(content => content.sticker).length, 2)
 })
 test('register, list and unregister, remembered after a restart', async () => {
@@ -329,7 +332,7 @@ test('a downloaded video is sent, and can then become a sticker', async () => {
   const steps = [{ name: 'send_reel', arguments: { url: 'https://www.instagram.com/reel/a/' } }, { name: 'make_sticker', arguments: { source: 'attached', sound: 'none' } }]
   const client = { interactions: { create: async () => ({ steps: [{ type: 'function_call', id: '1', ...steps.shift() }] }) } }
   const handle = createBot({ gemini: createGemini(client), state: {}, fetchReel: async () => video })
-  for (const prompt of ['download it', 'make it a sticker']) {
+  for (const prompt of ['download it', 'sticker with that sound']) {
     await handle({ chatId: 'v', request: { prompt, isOwner: true, quotedText: 'https://www.instagram.com/reel/a/', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
   }
   assert.ok(sent[0].video)
@@ -355,4 +358,86 @@ test('an untagged reply is answered only when it is meant for the bot', async ()
   broken = true
   await say(false)
   assert.equal(sent.length, 2)
+})
+test('plain sticker requests are recognised, anything else goes to the AI', () => {
+  for (const plain of ['make it a sticker', 'Sticker', 'make this a sticker pls', 'isko sticker bana de', 'bhai iska sticker bana do na', 'convert this photo to sticker', 'ab iska sticker bnade']) {
+    assert.equal(readStickerRequest(plain)?.caption, '', plain)
+  }
+  for (const [prompt, caption] of [['write MONDAY on it', 'MONDAY'], ['make it a sticker and write "me at 3 am"', 'me at 3 am'], ['sticker bana aur write kya scene hai on it', 'kya scene hai']]) {
+    assert.equal(readStickerRequest(prompt)?.caption, caption, prompt)
+  }
+  for (const other of ['', 'hi', 'make it', 'send it here', 'sticker with vine boom', 'make a sticker of a cat', 'make it a sticker and write LOL and add vine boom', 'can you make stickers of my dog dancing', 'write a poem', 'full discord type bot hai', 'nice sticker', 'ye sticker kaisa hai']) {
+    assert.ok(!readStickerRequest(other) || other === 'write a poem', other)
+  }
+  assert.equal(readStickerRequest('sticker').command, false)
+})
+test('a plain sticker request uses no AI at all, even as an untagged reply', async () => {
+  const sent = []
+  let asked = 0
+  const client = { interactions: { create: async () => { asked++; return { steps: [], output_text: '{"for_bot":false}' } } } }
+  const handle = createBot({ gemini: createGemini(client), state: {} })
+  const say = (prompt, attachments, addressed = true, chatId = 'p') => handle({ chatId, request: { prompt, isOwner: true, quotedText: '', attachments, addressed }, send: async content => { sent.push(content) }, download: async a => a.data })
+  await say('make it a sticker', [file('image', photo)])
+  await say('iska sticker bana de', [file('video', video, 'video/mp4')], false)
+  await say('write MONDAY on it', [file('image', photo)])
+  await say('make it a sticker', [])
+  assert.deepEqual(sent.map(content => Object.keys(content)[0]), ['sticker', 'sticker', 'sticker', 'sticker'])
+  await say('make it a sticker', [], true, 'empty')
+  assert.match(sent.at(-1).text, /send a pic/)
+  assert.equal(asked, 0)
+  await say('write a poem', [])
+  await say('sticker', [file('image', photo)], false)
+  assert.equal(asked, 2)
+})
+test('the backup answers text when Gemini is at its limit, never media, and its tool calls stay out of Gemini history', async () => {
+  const before = config.models.chat
+  config.models.chat = ['gemini-a', 'nvidia/x', 'gemini-b']
+  try {
+    let limited = true
+    const gem = [], nv = []
+    const client = { interactions: { create: async request => {
+      gem.push(request)
+      if (limited && request.model === 'gemini-a') throw Object.assign(new Error('limit'), { status: 429 })
+      return { steps: [{ type: 'model_output', content: [{ type: 'text', text: 'gemini' }] }], output_text: 'gemini' }
+    } } }
+    const backup = async request => { nv.push(request); return nv.length === 1
+      ? { backup: true, output_text: '', steps: [{ type: 'function_call', id: '1', name: 'find_sound', arguments: {} }] }
+      : { backup: true, output_text: 'nvidia', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'nvidia' }] }] } }
+    const g = createGemini(client, 4000, backup)
+    const chat = (text, media = []) => g.chat({ chatId: 'b', media, text, runTool: async () => 'found' })
+    assert.equal(await chat('sound'), 'nvidia')
+    // The second round went straight to the backup.
+    assert.deepEqual([gem.length, nv.length], [1, 2])
+    assert.equal(await chat('look', [{ type: 'image', data: '', mime_type: 'image/jpeg' }]), 'gemini')
+    assert.equal(nv.length, 2)
+    limited = false
+    await chat('hi')
+    assert.ok(gem.at(-1).input.every(({ type }) => type !== 'function_call'))
+  } finally { config.models.chat = before }
+})
+test('requests and answers are translated for NVIDIA', async t => {
+  let body
+  t.mock.method(globalThis, 'fetch', async (_, options) => { body = JSON.parse(options.body); return Response.json({ choices: [{ message: { content: 'ok', tool_calls: [{ id: '9', function: { name: 'send_poll', arguments: '{"question":"a"}' } }] } }] }) })
+  const answer = await askNvidia({ system_instruction: 'S', tools: [{ type: 'google_search' }, { type: 'function', name: 'send_poll', description: 'd', parameters: {} }], input: [
+    { type: 'user_input', content: [{ type: 'text', text: 'hi' }] }, { type: 'thought', signature: 'x' }, { type: 'function_call', id: '1', name: 'send_poll', arguments: { a: 1 } }, { type: 'function_result', call_id: '1', name: 'send_poll', result: [{ type: 'text', text: 'done' }] }
+  ] }, { model: 'm', timeout: 1000 })
+  assert.deepEqual(body.messages.map(({ role }) => role), ['system', 'user', 'assistant', 'tool'])
+  assert.equal(body.tools.length, 1)
+  assert.deepEqual(answer.steps.at(-1), { type: 'function_call', id: '9', name: 'send_poll', arguments: { question: 'a' } })
+})
+test('Nemotron goes first for plain text, Gemini for songs, extras and media', async () => {
+  const before = config.models.chat
+  config.models.chat = ['gemini-a', 'nvidia/x', 'gemini-b']
+  try {
+    let down = false
+    const client = { interactions: { create: async () => ({ steps: [], output_text: 'gemini' }) } }
+    const nvidia = async () => { if (down) throw Object.assign(new Error('gone'), { status: 403 }); return { backup: true, steps: [], output_text: 'nvidia' } }
+    const g = createGemini(client, 4000, nvidia)
+    const ask = (text, media = []) => g.chat({ chatId: text, media, text, runTool: () => '' })
+    for (const text of ['messi ya ronaldo', 'whats 2+2', 'gn']) assert.equal(await ask(text), 'nvidia', text)
+    for (const text of ['sticker bana aur tum hi ho laga de', 'send me the bruh sound', 'add vine boom to it']) assert.equal(await ask(text), 'gemini', text)
+    assert.equal(await ask('look', [{ type: 'image', data: '', mime_type: 'image/jpeg' }]), 'gemini')
+    down = true
+    assert.equal(await ask('still there?'), 'gemini')
+  } finally { config.models.chat = before }
 })

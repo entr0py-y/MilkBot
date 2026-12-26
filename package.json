@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test"
+    "test": "NVIDIA_API_KEY= node --test"
   },
   "dependencies": {
     "@google/genai": "3.12.0",

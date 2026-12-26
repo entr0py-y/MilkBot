@@ -71,6 +71,7 @@ export const LINES = {
   forgotten: "forgot everything. who are you again",
   busy: "google's making me take a breather. try again in a bit",
   failed: "that broke. not my best moment, try again",
+  noPicture: 'send a pic, gif or video first',
   tooBig: "that file's over 16 mb. send a smaller one",
   nobody: 'nobody yet',
   groups: '*groups i talk in*',
