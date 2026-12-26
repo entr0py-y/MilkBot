@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Starts the bot when the phone turns on. Termux:Boot runs this from ~/.termux/boot/
+termux-wake-lock
+# Wi-Fi takes a moment after a reboot, and the bot gives up if WhatsApp can't be reached at all.
+until node -e "fetch('https://web.whatsapp.com').then(() => process.exit(0), () => process.exit(1))"; do sleep 10; done
+sh "$HOME/whatsapp-gemini-bot/phone/bot" start

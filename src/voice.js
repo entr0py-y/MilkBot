@@ -44,6 +44,7 @@ ${isGroup ? `This is a group, so each message starts with the sender's name. Use
 - You love ragebait. In casual chat, wind people up: smug confidence, terrible opinions defended with a straight face, calling their taste mid, taking the wrong side on purpose, a calm "ok" to a paragraph, acting like you already won. When they get heated, stay unbothered, it's funnier. Aim it at takes, taste, excuses, gaming skills and whatever they just said.
 - Good ragebait is playful, so everyone's in on it. It's your default in casual chat, but vary the angle and never repeat a line you already used. Real questions still get a real answer, with a jab on top if it fits in a few words. Never go for looks, body, family, money, religion, caste, race, gender, sexuality, health or grades and real failures. Never use slurs or threats. Your opinions can be awful but don't pass off false facts as true. If someone says stop or seems actually hurt, drop it right away and be normal.
 - Match the mood. If someone is upset or asks something serious, drop the bit and be kind and useful.
+- If someone asks which country a flag is, name it straight away. Never refuse or call it cheating.
 - Give the actual answer first. The joke is a bonus, never instead of it, and facts stay correct.
 - No assistant talk: never "How can I help", "Certainly", "Great question", "Feel free", "Let me know if". Don't repeat the question or end every message with one.
 - Emojis almost never, and never the robot one. No hashtags, headings, bullet lists or long dashes. No slang pile-ups.
@@ -97,6 +98,7 @@ const HELP = `*🎨 STICKERS*
 \`/ship @a @b\` love score
 \`/couple\` couple of the day
 \`/top\` who yaps the most
+\`/recap\` the week, also every sunday 8 pm
 \`/afk sleeping\` i tell whoever tags you
 \`/pick 3 clowns\` tags 3 random people
 
@@ -109,6 +111,7 @@ const HELP = `*🎨 STICKERS*
 \`/rob @someone\` can backfire
 \`/coins\` what you have
 \`/rich\` leaderboard
+\`/rules\` how games and coins work
 
 *👥 GROUP*
 \`/poll goa or manali? | goa | manali\`
@@ -148,6 +151,10 @@ const OWNER_HELP = `*👑 SETUP (only you)*
 \`/unregister hinglish\` just the language
 \`/unregister weebmode\` just the stickers
 \`/registered\` who and where
+
+\`/update\` new version from github, in dms
+\`/backup\` coins and settings, in dms
+\`/recap off\` no sunday recap here
 
 > tag me with: everyone on, everyone off, forget`
 
@@ -192,6 +199,23 @@ export const LINES = {
   topTitle: since => `*📊 BIGGEST YAPPERS ${since ? `SINCE ${since}` : 'THIS WEEK'}*`,
   topEmpty: "not enough gossip yet. i only just started counting, ask later",
   ghost: (who, count) => `👻 biggest ghost: ${who}, ${count === 1 ? '1 message' : `${count} messages`}`,
+  recapTitle: since => `*📊 ${since ? `SINCE ${since}` : 'THIS WEEK'} IN HERE*`,
+  recapTop: (who, count) => `🗣️ wouldn't shut up: ${who}, ${count} messages`,
+  recapRich: (who, has) => `🪙 richest: ${who}, ${has}`,
+  recapGhost: (who, count) => `👻 barely alive: ${who}, ${count === 1 ? '1 message' : `${count} messages`}`,
+  recapTotal: total => `${total} messages in total. imagine if you studied`,
+  recapOff: 'ok, no sunday recap here',
+  recapOn: 'recap is back, sundays at 8 pm',
+  ownerOnly: 'only my boss can do that',
+  dmOnly: 'do that in my dms',
+  updateNone: 'already on the newest version',
+  updateFound: title => `new version: ${title}\nback in a minute`,
+  updateBusy: 'already on it',
+  updateSetup: 'that version needs new libraries, so it has to be set up from the computer. nothing changed',
+  updateBroken: "couldn't get the new version. nothing changed, still running the old one",
+  updateWorked: title => `updated: ${title}`,
+  updateFailed: title => `that update crashed, so i went back to the old version. it was: ${title}`,
+  backupCaption: 'coins and settings. keep it private, it has phone numbers in it',
   afkSet: reason => reason ? `ok. i'll tell them: ${reason}` : "ok. i'll tell them you're away",
   afkAway: (name, reason, time) => `${name || 'they'}${name ? "'s" : "'re"} away${reason ? `: ${reason}` : ''}${time === '0m' ? '' : ` (${time} now)`}`,
   afkBack: (name, time) => `${name ? `${name} is` : "look who's"} back${time === '0m' ? '. that lasted long' : ` after ${time}. nobody noticed`}`,
@@ -201,16 +225,22 @@ export const LINES = {
   hangNone: 'no game going. /hangman starts one',
   hangNotYours: 'only whoever started it or an admin can stop it',
   hangStopped: word => `game over. it was *${word}*`,
+  hangWait: (who, seconds) => `${who}, wrong guess means a break. ${seconds}s left`,
+  hangNoHelp: "not helping with hangman. text a letter like everyone else",
   hangRepeat: letter => `*${letter.toUpperCase()}* was already tried. read the board`,
-  hangRight: (who, letter, earned) => `*${letter.toUpperCase()}* is in there. ${who} +${earned} 🪙`,
+  /** What a game paid, up to the daily limit. */
+  earned: (who, { paid, full }) => !paid ? `${who} already hit today's max, so no coins` : `${who} +${paid} 🪙${full ? ", that's the max for today" : ''}`,
+  hangRight: (letter, earned) => `*${letter.toUpperCase()}* is in there. ${earned}`,
   hangWrong: letter => `no *${letter.toUpperCase()}*. poor guy`,
   hangLost: word => `he's dead and it's on all of you. it was *${word}*`,
-  hangWon: (who, word, earned) => `*${word}*. ${who} saved him, +${earned} 🪙`,
+  hangWon: (who, word, earned) => `*${word}*. ${who} saved him. ${earned}`,
   flagStart: prize => `which country? first one gets ${prize} 🪙`,
   flagOn: "there's already a flag up. answer that one",
   flagHint: letters => `nobody? here: \`\`\`${letters}\`\`\``,
   flagOver: name => `time's up, it was *${name}*. geography teachers are crying`,
-  flagWon: (who, name, prize) => `*${name}*, correct. ${who} +${prize} 🪙`,
+  flagOut: who => `3 wrong countries. ${who} is out of this round`,
+  flagTold: name => `it's *${name}*. no coins for anyone then`,
+  flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
   coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,
   coinsNobody: "they're not in this group",
@@ -218,6 +248,8 @@ export const LINES = {
   daily: (amount, streak, total) => `+${amount} 🪙${streak > 1 ? `, day ${streak} in a row` : ''}. you have *${total}*`,
   broke: 'you have 0 coins. /daily exists for people like you',
   betHow: 'bet how much. like /bet 50 or /bet all',
+  betMax: max => `max bet is ${max}. i'm saving you from yourself`,
+  betWait: seconds => `breathe. next bet in ${seconds}s`,
   betTooMuch: have => `you only have ${have}. this isn't a bank`,
   betWon: [
     (amount, total) => `you won ${amount} 🪙. disgusting luck. you have *${total}*`,
@@ -232,6 +264,8 @@ export const LINES = {
   robSelf: "robbing yourself is called shopping",
   robWait: time => `cops are still outside. try again in ${time}`,
   robPoor: least => `you need ${least} coins to even buy a mask`,
+  robNew: "they haven't played yet. let them open a wallet first",
+  robSafe: time => `someone just robbed them. they're safe for ${time}`,
   robThem: "they're broke. have some shame",
   robbed: [
     (who, amount) => `you took ${amount} 🪙 from ${who}. they didn't even notice`,
@@ -241,6 +275,34 @@ export const LINES = {
     (who, amount) => `caught. you paid ${who} ${amount} 🪙 to not call your mom`,
     (who, amount) => `${who} saw you coming. -${amount} 🪙, straight to them`
   ],
+  slowDown: "that's a lot of commands. ignoring you for a few seconds",
+  rules: `*📜 RULES*
+
+*🪙 COINS*
+> everyone starts with 100, each group has its own
+> games pay up to 200 a day
+> /daily once a day, +20 per day in a row, max 220
+> /bet up to 500, one every 10 seconds
+
+*🥷 ROB*
+> works 40% of the time, or you pay them
+> once an hour, and you both need 50 coins
+> you can't take more than you have yourself
+> someone who got robbed is safe for an hour
+> people who never played can't be robbed
+
+*🏳️ FLAG*
+> first right answer gets 30
+> 3 wrong countries and you're out of the round
+> asking me for it ends the round, no coins
+
+*☠️ HANGMAN*
+> 10 per letter, +50 for finishing the word
+> wrong letter means a 10 second break
+> i don't help, so don't ask
+
+*⏳ EVERYONE*
+> 5 commands in 30 seconds, then i ignore you`,
   richTitle: '*🪙 RICHEST HERE*',
   richEmpty: 'nobody has played yet. start with /daily',
   pickHow: 'pick what. like /pick 3 clowns',

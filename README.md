@@ -30,9 +30,17 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 
 `sh phone/bot` starts the bot and restarts it after a crash. It also takes `stop`, `restart`, `status` and `log`. Run the bot in one place only: two copies of the same WhatsApp login disconnect each other.
 
+To start the bot when the phone turns on, install Termux:Boot from F-Droid, open it once, and copy `phone/boot` to `~/.termux/boot/`.
+
+## Updates and backups
+
+The owner can send `/update` in the bot's private chat. The bot downloads the newest version from the repo in `package.json`, checks that it loads, and restarts into it. With `phone/bot`, a version that crashes before it connects is replaced by the one before. A version with other libraries has to be installed by hand.
+
+Coins and settings are copied to `data/backups` every day, for a week, and sent to the owner's private chat on Sunday evening, or with `/backup`. The copies hold the phone numbers of registered people, but never the WhatsApp login, the keys or messages. `sh phone/bot restore <file>` puts one back.
+
 ## Commands
 
-`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/pick`, `/quote`, `/ship`, `/couple`, `/top`, `/afk`, `/hangman`, `/wyr`, `/flag`, `/coins`, `/daily`, `/bet`, `/rob`, `/rich`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner and the group's admins also have `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`. The AI cannot reach these, and they never touch the owner. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
+`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/pick`, `/quote`, `/ship`, `/couple`, `/top`, `/afk`, `/hangman`, `/wyr`, `/flag`, `/coins`, `/daily`, `/bet`, `/rob`, `/rich`, `/rules`, `/recap`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner and the group's admins also have `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`. The AI cannot reach these, and they never touch the owner. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
 
 ## Weeb mode
 
@@ -46,10 +54,11 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 - In a private chat, the owner number and registered people don't need to tag the bot. Everyone else is ignored.
 - In groups the AI also gets the sender's WhatsApp name. The last 4 exchanges of each chat are kept in `data/memory.json` for a week. Tag the bot with `forget` to delete them.
 - For `/top`, the bot counts how many messages each person sends per day in registered groups, and keeps their WhatsApp name with it, in `data/activity.json`. It never saves what they say there. Counts are kept for a week and deleted when the group is unregistered.
-- Coins are play money, separate for each group, kept in `data/coins.json`. Everyone starts with 100. They can't be bought or cashed in.
+- Coins are play money, separate for each group, kept in `data/coins.json`. Everyone starts with 100. `/hangman` and `/flag` pay a person at most 200 a day in each group. `/daily`, `/bet` and `/rob` don't count towards that. `/rules` lists all the limits. A person can send 5 commands in 30 seconds, admins 12 mod commands, and the owner has no limit. They can't be bought or cashed in.
 - A sticker sent to the bot gets a sticker back, at most once every 5 seconds per chat. The others in a burst are ignored.
-- While `/hangman` is on, single letters from people who may use the bot count as guesses, without a tag. A game ends after 15 quiet minutes or a restart.
+- While `/hangman` is on, single letters from people who may use the bot count as guesses, without a tag. A game ends after 15 quiet minutes.
 - The AI tends to copy the language of the chat. In English chats it gets a reminder with each message, its own Hinglish lines are left out of its memory, and a reply that still comes out in Hinglish is rewritten before it's sent.
+- On Sundays at 8 PM the bot posts a recap in groups that were active enough: who wrote the most, who is the richest, and who barely wrote. Admins can turn it off with `/recap off`.
 - `/afk` works per group. The bot answers whoever tags or replies to someone who is away, at most every 2 minutes, and stops once they text again.
 - Plain sticker requests ("make it a sticker", "write MONDAY on it") are handled on the device, without AI.
 - Other messages that call the bot go to Gemini, with whatever they reply to. With an NVIDIA key, Nemotron on NVIDIA's API checks who untagged group replies are for, and answers text when Gemini is at its limit. View-once media is never sent.

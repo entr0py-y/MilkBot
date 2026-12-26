@@ -1,23 +1,28 @@
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSignalKeyStore, useSqliteAuthState } from 'baileys'
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
-import { createActivity } from './activity.js'
+import { createActivity, dayOf } from './activity.js'
 import { runAdmin } from './admin.js'
 import { createAfk } from './afk.js'
 import { createAway } from './away.js'
+import { createBackup } from './backup.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { createFlags } from './flags.js'
 import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
+import { createLimit } from './limit.js'
 import { createMemory } from './memory.js'
-import { playGuess, winFlag } from './play.js'
+import { playFlag, playGuess } from './play.js'
+import { buildRecap, isRecapTime } from './recap.js'
 import { createState } from './state.js'
 import { createCoins } from './coins.js'
 import { readCommand } from './commands.js'
+import { openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
+import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
 
 const MAX_AGE_SECONDS = 120
@@ -38,9 +43,11 @@ const gemini = createGemini(undefined, undefined, undefined, createMemory())
 const activity = createActivity()
 const checkAfk = createAfk({ state })
 const coins = createCoins()
-const hangman = createHangman()
+const hangman = createHangman({ store: openStore(path.join(DATA_DIR, 'hangman.json')) })
+const backup = createBackup()
+const update = createUpdate()
 const flags = createFlags()
-const handle = createBot({ gemini, state, activity, coins, hangman, flags })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -99,6 +106,8 @@ sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     online = true
     away.cameBack()
     for (const key of away.takeNotices()) tell(key.remoteJid, { text: LINES.back, edit: key })
+    const updated = update.outcome()
+    if (updated && owner.length) tell(owner[0], { text: updated.worked ? LINES.updateWorked(updated.title) : LINES.updateFailed(updated.title) })
     console.log(`Connected. Tag the bot in a group, or send it a private message.`)
     if (owner.length) {
       owner = await allIds(owner[0])
@@ -146,6 +155,77 @@ function membersOf({ participants }) {
 }
 
 const isGroup = jid => jid.endsWith('@g.us')
+
+/** Who is in a group and who runs it. Always fresh, because someone may just have become an admin. */
+async function groupInfo(chat) {
+  const { participants } = await sock.groupMetadata(chat)
+  const ids = person => userIds(person.id, person.lid, person.phoneNumber)
+  const isAdmin = wanted => participants.some(person => person.admin && ids(person).some(id => wanted.includes(id)))
+  const mine = userIds(sock.user.id, sock.user.lid)
+  const find = id => participants.find(person => ids(person).includes(id))?.id
+  const isBoss = id => participants.some(person => ids(person).includes(id) && ids(person).some(own => owner.includes(own)))
+  const others = participants.filter(person => !ids(person).some(id => mine.includes(id)))
+  return { isAdmin, isBoss, find, members: others.map(({ id }) => id), people: others.map(ids), botIsAdmin: isAdmin(mine) }
+}
+
+let updating = false
+/** Gets the newest version and restarts into it. The launcher goes back if it doesn't start. */
+async function updateBot(say) {
+  if (updating) return say(LINES.updateBusy)
+  updating = true
+  try {
+    const found = await update.check()
+    if (!found) return await say(LINES.updateNone)
+    await say(LINES.updateFound(found.title))
+    await update.install(found)
+  } catch (error) {
+    console.error('Update failed:', error.message)
+    return await say(error.needsSetup ? LINES.updateSetup : LINES.updateBroken)
+  } finally {
+    updating = false
+  }
+  writeFileSync(path.join(DATA_DIR, 'updating'), '')
+  // Not awaited: this answer has to finish first, or its own message would wait for the restart.
+  setTimeout(() => goodbye(RESTART), 500)
+}
+
+async function sendBackup() {
+  const { name, content } = backup.make()
+  await tell(owner[0], { document: Buffer.from(content), fileName: name, mimetype: 'application/json', caption: LINES.backupCaption })
+}
+
+/** Things that happen by the clock: a backup every day, and on Sunday evening the recap in each group and the backup in the owner's chat. */
+let working = false
+async function routine() {
+  if (!online || working) return
+  working = true
+  try {
+    if (backup.isDue()) backup.make()
+    if (!isRecapTime(Date.now())) return
+    const today = dayOf(Date.now())
+    if (owner.length && state.recapOf('owner').last !== today) {
+      state.setRecap('owner', { last: today })
+      await sendBackup()
+    }
+    for (const { jid } of state.groups()) {
+      const { off, last } = state.recapOf(jid)
+      if (off || last === today) continue
+      // One group that can't be read, maybe because the bot was removed, shouldn't cost the others theirs.
+      const info = await groupInfo(jid).catch(() => null)
+      if (!info) continue
+      const recap = buildRecap({ chat: jid, people: info.people, activity, coins })
+      state.setRecap(jid, { last: today })
+      if (!recap) continue
+      await tell(jid, recap)
+      await new Promise(resolve => setTimeout(resolve, 5000))
+    }
+  } catch (error) {
+    console.error('Routine failed:', error.message)
+  } finally {
+    working = false
+  }
+}
+setInterval(routine, 60_000).unref()
 
 async function respond(message, request) {
   const chat = message.key.remoteJid
@@ -204,17 +284,9 @@ async function respond(message, request) {
     async setMuted(on) {
       if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
     },
-    async group() {
-      // Always fresh, because someone may just have become an admin.
-      const { participants } = await sock.groupMetadata(chat)
-      const ids = person => userIds(person.id, person.lid, person.phoneNumber)
-      const isAdmin = wanted => participants.some(person => person.admin && ids(person).some(id => wanted.includes(id)))
-      const mine = userIds(sock.user.id, sock.user.lid)
-      const find = id => participants.find(person => ids(person).includes(id))?.id
-      const isBoss = id => participants.some(person => ids(person).includes(id) && ids(person).some(own => owner.includes(own)))
-      const others = participants.filter(person => !ids(person).some(id => mine.includes(id)))
-      return { isAdmin, isBoss, find, members: others.map(({ id }) => id), people: others.map(ids), botIsAdmin: isAdmin(mine) }
-    }
+    sendBackup,
+    update: updateBot,
+    group: () => groupInfo(chat)
   }
   const typing = async status => {
     // No typing indicator while it is still deciding whether to answer at all.
@@ -270,7 +342,7 @@ function apologise(jid, message) {
 setInterval(() => { if (online) away.beat(); activity.save() }, 30_000).unref()
 
 /** On a normal stop, chats that are in the middle of a conversation hear about it first. */
-async function goodbye() {
+async function goodbye(code = 143) {
   activity.save()
   const flag = path.join(DATA_DIR, 'updating')
   const updating = existsSync(flag)
@@ -284,9 +356,9 @@ async function goodbye() {
     away.beat()
     await Promise.race([Promise.all(active.map(send)), new Promise(resolve => setTimeout(resolve, 5000))])
   }
-  process.exit(143)
+  process.exit(code)
 }
-for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, goodbye)
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => goodbye())
 
 /** Anyone can call themselves anything, so a name is cut down to one short plain line. */
 const cleanName = name => (name ?? '').replace(/[\p{C}\p{Zl}\p{Zp}\[\]{}<>:"`\n]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 25)
@@ -314,7 +386,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   // Only people who may use the bot can play, like with everything else.
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
   if (tooOld || media || !mayPlay) return false
-  const play = flags.isGuess(chat, said) ? () => winFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+  const play = flags.isGuess(chat, said) ? () => playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
     : hangman.isGuess(chat, said) ? () => playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
       : null
   if (!play) return false

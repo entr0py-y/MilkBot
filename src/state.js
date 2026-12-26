@@ -7,7 +7,7 @@ import { DATA_DIR } from './config.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, users: [], warnings: {} }
+  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, recaps: {}, users: [], warnings: {} }
   try {
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch (error) {
@@ -42,6 +42,12 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
       data.openGroups = data.openGroups.filter(group => group !== jid)
       delete data.couples[jid]
       delete data.afk[jid]
+      save()
+    },
+    /** The weekly recap of a group, as { off, last }, where `last` is the day of the last one. */
+    recapOf: jid => data.recaps[jid] ?? {},
+    setRecap(jid, change) {
+      data.recaps[jid] = { ...data.recaps[jid], ...change }
       save()
     },
     /** The couple of the day, as { day, pair }. */

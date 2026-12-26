@@ -11,6 +11,8 @@ const STREAK_BONUS = 20
 const MAX_STREAK = 7
 const ROB_EVERY = 60 * 60_000
 const ROB_MIN = 50
+const BET_MAX = 500
+const BET_EVERY = 10_000
 const LISTED = 5
 const PER_LETTER = 10
 const WORD_BONUS = 50
@@ -36,6 +38,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       asked.set(chatId, [...recent, index].slice(-Math.floor(DILEMMAS.length * 0.7)))
       await sendPoll({ question: LINES.wyr, options })
     },
+
+    rules: () => say(LINES.rules),
 
     async hangman() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
@@ -78,9 +82,13 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     bet: inGroup(async ({ me }) => {
       const have = balance(me)
       if (!have) return say(LINES.broke)
-      const amount = /^all$/i.test(args) ? have : /^\d{1,9}$/.test(args) ? Number(args) : 0
+      const wait = (coins.get(chatId, me, 'betAt') ?? 0) + BET_EVERY - now()
+      if (wait > 0) return say(LINES.betWait(Math.ceil(wait / 1000)))
+      const amount = /^all$/i.test(args) ? Math.min(have, BET_MAX) : /^\d{1,9}$/.test(args) ? Number(args) : 0
       if (!amount) return say(LINES.betHow)
       if (amount > have) return say(LINES.betTooMuch(have))
+      if (amount > BET_MAX) return say(LINES.betMax(BET_MAX))
+      coins.set(chatId, me, { betAt: now() })
       // Slightly under half, or everyone would be rich by Friday.
       const won = random(100) < 48
       const total = coins.add(chatId, me, won ? amount : -amount)
@@ -95,11 +103,17 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const wait = (coins.get(chatId, me, 'robbed') ?? 0) + ROB_EVERY - now()
       if (wait > 0) return say(LINES.robWait(duration(Math.ceil(wait / 60_000) * 60)))
       if (balance(me) < ROB_MIN) return say(LINES.robPoor(ROB_MIN))
+      // Otherwise the starting coins of people who never play would be free money.
+      if (!coins.hasPlayed(chatId, victim)) return say(LINES.robNew)
       if (balance(victim) < ROB_MIN) return say(LINES.robThem)
+      const safe = (coins.get(chatId, victim, 'robbedAt') ?? 0) + ROB_EVERY - now()
+      if (safe > 0) return say(LINES.robSafe(duration(Math.ceil(safe / 60_000) * 60)))
       coins.set(chatId, me, { robbed: now() })
       const worked = random(100) < 40
       const [from, to] = worked ? [victim, me] : [me, victim]
-      const amount = Math.max(1, Math.floor(balance(from) * (10 + random(21)) / 100))
+      // Nobody takes more than they have themselves, so robbing the richest means having something to lose.
+      const amount = Math.min(Math.max(1, Math.floor(balance(from) * (10 + random(21)) / 100)), balance(me))
+      if (worked) coins.set(chatId, victim, { robbedAt: now() })
       coins.add(chatId, from, -amount)
       coins.add(chatId, to, amount)
       await send({ text: oneOf(worked ? LINES.robbed : LINES.robFailed)(tag(victim[0]), amount), mentions: [victim[0]] })
@@ -116,26 +130,31 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
   }
 }
 
+/** One id per person. The hidden one comes first, because it never changes. */
+const personOf = ids => ids.find(id => id.endsWith('@lid')) ?? ids[0]
+
 /** Plays a hangman guess and pays for it. Returns what to say, or nothing when the game is already over. */
-export function playGuess({ hangman, coins, chatId, sender, name, text }) {
-  const { result, letter, word, found, board, drawing } = hangman.guess(chatId, text) ?? {}
+export function playGuess({ hangman, coins, chatId, sender, name, text, now = Date.now }) {
+  const { result, letter, word, found, board, drawing, seconds } = hangman.guess(chatId, personOf(sender), text) ?? {}
   if (!result) return ''
-  const earned = result === 'right' ? found * PER_LETTER : result === 'won' ? found * PER_LETTER + WORD_BONUS : 0
-  if (earned) coins.add(chatId, sender, earned)
+  const prize = result === 'right' ? found * PER_LETTER : result === 'won' ? found * PER_LETTER + WORD_BONUS : 0
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
+  const earned = prize ? LINES.earned(who, coins.earn(chatId, sender, prize, dayOf(now()))) : ''
   return {
+    wait: () => LINES.hangWait(who, seconds),
     repeat: () => LINES.hangRepeat(letter),
-    right: () => `${LINES.hangRight(who, letter, earned)}\n${board}`,
+    right: () => `${LINES.hangRight(letter, earned)}\n${board}`,
     wrong: () => `${LINES.hangWrong(letter)}\n${board}`,
     lost: () => `${LINES.hangLost(word)}\n${drawing}`,
     won: () => LINES.hangWon(who, word, earned)
   }[result]()
 }
 
-/** Settles a right answer to /flag. Returns what to say, or nothing when someone else was faster. */
-export function winFlag({ flags, coins, chatId, sender, name, text }) {
-  const country = flags.win(chatId, text)
+/** Plays an answer to /flag. Returns what to say, which for a wrong one or a late one is nothing. */
+export function playFlag({ flags, coins, chatId, sender, name, text, now = Date.now }) {
+  const { country, out } = flags.guess(chatId, personOf(sender), text) ?? {}
+  const who = name.replace(/[*_~]/g, '').trim() || 'someone'
+  if (out) return LINES.flagOut(who)
   if (!country) return ''
-  coins.add(chatId, sender, FLAG_PRIZE)
-  return LINES.flagWon(name.replace(/[*_~]/g, '').trim() || 'someone', country, FLAG_PRIZE)
+  return LINES.flagWon(country, LINES.earned(who, coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))))
 }

@@ -4,6 +4,7 @@ import { WORDS } from './content.js'
 const LIVES = 6
 const IDLE_MS = 15 * 60_000
 const REMEMBER = 60
+const WAIT_MS = 10_000
 
 const DRAWING = [
   [' ', '   ', '   '], ['O', '   ', '   '], ['O', ' | ', '   '], ['O', '/| ', '   '], ['O', '/|\\', '   '], ['O', '/|\\', '/  '], ['O', '/|\\', '/ \\']
@@ -14,10 +15,15 @@ const draw = misses => {
 }
 const letters = text => text.toLowerCase().replace(/[^a-z]/g, '')
 
-/** One game per chat. Games live in memory, so a restart ends them. */
-export function createHangman({ now = Date.now, pick = list => list[randomInt(list.length)] } = {}) {
-  const games = new Map()
-  const used = new Map()
+/** One game per chat. With a `store`, games survive a restart. */
+export function createHangman({ store = { data: {}, save() {} }, now = Date.now, pick = list => list[randomInt(list.length)] } = {}) {
+  const games = new Map(Object.entries(store.data.games ?? {}).map(([chat, game]) => [chat, { ...game, right: new Set(game.right), wrong: new Set(game.wrong), waiting: new Map() }]))
+  const used = new Map(Object.entries(store.data.used ?? {}))
+  const save = () => {
+    store.data.games = Object.fromEntries([...games].map(([chat, { waiting, ...game }]) => [chat, { ...game, right: [...game.right], wrong: [...game.wrong] }]))
+    store.data.used = Object.fromEntries(used)
+    store.save()
+  }
   const all = Object.entries(WORDS).flatMap(([hint, words]) => words.split(' ').map(word => ({ hint, word })))
 
   const current = chat => {
@@ -37,13 +43,15 @@ export function createHangman({ now = Date.now, pick = list => list[randomInt(li
       const recent = used.get(chat) ?? []
       const { word, hint } = pick(all.filter(({ word }) => !recent.includes(word)))
       used.set(chat, [...recent, word].slice(-REMEMBER))
-      games.set(chat, { word, hint, starter, right: new Set(), wrong: new Set(), at: now() })
+      games.set(chat, { word, hint, starter, right: new Set(), wrong: new Set(), waiting: new Map(), at: now() })
+      save()
       return show(games.get(chat))
     },
     /** Ends the game and returns the word. */
     stop(chat) {
       const word = current(chat)?.word
       games.delete(chat)
+      save()
       return word
     },
     /** Whether a plain message is a guess: a single letter, or the whole word. Wrong words are just people talking. */
@@ -51,30 +59,46 @@ export function createHangman({ now = Date.now, pick = list => list[randomInt(li
       const game = current(chat)
       return Boolean(game) && (/^[a-z]$/i.test(text.trim()) || letters(text) === game.word)
     },
-    /** Plays a guess. Returns what happened, or null when the game just ended. */
-    guess(chat, text) {
-      const game = current(chat)
-      if (!game) return null
-      const { word, right, wrong } = game
-      const guessed = letters(text)
-      game.at = now()
-      const hidden = [...word].filter(letter => !right.has(letter)).length
-      if (guessed === word) {
-        games.delete(chat)
-        return { result: 'won', word, found: hidden }
-      }
-      if (right.has(guessed) || wrong.has(guessed)) return { result: 'repeat', letter: guessed }
-      if (!word.includes(guessed)) {
-        wrong.add(guessed)
-        if (wrong.size < LIVES) return { result: 'wrong', letter: guessed, board: show(game) }
-        games.delete(chat)
-        return { result: 'lost', word, drawing: `\`\`\`${draw(LIVES)}\`\`\`` }
-      }
-      right.add(guessed)
-      const found = [...word].filter(letter => letter === guessed).length
-      if (found < hidden) return { result: 'right', letter: guessed, found, board: show(game) }
-      games.delete(chat)
-      return { result: 'won', word, found }
+    /** Whether a text gives the word away. */
+    isSpoiled: (chat, text) => Boolean(current(chat)) && text.toLowerCase().split(/[^a-z]+/).includes(current(chat).word),
+    /** Plays a guess. Returns what happened, or null when the game just ended or there is nothing to say. */
+    guess(chat, person, text) {
+      const result = play(chat, person, text)
+      if (result) save()
+      return result
     }
+  }
+
+  function play(chat, person, text) {
+    const game = current(chat)
+    if (!game) return null
+    // After a wrong letter there's a short wait, so nobody burns all the lives alone in five seconds.
+    const wait = game.waiting.get(person)
+    if (wait && wait.until > now()) {
+      if (wait.told) return null
+      wait.told = true
+      return { result: 'wait', seconds: Math.ceil((wait.until - now()) / 1000) }
+    }
+    const { word, right, wrong } = game
+    const guessed = letters(text)
+    game.at = now()
+    const hidden = [...word].filter(letter => !right.has(letter)).length
+    if (guessed === word) {
+      games.delete(chat)
+      return { result: 'won', word, found: hidden }
+    }
+    if (right.has(guessed) || wrong.has(guessed)) return { result: 'repeat', letter: guessed }
+    if (!word.includes(guessed)) {
+      wrong.add(guessed)
+      game.waiting.set(person, { until: now() + WAIT_MS })
+      if (wrong.size < LIVES) return { result: 'wrong', letter: guessed, board: show(game) }
+      games.delete(chat)
+      return { result: 'lost', word, drawing: `\`\`\`${draw(LIVES)}\`\`\`` }
+    }
+    right.add(guessed)
+    const found = [...word].filter(letter => letter === guessed).length
+    if (found < hidden) return { result: 'right', letter: guessed, found, board: show(game) }
+    games.delete(chat)
+    return { result: 'won', word, found }
   }
 }

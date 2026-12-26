@@ -2,6 +2,7 @@
   "name": "whatsapp-gemini-bot",
   "version": "1.0.0",
   "private": true,
+  "repository": "github:entr0py-y/whatsapp-gemini-bot",
   "type": "module",
   "engines": {
     "node": ">=22.13"

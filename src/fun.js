@@ -1,5 +1,6 @@
 import { createHash, randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
+import { buildRecap, shortDate } from './recap.js'
 import { isQuotable, quotePicture } from './quote.js'
 import { LINES } from './voice.js'
 
@@ -17,7 +18,7 @@ export const tag = id => `@${id.split('@')[0]}`
 export const shipScore = (a, b) => createHash('sha256').update([a, b].sort().join('+')).digest().readUInt32BE(0) % 101
 
 /** The commands that are just for fun. None of them use the AI. */
-export function funCommands({ request, args, chatId, send, say, chat, state, activity, postSticker }) {
+export function funCommands({ request, args, chatId, send, say, chat, state, activity, coins, postSticker }) {
   const { sender, targets = [], quotedText, quotedAuthor = [], quotedKey, name = '' } = request
   const nameOf = ids => activity.nameOf(chatId, ids)
 
@@ -90,8 +91,20 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
         lines.push('', LINES.ghost(tag(ghost), least))
       }
       const since = activity.since(chatId)
-      const when = since && new Date(`${since}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase()
-      await send({ text: [LINES.topTitle(when), ...lines].join('\n'), mentions })
+      await send({ text: [LINES.topTitle(since && shortDate(since)), ...lines].join('\n'), mentions })
+    },
+
+    async recap() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const group = await chat.group()
+      if (/^(?:on|off)$/i.test(args)) {
+        if (!request.isOwner && !group.isAdmin(sender)) return say(LINES.adminsOnly)
+        const off = /^off$/i.test(args)
+        state.setRecap(chatId, { off })
+        return say(off ? LINES.recapOff : LINES.recapOn)
+      }
+      const recap = buildRecap({ chat: chatId, people: group.people, activity, coins })
+      await (recap ? send(recap) : say(LINES.topEmpty))
     },
 
     async afk() {

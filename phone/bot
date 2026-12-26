@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# Runs the bot inside Termux: bot, bot stop, bot restart, bot status, bot log
+# Runs the bot inside Termux: bot, bot stop, bot restart, bot status, bot log, bot restore <backup file>
 cd "$HOME/whatsapp-gemini-bot" || exit 1
 LOG=data/bot.log
 alive() { pgrep -f 'node src/index.js' >/dev/null; }
@@ -18,7 +18,21 @@ case "${1:-start}" in
     echo "not connected yet:"; tail -n 3 $LOG ;;
   keep-alive)
     # Restarts after a crash. Exit code 0 means a person is needed, for example after a WhatsApp logout.
-    until node src/index.js >> $LOG 2>&1; do
+    # 75 means the bot just updated itself.
+    while :; do
+      node src/index.js >> $LOG 2>&1
+      code=$?
+      [ $code -eq 0 ] && break
+      [ $code -eq 75 ] && continue
+      if [ -e data/update-pending ] && [ -d data/previous/src ]; then
+        echo "The new version crashed, going back to the one before." >> $LOG
+        for part in src test phone fonts package.json package-lock.json README.md; do
+          [ -e "data/previous/$part" ] && rm -rf "$part" && cp -R "data/previous/$part" "$part"
+        done
+        cp data/previous/version data/version
+        mv data/update-pending data/update-failed
+        continue
+      fi
       echo "Crashed, starting again in 10 seconds." >> $LOG
       sleep 10
     done ;;
@@ -30,6 +44,10 @@ case "${1:-start}" in
     echo "bot stopped" ;;
   restart) touch data/updating; sh phone/bot stop; rm -f data/updating; sh phone/bot start ;;
   status) if alive; then echo "bot is running"; else echo "bot is off. type: bot"; fi ;;
+  restore)
+    [ -f "$2" ] || { echo "which file? bot restore /sdcard/Download/backup-2026-01-31.json"; exit 1; }
+    cp "$2" data/restore.json
+    sh phone/bot stop; node src/backup.js data/restore.json; rm -f data/restore.json; sh phone/bot start ;;
   log) tail -n 30 $LOG ;;
-  *) echo "bot | bot stop | bot restart | bot status | bot log" ;;
+  *) echo "bot | bot stop | bot restart | bot status | bot log | bot restore <file>" ;;
 esac

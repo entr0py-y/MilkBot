@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -26,11 +26,16 @@ import { createState } from '../src/state.js'
 import { createActivity } from '../src/activity.js'
 import { createAfk } from '../src/afk.js'
 import { shipScore } from '../src/fun.js'
-import { createCoins } from '../src/coins.js'
-import { createFlags } from '../src/flags.js'
+import { createCoins, GAME_LIMIT } from '../src/coins.js'
+import { createLimit } from '../src/limit.js'
+import { createBackup, restoreBackup } from '../src/backup.js'
+import { buildRecap, isRecapTime } from '../src/recap.js'
+import { openStore } from '../src/store.js'
+import { createUpdate } from '../src/update.js'
+import { asksForAnswer, createFlags } from '../src/flags.js'
 import { createHangman } from '../src/hangman.js'
 import { isHinglish } from '../src/language.js'
-import { FLAG_PRIZE, playCommands, playGuess, winFlag } from '../src/play.js'
+import { FLAG_PRIZE, playCommands, playGuess, playFlag } from '../src/play.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -963,8 +968,9 @@ test('an English chat stays English, even with Hinglish all around', async () =>
 /** Coin commands with a loaded dice and a clock that can be moved. */
 function playSetup() {
   const people = ['a', 'b', 'c'].map(id => [`${id}@lid`, `${id}@s.whatsapp.net`]), sent = [], polls = [], asked = new Map()
-  const file = path.join(dir, `${Math.random()}.coins`), coins = createCoins(file), hangman = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') ?? list[0] })
+  const file = path.join(dir, `${Math.random()}.coins`), coins = createCoins(file)
   const world = { time: new Date('2026-12-26T12:00').getTime(), dice: 0 }
+  const hangman = createHangman({ now: () => world.time, pick: list => list.find(({ word }) => word === 'pizza') ?? list[0] })
   const run = async (name, args = '', { sender = ['a@lid'], targets = [], isGroup = true } = {}) => {
     sent.length = 0
     const send = async content => { sent.push(content) }
@@ -989,6 +995,8 @@ test('coins: daily, bets and robbing add up', async () => {
   await run('bet', '20')
   assert.equal(has('a@lid'), 440)
   world.dice = 99
+  assert.equal(await run('bet', 'all'), LINES.betWait(10))
+  world.time += 10_000
   await run('bet', 'all')
   assert.equal(has('a@s.whatsapp.net'), 0)
   assert.equal(await run('bet', '5'), LINES.broke)
@@ -999,6 +1007,9 @@ test('coins: daily, bets and robbing add up', async () => {
   const c = { sender: ['c@lid'], targets: ['b@s.whatsapp.net'] }
   assert.equal(await run('rob', '', { ...c, targets: ['a@lid'] }), LINES.robThem)
   assert.equal(await run('rob', '', { sender: ['a@lid'], targets: ['b@lid'] }), LINES.robPoor(50))
+  // Someone who never played isn't free money.
+  assert.equal(await run('rob', '', c), LINES.robNew)
+  coins.add('g', ['b@lid'], 0)
   assert.equal(await run('rob', '', { ...c, targets: ['c@s.whatsapp.net'] }), LINES.robSelf)
   assert.equal(await run('rob', '', { ...c, targets: ['z@lid'] }), LINES.coinsNobody)
   world.dice = 5
@@ -1016,7 +1027,7 @@ test('coins: daily, bets and robbing add up', async () => {
   assert.deepEqual([createCoins(file).balance('g', ['b@lid']), coins.balance('h', ['b@lid'])], [has('b@lid'), 100])
 })
 test('hangman takes letters and the whole word, pays for them, and leaves normal talk alone', async () => {
-  const { run, hangman, coins, has } = playSetup()
+  const { run, hangman, coins, has, world } = playSetup()
   const guess = (text, id = 'b@lid') => playGuess({ hangman, coins, chatId: 'g', sender: [id], name: 'Bo*', text })
   assert.equal(hangman.isGuess('g', 'a'), false)
   assert.match(await run('hangman'), /_ _ _ _ _```\nhint: \*food\*\n6 lives left/)
@@ -1026,12 +1037,18 @@ test('hangman takes letters and the whole word, pays for them, and leaves normal
   assert.match(guess('z'), /\*Z\* is in there\. Bo \+20[\s\S]*_ _ Z Z _/)
   assert.equal(guess('Z'), LINES.hangRepeat('z'))
   assert.match(guess('q'), /no \*Q\*[\s\S]*wrong: q\n5 lives left/)
-  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', 80))
+  assert.equal(hangman.isSpoiled('g', 'its pizza, obviously') && !hangman.isSpoiled('g', 'nice try'), true)
+  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', LINES.earned('Bo', { paid: 80 })))
   assert.deepEqual([has('b@lid'), has('c@lid')], [120, 180])
   assert.equal(guess('p'), '')
 
   await run('hangman')
-  const lines = [...'qwryzs'].map(letter => guess(letter))
+  assert.match(guess('q'), /5 lives/)
+  // A wrong letter means a break, mentioned once, and only for the one who sent it.
+  assert.equal(guess('w'), LINES.hangWait('Bo', 10))
+  assert.equal(guess('w'), '')
+  assert.match(guess('w', 'c@lid'), /4 lives/)
+  const lines = ['', '', ...[...'ryzs'].map(letter => { world.time += 10_001; return guess(letter) })]
   assert.match(lines[4], /1 life left/)
   assert.match(lines[5], /dead/)
   assert.equal(hangman.board('g'), undefined)
@@ -1049,6 +1066,54 @@ test('a word that is not repeated soon, and a game nobody plays ends by itself',
   time += 16 * 60_000
   assert.equal(hangman.isGuess('g', 'a'), false)
 })
+test('asking the bot for the flag gets the answer, and ends the round without coins', async () => {
+  for (const text of ['whats the flag', "what's this flag?", 'which country is this', 'tell me the answer', 'bhai bata de', 'ye konsa desh hai', 'i give up', 'what is it', 'whats this', 'kya hai ye', 'flag ka answer batao']) assert.ok(asksForAnswer(text), text)
+  for (const text of ['', 'hi', 'what are you doing', 'kya kar raha hai', 'you are so annoying', 'i love this country', 'what is your name', 'is it raining', 'tell me a joke']) assert.ok(!asksForAnswer(text), text)
+
+  const sent = [], flags = createFlags({ pick: list => list.find(({ code }) => code === 'ZM') ?? list[0], later: () => ({}) })
+  let answer = 'cope', asked = 0
+  const client = { interactions: { create: async () => { asked++; return { steps: [], output_text: answer } } } }
+  const handle = createBot({ gemini: createGemini(client), state: {}, flags })
+  const say = async prompt => { sent.length = 0; await handle({ chatId: 'g', chat: { isGroup: true }, request: { prompt, isOwner: false, name: 'Bo', quotedText: '', attachments: [] }, send: async ({ text }) => { sent.push(text) }, download: async () => {} }); return sent.join() }
+  const start = () => flags.start('g', { hint() {}, end() {} })
+  start()
+  assert.equal(await say('whats the flag'), LINES.flagTold('zambia'))
+  assert.deepEqual([flags.isOn('g'), flags.isGuess('g', 'zambia'), asked], [false, false, 0])
+  // Other talk doesn't end it, unless the AI lets the answer slip.
+  start()
+  assert.equal(await say('you are so annoying'), 'cope')
+  assert.equal(flags.isOn('g'), true)
+  answer = "that's India bro"
+  await say('any ideas')
+  assert.equal(flags.isOn('g'), false)
+  // Without a game it's a normal question for the AI.
+  answer = 'ask me later'
+  assert.equal(await say('whats the flag'), 'ask me later')
+})
+test('games pay at most 200 a day, and only games count', async () => {
+  const { run, hangman, coins, file, has } = playSetup()
+  let time = new Date('2026-12-26T12:00').getTime()
+  const now = () => time, flags = { guess: () => ({ country: 'india' }) }
+  const flag = (id = 'b@lid') => playFlag({ flags, coins, chatId: 'g', sender: [id], name: 'Bo', text: '', now })
+  // Betting and the free daily coins are not games.
+  await run('daily', '', { sender: ['b@lid'] })
+  await run('bet', '100', { sender: ['b@lid'] })
+  assert.equal(has('b@lid'), 300)
+  for (let i = 0; i < 6; i++) assert.match(flag(), /\+30 🪙$/)
+  const before = has('b@lid')
+  assert.equal(before, 480)
+  assert.match(flag(), /\+20 🪙, that's the max for today/)
+  assert.match(flag(), /no coins/)
+  await run('hangman')
+  assert.match(playGuess({ hangman, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text: 'pizza', now }), /pizza.*no coins/)
+  assert.equal(has('b@lid'), before + 20)
+  // Someone else, another group and the next day all start from zero, also after a restart.
+  assert.match(flag('c@lid'), /\+30/)
+  assert.equal(createCoins(file).earn('g', ['b@lid'], 30, '2026-12-26').paid, 0)
+  assert.equal(coins.earn('h', ['b@lid'], 30, '2026-12-26').paid, 30)
+  time += 86_400_000
+  assert.match(flag(), /\+30 🪙$/)
+})
 test('would you rather sends a fresh poll each time', async () => {
   const { run, polls } = playSetup()
   for (let i = 0; i < 30; i++) await run('wyr', '', { isGroup: i % 2 === 0 })
@@ -1061,12 +1126,14 @@ test('flag takes the first right answer, forgives a typo, and gives up by itself
   let code = 'ZM'
   const flags = createFlags({ pick: list => list.find(country => country.code === code) ?? list[0], later: act => { timers.push(act); return {} } })
   const start = () => { sent.length = timers.length = 0; const send = async content => { sent.push(content.text) }; return playCommands({ request: { sender: ['a@lid'] }, args: '', chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true }, coins, flags }).flag() }
-  const win = (id, text) => winFlag({ flags, coins, chatId: 'g', sender: [id], name: 'Bo', text })
+  const win = (id, text) => playFlag({ flags, coins, chatId: 'g', sender: [id], name: 'Bo', text })
   await start()
   assert.deepEqual(sent, [LINES.flagStart(FLAG_PRIZE), '🇿🇲'])
   // Gambia is one letter away from Zambia, but it's an answer of its own.
-  assert.deepEqual(['zambia', 'Its Zambia!!', 'zambiaa', 'gambia', 'i went to zambia once', 'ok', ''].map(text => flags.isGuess('g', text)), [true, true, true, false, false, false, false])
-  assert.equal(win('b@lid', 'Zambia'), LINES.flagWon('Bo', 'zambia', FLAG_PRIZE))
+  assert.deepEqual(['zambia', 'Its Zambia!!', 'zambiaa', 'gambia', 'i went to zambia once', 'ok', ''].map(text => flags.isGuess('g', text)), [true, true, true, true, false, false, false])
+  // Firing off every country doesn't work: three wrong ones and you're out, even with the right one.
+  assert.deepEqual(['gambia', 'india', 'kenya', 'zambia', 'peru'].map(text => win('spam@lid', text)), ['', '', LINES.flagOut('Bo'), '', ''])
+  assert.equal(win('b@lid', 'Zambia'), LINES.flagWon('zambia', LINES.earned('Bo', { paid: FLAG_PRIZE })))
   assert.equal(win('c@lid', 'zambia'), '')
   assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [130, 100])
   // Timers of a finished game stay quiet, even when the next flag is already up.
@@ -1082,4 +1149,186 @@ test('flag takes the first right answer, forgives a typo, and gives up by itself
   timers[1]()
   assert.equal(sent.at(-1), LINES.flagOver('south korea'))
   assert.equal(flags.isOn('g'), false)
+})
+
+test('robbing has limits: never more than you have, and not twice in an hour', async () => {
+  const { run, coins, world, has } = playSetup()
+  coins.add('g', ['b@lid'], 9900)
+  coins.add('g', ['a@lid'], -50)
+  coins.add('g', ['c@lid'], 0)
+  // 30% of 10000 would be 3000, but someone with 50 coins has only 50 to lose.
+  world.dice = 20
+  await run('rob', '', { sender: ['a@lid'], targets: ['b@lid'] })
+  assert.deepEqual([has('a@lid'), has('b@lid')], [100, 9950])
+  assert.equal(await run('rob', '', { sender: ['c@lid'], targets: ['b@lid'] }), LINES.robSafe('1h 0m'))
+  world.time += 3_600_000
+  await run('rob', '', { sender: ['c@lid'], targets: ['b@lid'] })
+  assert.equal(has('c@lid'), 200)
+  // Bets have a ceiling, also for "all".
+  world.dice = 99
+  assert.equal(await run('bet', '501', { sender: ['b@lid'] }), LINES.betMax(500))
+  await run('bet', 'all', { sender: ['b@lid'] })
+  assert.equal(has('b@lid'), 9350)
+})
+test('someone seen under one id and later under the other keeps one wallet', () => {
+  const coins = createCoins(path.join(dir, 'ids.coins'))
+  coins.set('g', ['a@lid'], { daily: 'today' })
+  coins.add('g', ['a@lid', '91@s.whatsapp.net'], 5)
+  assert.deepEqual([coins.get('g', ['91@s.whatsapp.net'], 'daily'), coins.balance('g', ['91@s.whatsapp.net'])], ['today', 105])
+})
+test('the bot does not solve hangman for anyone', async () => {
+  const sent = [], hangman = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') })
+  let asked = 0
+  const client = { interactions: { create: async () => { asked++; return { steps: [], output_text: 'obviously PIZZA bro' } } } }
+  const handle = createBot({ gemini: createGemini(client), state: {}, hangman })
+  const say = async prompt => { sent.length = 0; await handle({ chatId: 'g', chat: { isGroup: true }, request: { prompt, isOwner: false, name: 'Bo', quotedText: '', attachments: [] }, send: async ({ text }) => { sent.push(text) }, download: async () => {} }); return sent.join() }
+  hangman.start('g', ['a@lid'])
+  for (const text of ['whats the word', 'give me a hint', 'solve this', 'tell me the answer']) assert.equal(await say(text), LINES.hangNoHelp, text)
+  assert.equal(asked, 0)
+  // Asked in a way nobody thought of, the AI's answer is still held back.
+  assert.equal(await say('fill in the blanks for me'), LINES.hangNoHelp)
+  assert.ok(hangman.board('g'))
+  hangman.stop('g')
+  assert.equal(await say('best food?'), 'obviously PIZZA bro')
+})
+test('too many commands in a row are ignored, with one warning', async () => {
+  let time = 0
+  const limit = createLimit({ now: () => time }), sent = []
+  const handle = createBot({ gemini: createGemini({}), state: { isOpen: () => false }, limit, adminLimit: createLimit({ max: 12, now: () => time }) })
+  const ping = async (over = {}) => { const before = sent.length; await handle({ chatId: 'g', chat: { isGroup: true }, request: { prompt: '/ping', command: readCommand('/ping'), isOwner: false, sender: ['a@lid'], quotedText: '', attachments: [], ...over }, send: async ({ text }) => { sent.push(text) }, download: async () => {} }); return sent.slice(before).join() }
+  for (let i = 0; i < 5; i++) assert.equal(await ping(), LINES.ping)
+  assert.deepEqual([await ping(), await ping(), await ping()], [LINES.slowDown, '', ''])
+  // Everyone else, and the owner, are not affected.
+  assert.equal(await ping({ sender: ['b@lid'] }), LINES.ping)
+  for (let i = 0; i < 20; i++) assert.equal(await ping({ isOwner: true }), LINES.ping)
+  time += 30_000
+  assert.equal(await ping(), LINES.ping)
+})
+test('the rules fit a phone and match what the games really do', () => {
+  for (const line of LINES.rules.split('\n')) assert.ok(line.length <= 60, line)
+  assert.ok(LINES.rules.includes(`up to ${GAME_LIMIT} a day`) && LINES.rules.includes(`gets ${FLAG_PRIZE}`))
+})
+
+test('a hangman game goes on after a restart', () => {
+  const file = path.join(dir, 'hangman.json'), pick = list => list.find(({ word }) => word === 'pizza') ?? list[0]
+  const first = createHangman({ store: openStore(file), pick })
+  first.start('g', ['a@lid'])
+  first.guess('g', 'b', 'z')
+  first.guess('g', 'b', 'q')
+  const next = createHangman({ store: openStore(file), pick })
+  assert.equal(next.board('g'), first.board('g'))
+  assert.match(next.board('g'), /_ _ Z Z _[\s\S]*wrong: q\n5 lives/)
+  assert.ok(next.isStarter('g', ['a@lid']))
+  assert.deepEqual(next.guess('g', 'b', 'pizza'), { result: 'won', word: 'pizza', found: 3 })
+  const last = createHangman({ store: openStore(file), pick })
+  assert.equal(last.board('g'), undefined)
+  // It also still knows which words were used.
+  assert.doesNotMatch(last.start('g', ['a']), /food/)
+})
+test('backups hold coins and settings, never the login or messages, and can be put back', () => {
+  const data = mkdtempSync(path.join(dir, 'data-'))
+  let time = new Date('2026-12-20T12:00').getTime()
+  const backup = createBackup({ data, now: () => time })
+  createState(path.join(data, 'state.json')).addGroup('1@g.us', 'G', 'hinglish')
+  createCoins(path.join(data, 'coins.json')).add('1@g.us', ['a@lid'], 50)
+  for (const name of ['memory.json', 'activity.json', 'session.db']) writeFileSync(path.join(data, name), '"private"')
+  assert.equal(backup.isDue(), true)
+  const { name, content } = backup.make()
+  assert.deepEqual([name, backup.isDue(), content.includes('private')], ['backup-2026-12-20.json', false, false])
+  for (let i = 0; i < 9; i++) { time += 86_400_000; backup.make() }
+  assert.deepEqual([backup.list().length, backup.list().at(-1)], [7, 'backup-2026-12-29.json'])
+
+  createCoins(path.join(data, 'coins.json')).add('1@g.us', ['a@lid'], -150)
+  assert.throws(() => restoreBackup(path.join(data, 'coins.json'), data), /not a backup/)
+  restoreBackup(path.join(data, 'backups', 'backup-2026-12-29.json'), data)
+  assert.equal(createCoins(path.join(data, 'coins.json')).balance('1@g.us', ['a@lid']), 150)
+  assert.equal(createState(path.join(data, 'state.json')).languageOf('1@g.us'), 'hinglish')
+  assert.ok(existsSync(path.join(data, 'coins.json.before-restore')))
+})
+test('the recap comes on Sunday evening, and only when there was something to tell', async () => {
+  assert.deepEqual(['2026-12-27T19:59', '2026-12-27T20:00', '2026-12-27T22:59', '2026-12-27T23:00', '2026-12-26T20:30'].map(time => isRecapTime(new Date(time).getTime())), [false, true, true, false, false])
+  const { run, activity, people, state } = funSetup(), coins = createCoins(path.join(dir, 'recap.coins'))
+  const recap = () => buildRecap({ chat: '1@g.us', people, activity, coins })
+  assert.equal(recap(), null)
+  const say = (index, times) => { for (let i = 0; i < times; i++) activity.count('1@g.us', people[index], 'x') }
+  say(0, 25); say(1, 10)
+  // Two people talking is not a group's week.
+  assert.equal(recap(), null)
+  say(2, 5); say(3, 2)
+  assert.match(recap().text, /@a, 25 messages\n👻 barely alive: @e, 0 messages\n\n42 messages/)
+  coins.add('1@g.us', people[1], 1)
+  assert.match(recap().text, /richest: @b, 101/)
+  assert.deepEqual(recap().mentions, ['a@lid', 'b@lid', 'e@lid'])
+  assert.match((await run('/recap')).text, /42 messages/)
+  assert.equal((await run('/recap off', { isOwner: true })).text, LINES.recapOff)
+  assert.equal(state.recapOf('1@g.us').off, true)
+})
+test('update and backup are only for the owner, in private', async () => {
+  const sent = [], done = []
+  const handle = createBot({ gemini: createGemini({}), state: { isOpen: () => false } })
+  const run = async (prompt, isOwner, isGroup) => {
+    sent.length = done.length = 0
+    await handle({ chatId: 'u', chat: { isGroup, update: async () => done.push('update'), sendBackup: async () => done.push('backup') }, request: { prompt, command: readCommand(prompt), isOwner, sender: ['a'], quotedText: '', attachments: [] }, send: async ({ text }) => { sent.push(text) }, download: async () => {} })
+    return [...sent, ...done].join()
+  }
+  for (const name of ['update', 'backup']) assert.deepEqual([await run(`/${name}`, false, false), await run(`/${name}`, true, true), await run(`/${name}`, true, false)], [LINES.ownerOnly, LINES.dmOnly, name])
+})
+
+/** A small bot folder, and a GitHub that offers `files` on top of it. */
+function updateSetup(change) {
+  const root = mkdtempSync(path.join(dir, 'root-')), data = path.join(root, 'data'), sha = 'a'.repeat(40)
+  const project = (at, index) => {
+    for (const name of ['src', 'test', 'phone', 'fonts']) mkdirSync(path.join(at, name), { recursive: true })
+    writeFileSync(path.join(at, 'package.json'), JSON.stringify({ type: 'module', repository: 'github:x/y', dependencies: { a: '1' } }))
+    for (const name of ['package-lock.json', 'README.md', 'fonts/f', 'test/t.js']) writeFileSync(path.join(at, name), '{}')
+    writeFileSync(path.join(at, 'src/bot.js'), 'export {}')
+    writeFileSync(path.join(at, 'src/index.js'), index)
+    cpSync(new URL('../phone/bot', import.meta.url), path.join(at, 'phone/bot'))
+  }
+  project(root, 'old')
+  mkdirSync(data)
+  writeFileSync(path.join(root, 'src/gone.js'), 'old')
+  const repo = path.join(mkdtempSync(path.join(dir, 'repo-')), 'y-main')
+  mkdirSync(repo)
+  project(repo, 'fresh')
+  change?.(repo)
+  const archive = path.join(repo, '../code.tgz')
+  execFileSync('tar', ['-czf', archive, '-C', path.dirname(repo), 'y-main'])
+  const get = async url => url.includes('api.github.com') ? Response.json({ sha, commit: { message: 'Better jokes\n\nmore' } }) : new Response(readFileSync(archive))
+  return { root, data, sha, update: createUpdate({ root, data, get }), read: name => readFileSync(path.join(root, name), 'utf8') }
+}
+test('an update swaps the code, leaves the data, and is not offered twice', async () => {
+  const { root, data, sha, update, read } = updateSetup()
+  writeFileSync(path.join(data, 'coins.json'), 'mine')
+  const found = await update.check()
+  assert.deepEqual(found, { sha, title: 'Better jokes' })
+  await update.install(found)
+  assert.deepEqual([read('src/index.js'), read('data/coins.json'), read('data/previous/src/index.js'), existsSync(path.join(root, 'src/gone.js')), existsSync(path.join(data, 'update'))], ['fresh', 'mine', 'old', false, false])
+  assert.equal(await update.check(), null)
+  assert.deepEqual([update.outcome(), update.outcome()], [{ worked: true, title: 'Better jokes' }, null])
+})
+test('a version that is broken, incomplete or needs other libraries changes nothing', async () => {
+  const broken = {
+    syntax: repo => writeFileSync(path.join(repo, 'src/index.js'), 'const ='),
+    import: repo => writeFileSync(path.join(repo, 'src/bot.js'), "import './missing.js'"),
+    incomplete: repo => rmSync(path.join(repo, 'fonts'), { recursive: true }),
+    libraries: repo => writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ type: 'module', dependencies: { a: '2' } }))
+  }
+  for (const [name, change] of Object.entries(broken)) {
+    const { data, update, read } = updateSetup(change)
+    await assert.rejects(update.install(await update.check()), error => name !== 'libraries' || error.needsSetup === true, name)
+    assert.deepEqual([read('src/index.js'), update.current(), existsSync(path.join(data, 'update-pending')), existsSync(path.join(data, 'update'))], ['old', '', false, false], name)
+  }
+})
+test('the launcher goes back to the old version when a new one crashes before it connects', async () => {
+  const home = mkdtempSync(path.join(dir, 'home-')), root = path.join(home, 'whatsapp-gemini-bot')
+  const { root: made, update } = updateSetup(repo => writeFileSync(path.join(repo, 'src/index.js'), "console.log('new version'); process.exit(1)"))
+  // The old version notes that it ran, and stops for good.
+  writeFileSync(path.join(made, 'src/index.js'), "console.log('old version'); process.exit(0)")
+  await update.install(await update.check())
+  cpSync(made, root, { recursive: true })
+  execFileSync('sh', [path.join(root, 'phone/bot'), 'keep-alive'], { env: { ...process.env, HOME: home }, timeout: 20_000 })
+  assert.match(readFileSync(path.join(root, 'data/bot.log'), 'utf8'), /new version\nThe new version crashed.*\nold version\n$/)
+  assert.deepEqual(createUpdate({ root, data: path.join(root, 'data') }).outcome(), { worked: false, title: 'Better jokes' })
+  assert.equal(readFileSync(path.join(root, 'data/version'), 'utf8'), '')
 })

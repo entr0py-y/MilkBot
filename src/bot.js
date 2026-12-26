@@ -2,8 +2,8 @@ import { createActivity } from './activity.js'
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
 import { createCoins } from './coins.js'
-import { runCommand } from './commands.js'
-import { createFlags } from './flags.js'
+import { FOR_ADMINS, runCommand } from './commands.js'
+import { asksForAnswer, createFlags } from './flags.js'
 import { createHangman } from './hangman.js'
 import { downloadPost } from './posts.js'
 import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
@@ -21,7 +21,7 @@ const STICKER_EVERY_MS = 5000
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags() }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -33,6 +33,13 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
 
   return async function handle({ chatId, request, send, download, chat, language = 'english', weeb = false }) {
     const { prompt, isOwner, quotedText, attachments, addressed = true, name = '', quotedName = '' } = request
+
+    if (request.command && !isOwner) {
+      // Admins may have to act on several people quickly, so their commands have their own, higher limit.
+      const pace = (FOR_ADMINS.has(request.command.name) ? adminLimit : limit)(`${chatId} ${request.sender?.[0]}`)
+      if (pace === 'ignore' || (pace === 'warn' && request.allowed === false)) return
+      if (pace === 'warn') return send({ text: LINES.slowDown })
+    }
 
     const command = prompt.toLowerCase()
     if (command === 'help' || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: help(isOwner) })
@@ -130,6 +137,9 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       // It sometimes labels its own line, like "bot: hi".
       const reply = written.trim().replace(/^(?:bot|me|you)\s*:\s+/i, '')
       if (claimsHuman(reply, prompt)) return oneOf(LINES.bot)
+      // The AI can read the board and is good at it. For a flag, telling ends the round.
+      if (hangman.isSpoiled(chatId, reply)) return LINES.hangNoHelp
+      if (flags.isSpoiled(chatId, reply)) flags.giveUp(chatId)
       if (!givesAway(reply, prompt, systemPrompt(language, { weeb: true, moods: true, isGroup: Boolean(chat?.isGroup) }))) return reply
       gemini.forget(chatId)
       return oneOf(LINES.nosy)
@@ -204,6 +214,10 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         return send({ text: /^(?:That|Sound search|The downloader) [^/\\]{5,130}\.$/.test(error.message) ? error.message.replace(/ Ask for .*$/, '').toLowerCase() : LINES.failed })
       }
     }
+
+    // Telling costs the round, or people would ask, type it back and get paid.
+    if (flags.isOn(chatId) && asksForAnswer(prompt)) return send({ text: LINES.flagTold(flags.giveUp(chatId)) })
+    if (hangman.board(chatId) && (asksForAnswer(prompt) || /\b(?:hangman|solve|(?:what|which|whats|tell|give|konsa|kaunsa|kya)\b.*\b(?:word|letter|hint|shabd))\b/i.test(prompt))) return send({ text: LINES.hangNoHelp })
 
     // Plain sticker requests never touch the AI: it's faster, free, and the picture stays on this device.
     const plain = readStickerRequest(prompt)

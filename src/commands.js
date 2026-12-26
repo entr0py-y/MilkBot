@@ -7,7 +7,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -66,7 +66,7 @@ export async function runCommand({ command: { name, word = name, args }, request
   const change = (action, line) => async (member, who) => await chat.changeMember(member, action) === '200' ? line(who) : LINES.refused(who)
 
   const commands = {
-    ...funCommands({ request, args, chatId, send, say, chat, state, activity, postSticker }),
+    ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, postSticker }),
     ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, asked, sendPoll }),
     kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
       const text = await change('remove', LINES.kicked)(member, who)
@@ -166,7 +166,15 @@ export async function runCommand({ command: { name, word = name, args }, request
       const group = chat.isGroup ? await chat.group() : null
       await say(LINES.info({ ...mode, isGroup: chat.isGroup, isAdmin: group?.botIsAdmin, uptime: duration(process.uptime()) }))
     },
-    ping: () => say(LINES.ping)
+    ping: () => say(LINES.ping),
+    update: () => forOwner(() => chat.update(say)),
+    backup: () => forOwner(() => chat.sendBackup())
+  }
+
+  /** These are about the bot itself, so they stay in the owner's private chat. */
+  async function forOwner(act) {
+    if (!isOwner) return say(LINES.ownerOnly)
+    return chat.isGroup ? say(LINES.dmOnly) : act()
   }
 
   async function findAndSend(kind) {

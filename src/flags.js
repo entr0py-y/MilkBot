@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto'
 const HINT_MS = 20_000
 const END_MS = 45_000
 const REMEMBER = 60
+const MAX_WRONG = 3
 
 // Code, name, then other names people use. Chad and Monaco are left out: nobody can tell them from Romania and Indonesia.
 const COUNTRIES = `IN india,bharat|PK pakistan|BD bangladesh|LK sri lanka|NP nepal|BT bhutan|MV maldives|AF afghanistan|CN china|JP japan|KR south korea,korea|KP north korea|MN mongolia
@@ -28,6 +29,15 @@ function almost(a, b) {
   return rest.slice(1) === other.slice(1) || rest.slice(1) === other || rest === other.slice(1)
 }
 
+/** Whether someone wants to be told the answer, in English or Hinglish. Only asked while a flag is up. */
+export function asksForAnswer(text) {
+  const said = text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!said || said.split(' ').length > 12) return false
+  return /\b(answer|ans|solution|reveal|give up|gave up|giving up|skip|jawab|(?:tell|show) (?:me|us)$|just tell|bata|batao|batado|btao|bta)\b/.test(said) ||
+    (/\b(what|whats|which|whose|name|guess|identify|kya|konsa|kaunsa|konse|kaunse|kiska|kis|kon|kaun)\b/.test(said) && /\b(flag|country|nation|desh|jhanda|jhande)\b/.test(said)) ||
+    /^(?:so |ok |bro |bhai )?(?:what|whats|which|kya|konsa|kaunsa)(?: one)?(?: is| was| hai)? ?(?:it|this|that|ye|yeh|hai)?(?: hai| bro| bhai)?$/.test(said)
+}
+
 /** Name the country, first one wins. One flag at a time per chat. */
 export function createFlags({ pick = list => list[randomInt(list.length)], later = setTimeout } = {}) {
   const games = new Map()
@@ -46,21 +56,37 @@ export function createFlags({ pick = list => list[randomInt(list.length)], later
       const recent = used.get(chat) ?? []
       const { code, names } = pick(COUNTRIES.filter(({ code }) => !recent.includes(code)))
       used.set(chat, [...recent, code].slice(-REMEMBER))
-      const game = { names }
+      const game = { names, wrong: new Map() }
       games.set(chat, game)
       const stillOn = act => () => { if (games.get(chat) === game) act() }
       later(stillOn(() => hint(names[0].replace(/\B[a-z]/g, '_').split('').join(' '))), HINT_MS).unref?.()
       later(stillOn(() => { games.delete(chat); end(names[0]) }), END_MS).unref?.()
       return emoji(code)
     },
-    /** Wrong answers are not guesses, just people talking. */
-    isGuess: (chat, text) => games.has(chat) && matches(games.get(chat).names, text),
-    /** Ends the game and returns the country, or null when someone else was faster. */
-    win(chat, text) {
-      const game = games.get(chat)
-      if (!game || !matches(game.names, text)) return null
+    /** Ends the game without a winner and returns the country. */
+    giveUp(chat) {
+      const name = games.get(chat)?.names[0]
       games.delete(chat)
-      return game.names[0]
+      return name
+    },
+    /** Whether a text gives the current answer away. */
+    isSpoiled: (chat, text) => Boolean(games.get(chat)?.names.some(name => name.length > 2 && ` ${clean(text)} `.includes(` ${name} `))),
+    /** Any country counts as a guess. Everything else is just people talking. */
+    isGuess: (chat, text) => games.has(chat) && (known.has(clean(text)) || matches(games.get(chat).names, text)),
+    /**
+     * Plays a guess. Returns { country } for the winner, { out: true } once when someone has used up their wrong answers,
+     * and null when there is nothing to say.
+     */
+    guess(chat, person, text) {
+      const game = games.get(chat)
+      const wrong = game?.wrong.get(person) ?? 0
+      if (!game || wrong >= MAX_WRONG) return null
+      if (!matches(game.names, text)) {
+        game.wrong.set(person, wrong + 1)
+        return wrong + 1 === MAX_WRONG ? { out: true } : null
+      }
+      games.delete(chat)
+      return { country: game.names[0] }
     }
   }
 }
