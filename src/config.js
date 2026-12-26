@@ -21,7 +21,7 @@ export const config = {
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.
-    // With an NVIDIA key, Nemotron goes first for plain text. It never gets media, and is a backup for the rest.
+    // Nemotron is faster and has more room, but sounds stiff in chat. So it is the backup, and judges who a reply is for.
     chat: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', ...(process.env.NVIDIA_API_KEY ? ['nvidia/nemotron-3.5-super-vl-120b-a12b'] : []), 'gemini-4-hydrogen']
   }
 }

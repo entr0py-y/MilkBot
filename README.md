@@ -36,7 +36,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 
 ## Weeb mode
 
-`/register weebmode=on` in a group or private chat makes the bot answer goodbyes and things it agrees with using a sticker instead of text. The stickers are in `data/weeb`, which is not in this repo: `stickers.json` maps each name to what it shows and when it fits, like `"sleeping-kitten": "fast asleep in bed. good night"`, next to `sleeping-kitten.webp`. Gemini picks by description. Restart the bot after changing them.
+`/register weebmode=on` in a group or private chat makes the bot answer goodbyes with a sticker, and now and then follow a line of text with one that fits. There are always at least three plain replies in between. The stickers are in `data/weeb`, which is not in this repo: `stickers.json` maps each name to what it shows and when it fits, like `"sleeping-kitten": "fast asleep in bed. good night"`, next to `sleeping-kitten.webp`. Gemini picks by description. Write `"after-bath": { "topic": "bath", "when": "..." }` for one that should only be used when its topic comes up. Restart the bot after changing them.
 
 ## Good to know
 
@@ -45,7 +45,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 - In a private chat, the owner number and registered people don't need to tag the bot. Everyone else is ignored.
 - In groups the AI also gets the sender's WhatsApp name. The last 4 exchanges of each chat are kept in `data/memory.json` for a week. Tag the bot with `forget` to delete them.
 - Plain sticker requests ("make it a sticker", "write MONDAY on it") are handled on the device, without AI.
-- Other messages that call the bot go to Gemini, with whatever they reply to. With an NVIDIA key, plain text goes to Nemotron on NVIDIA's API first, and Gemini is the backup. View-once media is never sent.
+- Other messages that call the bot go to Gemini, with whatever they reply to. With an NVIDIA key, Nemotron on NVIDIA's API checks who untagged group replies are for, and answers text when Gemini is at its limit. View-once media is never sent.
 - `data/session.db` gives full access to the WhatsApp account and `.env` holds the API key. Don't share either.
 - Sticker sounds are at most 10 seconds, which is WhatsApp's limit. Songs are cut from 30 second previews from Apple's public search, and meme sounds come from Myinstants. They belong to their owners, so keep it to private chats.
 - The bot uses Baileys, an unofficial WhatsApp library. WhatsApp can restrict accounts that use one.

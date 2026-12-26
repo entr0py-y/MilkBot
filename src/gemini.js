@@ -1,11 +1,12 @@
 import { GoogleGenAI } from '@google/genai'
 import { config } from './config.js'
 import { askNvidia, hasMedia } from './nvidia.js'
-import { systemPrompt } from './voice.js'
+import { EXAMPLES, systemPrompt } from './voice.js'
 
 const MAX_ROUNDS = 5
 // Only the last few exchanges go back to Gemini. Fewer means cheaper, faster replies.
 const MAX_TURNS = 4
+const REST = 60_000
 const MODEL_TIMEOUT = 10_000
 
 const trimFields = {
@@ -15,9 +16,6 @@ const trimFields = {
 }
 
 // These only fetch information, so the model needs another turn to use it.
-// Songs and stickers with extras need several careful steps, which Gemini does better than Nemotron.
-const NEEDS_GEMINI = /sticker|stiker|\b(?:sounds?|songs?|audio|music|gaa?na|laga\w*|add)\b/i
-
 const LOOKUPS = new Set(['find_sound'])
 
 const TOOLS = [
@@ -75,14 +73,23 @@ const TOOLS = [
   }
 ]
 
+/** The stickers as the AI sees them. Topic ones are set apart, because they look random when the topic isn't there. */
+function catalogue(choices) {
+  const list = wanted => wanted.map(({ name, when, topic }) => `${name}: ${topic ? `[${topic}] ` : ''}${when}`).join('\n')
+  return `Feelings and reactions:\n${list(choices.filter(({ topic }) => !topic))}\n\nTopics, only when that exact topic is really being talked about or shown:\n${list(choices.filter(({ topic }) => topic))}`
+}
+
 const weebTool = choices => ({
   type: 'function',
   name: 'react_with_sticker',
-  description: `Reply with one of your stickers instead of text. Only when they are wrapping up the conversation, or when all you would say is that you agree, and only if a sticker matches what they actually said. Match the topic first (exams, food, bath, sleep), then the feeling. If none really fits, answer in text.\nStickers:\n${choices.map(({ name, when }) => `${name}: ${when}`).join('\n')}`,
+  description: `Send one of your stickers, usually right after a line of text. It must match the topic and the feeling.\n\n${catalogue(choices)}`,
   parameters: {
     type: 'object',
-    properties: { sticker: { type: 'string', enum: choices.map(({ name }) => name) } },
-    required: ['sticker']
+    properties: {
+      line: { type: 'string', description: 'What you text before the sticker, in your usual voice. Empty only when they are leaving.' },
+      sticker: { type: 'string', enum: choices.map(({ name }) => name) }
+    },
+    required: ['line', 'sticker']
   }
 })
 
@@ -92,10 +99,16 @@ export function createGemini(client = new GoogleGenAI({
 }), slowAfter = 4000, backup = askNvidia, histories = new Map()) {
   const tools = config.googleSearch ? [{ type: 'google_search' }, ...TOOLS] : TOOLS
 
+  /** When each model that hit its limit may be asked again. */
+  const resting = new Map()
+
   /** Asks the first model, and brings in the next one when it fails or is slow. The first answer wins. */
-  function askModel(request, nvidiaFirst = false) {
+  function askModel(request, nvidiaFirst = false, examples = []) {
     const isNvidia = model => model.startsWith('nvidia/')
     const models = config.models.chat.filter(model => !isNvidia(model) || !hasMedia(request))
+    // One that just hit its limit is left alone for a while, unless there is nothing else.
+    const rested = models.filter(model => !(resting.get(model) > Date.now()))
+    if (rested.length) models.splice(0, models.length, ...rested)
     if (nvidiaFirst) models.sort((a, b) => isNvidia(b) - isNvidia(a))
     let running = 0
     return new Promise((resolve, reject) => {
@@ -105,10 +118,10 @@ export function createGemini(client = new GoogleGenAI({
         const model = models.shift()
         if (!model) return
         running++
-        // Plain text normally takes a second, so a stall shows early. Pictures and songs get more time.
-        if (models.length) timer = setTimeout(next, nvidiaFirst ? slowAfter / 2 : slowAfter)
+        // Plain text normally takes a second, so a stall shows early. Pictures get more time.
+        if (models.length) timer = setTimeout(next, hasMedia(request) ? slowAfter : slowAfter * 0.6)
         const answering = isNvidia(model)
-          ? backup(request, { model, timeout: MODEL_TIMEOUT })
+          ? backup(request, { model, timeout: MODEL_TIMEOUT, examples })
           : client.interactions.create({ ...request, model }, { timeout: MODEL_TIMEOUT, maxRetries: 0 })
         answering.then(answer => {
           clearTimeout(timer)
@@ -123,6 +136,7 @@ export function createGemini(client = new GoogleGenAI({
             models.length = 0
             return reject(error)
           }
+          if (status === 429) resting.set(model, Date.now() + REST)
           console.error(`${model} is not answering (${status ?? error.name}).`)
           if (models.length) next()
           else if (!running) reject(error)
@@ -177,12 +191,34 @@ If you can't tell, it is true.`,
       return JSON.parse(interaction.output_text).for_bot !== false
     },
 
+    /** A second opinion on whether a sticker belongs after a line. Without a clear yes, it stays unsent. */
+    async stickerFits({ message, line, when }) {
+      const interaction = await askModel({
+        store: false,
+        system_instruction: `A friend in a WhatsApp chat wants to send a sticker${line ? ' right after their reply' : ' as a goodbye'}. Judge if anyone reading along would instantly get why. It fits when the sticker shows the same topic or the same feeling as the ${line ? 'reply or the message' : 'message'}. It doesn't fit when you'd have to explain the link, when it's about something nobody mentioned, or when the feeling is off.`,
+        input: `Message: ${JSON.stringify(message.slice(0, 500))}\n${line ? `Reply: ${JSON.stringify(line)}\n` : ''}Sticker: ${when}`,
+        response_format: {
+          type: 'text', mime_type: 'application/json',
+          schema: { type: 'object', properties: { why: { type: 'string', description: 'The link between them, in under 10 words.' }, fits: { type: 'boolean' } }, required: ['why', 'fits'] }
+        },
+        generation_config: { thinking_level: 'low' }
+      }, true)
+      return JSON.parse(interaction.output_text).fits === true
+    },
+
     /** Chooses the sticker that best answers a sticker someone sent. Always returns one of `choices`. */
     async answerSticker({ chatId, media, choices, quotedText }) {
       const history = histories.get(chatId) ?? []
+      const topical = choices.filter(({ topic }) => topic)
+      const feelings = choices.filter(({ topic }) => !topic).map(({ name }) => name)
       const interaction = await askModel({
         store: false,
-        system_instruction: `You are chatting with friends on WhatsApp by trading stickers. Someone just sent you a sticker. Work out what it says: the feeling, any words on it, and what it means after the last messages. Then pick the one sticker from your collection that a funny friend would send back. Usually that is a reaction to it, like laughing at something funny, blushing at flirting, being offended by an insult, or comforting someone sad. Matching the same mood works too. An animated sticker is shown as three frames.\nYour stickers:\n${choices.map(({ name, when }) => `${name}: ${when}`).join('\n')}`,
+        system_instruction: `You are chatting with friends on WhatsApp by trading stickers. Someone just sent you a sticker. Work out what it says: the feeling, any words on it, and what it means after the last messages. Then choose what a funny friend would send back.
+- Usually that is a reaction to its feeling: laughing at something funny, blushing at flirting, being offended by an insult, comforting someone sad. Matching the same mood works too.
+- Many stickers are just a character with an expression. Those have no topic. Go by the face and the pose, and don't invent a story for them.
+- An animated sticker is shown as three frames.
+
+${catalogue(choices)}`,
         input: [
           // Only what was said. Earlier tool calls would need their tools declared again.
           ...history.flat().filter(({ type }) => type === 'user_input' || type === 'model_output'),
@@ -193,26 +229,30 @@ If you can't tell, it is true.`,
           schema: {
             type: 'object',
             properties: {
-              meaning: { type: 'string', description: 'What their sticker says, in under 12 words.' },
-              sticker: { type: 'string', enum: choices.map(({ name }) => name) }
+              words: { type: 'string', description: 'Any words written on their sticker, or empty.' },
+              feeling: { type: 'string', description: 'The feeling on the face, in the pose or in the words.' },
+              meaning: { type: 'string', description: 'What they are telling you with it, in under 12 words.' },
+              reaction: { type: 'string', enum: feelings, description: 'The feeling sticker that answers it best.' },
+              topic: { type: 'string', enum: ['none', ...new Set(topical.map(({ topic }) => topic))], description: 'Only if their sticker or the last messages are plainly about it. Otherwise none.' },
+              topic_sticker: { type: 'string', enum: ['none', ...topical.map(({ name }) => name)], description: 'A sticker of that same topic, or none.' }
             },
-            required: ['meaning', 'sticker']
+            required: ['words', 'feeling', 'meaning', 'reaction', 'topic', 'topic_sticker']
           }
         },
         generation_config: { thinking_level: 'low' }
       })
-      const { meaning, sticker } = JSON.parse(interaction.output_text)
+      const { meaning, reaction, topic, topic_sticker } = JSON.parse(interaction.output_text)
+      // A topic sticker only goes out when its topic is the one that came up.
+      const onTopic = topical.some(choice => choice.name === topic_sticker && choice.topic === topic)
+      const sticker = onTopic ? topic_sticker : reaction
       if (!choices.some(({ name }) => name === sticker)) throw new Error('Gemini picked a sticker that does not exist.')
       const turn = [{ type: 'user_input', content: [{ type: 'text', text: `[They sent a sticker: ${meaning}. You answered it with a sticker.]` }] }]
       histories.set(chatId, [...history, turn].slice(-MAX_TURNS))
       return sticker
     },
 
-    /**
-     * Runs one turn. `runTool(name, args)` performs an action and returns a short result.
-     * `about` is what the person wrote, without labels. `proceed` may be a promise that says whether to answer at all.
-     */
-    async chat({ chatId, language, weeb, isGroup = false, text, about = text, proceed = true, media, runTool }) {
+    /** Runs one turn. `runTool(name, args)` performs an action and returns a short result. */
+    async chat({ chatId, language, weeb, moods, isGroup, aboutItself, text, media, runTool }) {
       const history = histories.get(chatId) ?? []
       const turn = [{ type: 'user_input', content: [...media, { type: 'text', text }] }]
       let reply = ''
@@ -222,15 +262,13 @@ If you can't tell, it is true.`,
         const interaction = await askModel({
           // Chats are not kept on Google's side for later retrieval, so the history is sent each time.
           store: false,
-          system_instruction: systemPrompt(language, Boolean(weeb?.length), isGroup),
+          system_instruction: systemPrompt(language, { weeb: Boolean(weeb?.length), moods, isGroup, aboutItself }),
           input: [...history.flat(), ...turn],
           tools: weeb?.length ? [...tools, weebTool(weeb)] : tools,
           generation_config: { thinking_level: 'low' }
           // A turn that Nemotron started stays with it: Gemini rejects tool calls it didn't make itself.
-        }, usedNvidia || !NEEDS_GEMINI.test(about))
+        }, usedNvidia, EXAMPLES[language] ?? EXAMPLES.english)
         usedNvidia ||= Boolean(interaction.backup)
-        // The answer may be ready before it's clear that it's wanted. Nothing is done or remembered until then.
-        if (!await proceed) return ''
         turn.push(...interaction.steps)
         const calls = interaction.steps.filter(step => step.type === 'function_call')
         reply = interaction.output_text?.trim() ?? ''

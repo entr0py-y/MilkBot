@@ -23,10 +23,12 @@ case "${1:-start}" in
       sleep 10
     done ;;
   stop)
-    pkill -f 'phone/bot keep-alive'; pkill -f 'node src/index.js'; sleep 2
+    # It tells the chats it is talking in first, so it gets a moment.
+    pkill -f 'phone/bot keep-alive'; pkill -f 'node src/index.js'
+    for _ in $(seq 1 8); do alive || break; sleep 1; done
     alive && pkill -9 -f 'node src/index.js'
     echo "bot stopped" ;;
-  restart) sh phone/bot stop; sh phone/bot start ;;
+  restart) touch data/updating; sh phone/bot stop; rm -f data/updating; sh phone/bot start ;;
   status) if alive; then echo "bot is running"; else echo "bot is off. type: bot"; fi ;;
   log) tail -n 30 $LOG ;;
   *) echo "bot | bot stop | bot restart | bot status | bot log" ;;

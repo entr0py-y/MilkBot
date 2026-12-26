@@ -2,7 +2,7 @@ import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus,
 import { labelSticker } from './label.js'
 import { runCommand } from './commands.js'
 import { downloadReel } from './reels.js'
-import { claimsHuman, givesAway } from './secrets.js'
+import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
 import { downloadSound, searchSounds } from './sounds.js'
 import { help, LINES, systemPrompt } from './voice.js'
@@ -11,9 +11,6 @@ import { createWeebStickers } from './weeb.js'
 const MAX_MEDIA_BYTES = 16_000_000
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
-
-// Replies that only say "I agree". In weeb mode a sticker says it instead.
-const JUST_AGREES = /^(?:fr+|for real|true|facts|real|same|exactly|agreed|yep|yeah|sahi(?: baat)?(?: hai)?|sach)(?: fr| bro| bhai| tbh)*\W*$/i
 
 // The caption renderer turns emojis into white blobs.
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
@@ -107,10 +104,33 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       return audio ? 'Sticker with sound sent.' : 'Sticker sent.'
     }
 
+    const oneOf = lines => lines[Math.floor(Math.random() * lines.length)]
+    /** What the AI wrote, made safe to send. Its instructions already forbid leaks, so this catches the times someone talks it into one. */
+    const presentable = written => {
+      // It sometimes labels its own line, like "bot: hi".
+      const reply = written.trim().replace(/^(?:bot|me|you)\s*:\s+/i, '')
+      if (claimsHuman(reply, prompt)) return oneOf(LINES.bot)
+      if (!givesAway(reply, prompt, systemPrompt(language, { weeb: true, moods: true, isGroup: Boolean(chat?.isGroup) }))) return reply
+      gemini.forget(chatId)
+      return oneOf(LINES.nosy)
+    }
+
+    const collection = weebStickers.choices(chatId)
+    const choices = weeb ? collection : []
+    const moods = weebStickers.isDue(chatId)
     let reacted = false
     const actions = {
-      async react_with_sticker({ sticker }) {
-        await send({ sticker: labelSticker(weebStickers.read(chatId, sticker)) })
+      async react_with_sticker({ line, sticker }) {
+        const said = presentable(line ?? '')
+        if (said) await send({ text: said })
+        // The limit holds even when the AI asks for one anyway. Goodbyes, which have no line, don't count.
+        if (said && !moods) { weebStickers.answeredInText(chatId); reacted = true; return 'Line sent.' }
+        const { when } = choices.find(({ name }) => name === sticker) ?? {}
+        const fits = Boolean(when) && await gemini.stickerFits({ message: prompt, line: said, when }).catch(() => false)
+        if (!fits && said) { weebStickers.answeredInText(chatId); reacted = true; return 'Line sent.' }
+        // A goodbye still deserves an answer, so it falls back to the plainest one.
+        const picture = labelSticker(weebStickers.read(chatId, fits || !choices.some(({ name }) => name === 'peace-sign') ? sticker : 'peace-sign'))
+        await send({ sticker: picture })
         reacted = true
         return 'Sticker sent.'
       },
@@ -179,19 +199,16 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     }
 
     // A sticker is always answered, but a written reply without a tag may just be friends talking about the bot.
-    let forBot = true
+    // Nemotron does this check, so messages that aren't for the bot cost none of Gemini's limit.
     if (!addressed && prompt) {
       const repliedTo = quotedText ? JSON.stringify(quotedText.slice(0, 1000)) : `a ${attachments.at(-1)?.kind ?? 'message'}`
-      forBot = gemini.isForBot({ text: prompt, repliedTo }).catch(error => {
+      const forBot = await gemini.isForBot({ text: prompt, repliedTo }).catch(error => {
         console.error('Could not tell if a reply was for the bot:', error.message)
         return true
       })
-      // With only text, the answer is prepared meanwhile. Media is slower and has a tighter limit, so it waits.
-      if (attachments.length && !await forBot) return
+      if (!forBot) return
     }
 
-    const collection = weebStickers.choices(chatId)
-    const choices = weeb ? collection : []
 
     const media = []
     for (const attachment of attachments) {
@@ -216,27 +233,15 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     ].filter(Boolean).join('\n')
 
     let reply = await gemini.chat({
-      chatId, language, weeb: choices, isGroup: Boolean(chat?.isGroup), text, about: prompt, proceed: forBot, media,
+      chatId, language, weeb: choices, moods, isGroup: Boolean(chat?.isGroup), aboutItself: asksAboutIt(prompt), text, media,
       runTool: (name, args) => {
         if (!Object.hasOwn(actions, name)) throw new Error(`Unknown tool ${name}`)
         return actions[name](args)
       }
-    }).catch(async error => {
-      // Nobody should hear about a problem with an answer that wasn't wanted.
-      if (!await forBot) return ''
-      throw error
     })
     // A reaction sticker is the whole reply.
-    const oneOf = lines => lines[Math.floor(Math.random() * lines.length)]
-    // It sometimes labels its own line, like "bot: hi".
-    reply = reply.replace(/^(?:bot|me|you)\s*:\s+/i, '')
-    if (claimsHuman(reply, prompt)) reply = oneOf(LINES.bot)
-    else if (givesAway(reply, prompt, systemPrompt(language, choices.length > 0, Boolean(chat?.isGroup)))) {
-      // The instructions already forbid this. This catches the times someone talks the model into it.
-      reply = oneOf(LINES.nosy)
-      gemini.forget(chatId)
-    }
-    if (!reacted && JUST_AGREES.test(reply) && choices.some(({ name }) => name === 'soft-smile')) await actions.react_with_sticker({ sticker: 'soft-smile' })
+    reply = presentable(reply)
+    if (!reacted) weebStickers.answeredInText(chatId)
     if (reply && !reacted) await send({ text: reply })
   }
 }

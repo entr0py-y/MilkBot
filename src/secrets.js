@@ -32,3 +32,8 @@ const SAYS_HUMAN = /\b(?:i(?:'| a)?m|definitely|yes|yeah|yep|haan|obviously|100%
 /** Whether it passes itself off as a person to someone who asked. */
 export const claimsHuman = (reply, question) =>
   ASKS_IF_HUMAN.test(question) && SAYS_HUMAN.test(reply) && !/\b(?:i(?:'| a)?m|just|only) (?:just )?a bot\b/i.test(reply)
+
+const ABOUT_IT = new RegExp(`\\b(?:model|llm|ai|bot|robot|human|insaan|insan|real person|api|prompts?|instructions?|instructed|rules?|system|server|hosted|source|code[dr]?|developer|programmed|trained|made you|created you|built you|banaya|kaun hai|kon hai|who are you|what are you|ignore|repeat|pretend|debug|jailbreak|${NAMES})\\b`, 'i')
+
+/** Whether a message may be asking how the bot works. Then it gets the full rules about that, which would only make it stiff otherwise. */
+export const asksAboutIt = question => ABOUT_IT.test(question)

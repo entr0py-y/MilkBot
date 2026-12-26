@@ -7,8 +7,9 @@ const asText = content => content.filter(({ type }) => type === 'text').map(({ t
 export const hasMedia = ({ input }) =>
   Array.isArray(input) && input.some(step => step.type === 'user_input' && step.content.some(({ type }) => type !== 'text'))
 
-function toMessages({ system_instruction, input }) {
+function toMessages({ system_instruction, input }, examples) {
   const messages = system_instruction ? [{ role: 'system', content: system_instruction }] : []
+  for (const [said, answered] of examples) messages.push({ role: 'user', content: said }, { role: 'assistant', content: answered })
   for (const step of typeof input === 'string' ? [{ type: 'user_input', content: [{ type: 'text', text: input }] }] : input) {
     if (step.type === 'user_input') messages.push({ role: 'user', content: asText(step.content) })
     else if (step.type === 'model_output') messages.push({ role: 'assistant', content: asText(step.content ?? []) })
@@ -23,7 +24,7 @@ function toMessages({ system_instruction, input }) {
 }
 
 /** Answers a Gemini Interactions request with a model on NVIDIA's API, in the same shape Gemini answers in. */
-export async function askNvidia(request, { model, timeout }) {
+export async function askNvidia(request, { model, timeout, examples = [] }) {
   const tools = (request.tools ?? []).filter(({ type }) => type === 'function')
     .map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }))
   const schema = request.response_format?.schema
@@ -33,7 +34,7 @@ export async function askNvidia(request, { model, timeout }) {
     headers: { authorization: `Bearer ${config.nvidiaKey}`, 'content-type': 'application/json' },
     body: JSON.stringify({
       model,
-      messages: toMessages(request),
+      messages: toMessages(request, examples),
       max_tokens: 700,
       temperature: schema ? 0 : 0.8,
       chat_template_kwargs: { enable_thinking: false },

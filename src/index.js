@@ -1,8 +1,10 @@
+import { existsSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSignalKeyStore, useSqliteAuthState } from 'baileys'
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import { runAdmin } from './admin.js'
+import { createAway } from './away.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { createGemini } from './gemini.js'
@@ -12,6 +14,8 @@ import { evaluate, userIds } from './trigger.js'
 import { LINES } from './voice.js'
 
 const MAX_AGE_SECONDS = 120
+const ACTIVE_MS = 5 * 60_000
+const MAX_NOTICES = 5
 // The login service restarts the bot after a crash, but not after exit code 0. Problems that need a person
 // end with 0, so it never asks WhatsApp for pairing codes over and over.
 const NEEDS_YOU = 0
@@ -38,6 +42,11 @@ const groups = new Map()
 /** Ids of what the bot sent in each chat since it started, oldest first. */
 const sentIn = new Map()
 const queues = new Map()
+const away = createAway()
+/** When the bot last answered in each chat. */
+const talkedAt = new Map()
+const missed = new Map()
+let online = false
 /** What people call themselves on WhatsApp, by id, as far as the bot has seen since it started. */
 const names = new Recent()
 let owner = config.ownerNumber ? [`${config.ownerNumber}@s.whatsapp.net`] : []
@@ -74,6 +83,9 @@ sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     }
   }
   if (connection === 'open') {
+    online = true
+    away.cameBack()
+    for (const key of away.takeNotices()) tell(key.remoteJid, { text: LINES.back, edit: key })
     console.log(`Connected. Tag the bot in a group, or send it a private message.`)
     if (owner.length) {
       owner = await allIds(owner[0])
@@ -81,6 +93,8 @@ sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     }
   }
   if (connection === 'close') {
+    if (online) away.wentOffline()
+    online = false
     const status = lastDisconnect?.error?.output?.statusCode
     const fatal = {
       [DisconnectReason.loggedOut]: 'WhatsApp logged the bot out. Delete data/session.db and link it again.',
@@ -192,6 +206,7 @@ async function respond(message, request) {
     const busy = error.status === 429 || error.statusCode === 429
     await send({ text: busy ? LINES.busy : LINES.failed })
   } finally {
+    talkedAt.set(chat, Date.now())
     typing('paused')
     const seconds = ms => (ms / 1000).toFixed(1)
     const total = Date.now() - began
@@ -200,6 +215,47 @@ async function respond(message, request) {
   }
 }
 
+/** Sends something that isn't an answer. Like every send, never to a group that isn't registered. */
+async function tell(jid, content, options) {
+  if (isGroup(jid) && !state.isGroupOn(jid)) return null
+  return sock.sendMessage(jid, content, options).catch(error => { console.error('Could not send a notice:', error.message); return null })
+}
+
+let apologyTimer
+/** Everything missed arrives at once after a break, so each chat gets one answer, to its latest message. */
+function apologise(jid, message) {
+  missed.set(jid, message)
+  clearTimeout(apologyTimer)
+  apologyTimer = setTimeout(async () => {
+    const waiting = [...missed].slice(-MAX_NOTICES)
+    missed.clear()
+    for (const [chat, quoted] of waiting) {
+      await tell(chat, { text: LINES.missed }, { quoted })
+      await new Promise(resolve => setTimeout(resolve, 1500))
+    }
+  }, 6000)
+}
+
+setInterval(() => { if (online) away.beat() }, 30_000).unref()
+
+/** On a normal stop, chats that are in the middle of a conversation hear about it first. */
+async function goodbye() {
+  const flag = path.join(DATA_DIR, 'updating')
+  const updating = existsSync(flag)
+  rmSync(flag, { force: true })
+  const active = [...talkedAt].filter(([, at]) => Date.now() - at < ACTIVE_MS).sort(([, a], [, b]) => b - a).slice(0, MAX_NOTICES)
+  const send = async ([chat]) => {
+    const notice = await tell(chat, { text: updating ? LINES.updating : LINES.leaving })
+    if (notice && updating) away.announced({ remoteJid: chat, id: notice.key.id, fromMe: true })
+  }
+  if (online) {
+    away.beat()
+    await Promise.race([Promise.all(active.map(send)), new Promise(resolve => setTimeout(resolve, 5000))])
+  }
+  process.exit(143)
+}
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, goodbye)
+
 /** Anyone can call themselves anything, so a name is cut down to one short plain line. */
 const cleanName = name => (name ?? '').replace(/[\p{C}\p{Zl}\p{Zp}\[\]{}<>:"`\n]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 25)
 
@@ -207,7 +263,9 @@ sock.ev.on('messages.upsert', ({ messages }) => {
   for (const message of messages) {
     const { key } = message
     if (!message.message || sent.has(key.id) || seen.has(key.id)) continue
-    if (Date.now() / 1000 - Number(message.messageTimestamp) > MAX_AGE_SECONDS) continue
+    const sentAt = Number(message.messageTimestamp) * 1000
+    const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000
+    if (tooOld && !away.missed(sentAt)) continue
 
     const name = cleanName(message.pushName)
     if (name && state.isGroupOn(key.remoteJid)) for (const id of userIds(key.participant, key.participantAlt)) names.set(id, name)
@@ -224,6 +282,10 @@ sock.ev.on('messages.upsert', ({ messages }) => {
     })
     if (!request) continue
     seen.set(key.id, true)
+    if (tooOld) {
+      if (request.addressed && request.allowed) apologise(key.remoteJid, message)
+      continue
+    }
     request.name = name
     const quoted = request.quotedAuthor ?? []
     request.quotedName = request.quotedKey?.fromMe ? 'your own' : quoted.map(id => names.get(id)).find(Boolean) ?? ''
