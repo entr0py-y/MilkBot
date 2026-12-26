@@ -6,6 +6,7 @@ import { personOf } from './play.js'
 const SOONEST_MS = 10 * 60_000, LATEST_MS = 15 * 60_000
 const SILENT_MS = 45 * 60_000
 const HEAD_START_MS = 20_000
+const HINT_MS = 4 * 60_000
 const OFFER_MS = 10 * 60_000
 const TURN_MS = 60_000
 const NOT_AGAIN = 40
@@ -133,6 +134,19 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     talked(chat) { if (data[chat]?.on) talkedAt.set(chat, now()) },
     /** Groups that should get a card now: the time for the next one has come, and someone wrote in the last 45 minutes. */
     due: () => Object.keys(data).filter(chat => data[chat].on && now() >= nextAt(data[chat].last) && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS),
+
+    /** Groups where a hero has been standing around unnamed for a while. Quiet groups are left alone. */
+    hintsDue: () => Object.keys(data).filter(chat => {
+      const { on, last } = data[chat]
+      return on && isCurrent(last) && !last.by && !last.hinted && now() - last.at >= HINT_MS && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS
+    }),
+    /** The first letter of each word, and a gap for every other one. Given once per card. */
+    hint(chat) {
+      const { last } = data[chat]
+      last.hinted = true
+      store.save()
+      return heroOf(last.n).name.replace(/(?<=[\p{L}\p{N}])[\p{L}\p{N}]/gu, '_').split('').join(' ')
+    },
 
     /** A new hero turns up. Whoever wished for them is returned too. */
     spawn(chat) {

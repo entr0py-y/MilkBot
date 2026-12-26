@@ -253,7 +253,11 @@ function dealCards() {
     inOrder(chat, async () => { if (cards.due().includes(chat)) await tell(chat, await dealCard({ cards, portrait, chat })) })
   }
 }
-setInterval(dealCards, 15_000).unref()
+setInterval(() => {
+  dealCards()
+  if (!online) return
+  for (const chat of cards.hintsDue()) inOrder(chat, async () => { if (cards.hintsDue().includes(chat)) await tell(chat, { text: LINES.cardHint(cards.hint(chat)) }) })
+}, 15_000).unref()
 
 async function respond(message, request) {
   const chat = message.key.remoteJid

@@ -279,6 +279,7 @@ export const LINES = {
   cardStopped: 'no more heroes here. everyone keeps their cards',
   cardOff: "hero cards aren't on in this group",
   cardNew: (stars, tier, verse, wishers) => `🃏 *who's this?*\n${stars} ${tier} · ${verse}${wishers.length ? `\n${wishers.join(' ')} you'll want this one` : ''}\n\n/claim and their name, first one gets it`,
+  cardHint: letters => `nobody knows them? here's a hint:\n\`\`\`${letters}\`\`\``,
   cardAsk: 'say who it is. like /claim spiderman',
   cardWrong: left => left ? `nope, not them. ${left} ${left === 1 ? 'try' : 'tries'} left` : "nope, and that was your last try. wait for the next one",
   cardNoHelp: "not telling. /claim is for people who know their heroes",

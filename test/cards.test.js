@@ -140,6 +140,32 @@ test('the first right name gets it, and the last winner gives the others a head 
   world.time += 15 * MINUTE + 1
   assert.equal(claim(B, 'Bo', 'thor'), LINES.cardNothing)
 })
+test('a hero nobody can name gets one hint after 4 minutes, but not in a dead group', () => {
+  const { cards, world } = setup()
+  cards.spawn('g')
+  cards.force('g', n('Spider-Man'))
+  assert.deepEqual(cards.hintsDue(), [])
+  world.time += 4 * MINUTE
+  assert.deepEqual(cards.hintsDue(), ['g'])
+  assert.equal(cards.hint('g'), 'S _ _ _ _ _ - M _ _')
+  assert.deepEqual(cards.hintsDue(), [])
+  // A new card starts over, and one that was claimed needs no hint.
+  const next = name => { world.time += 16 * MINUTE; cards.talked('g'); cards.spawn('g'); cards.force('g', n(name)); world.time += 4 * MINUTE }
+  next('Doctor Doom')
+  assert.equal(cards.hint('g'), 'D _ _ _ _ _   D _ _ _')
+  next('Thor')
+  cards.claim('g', A, 'Asha', 'thor')
+  assert.deepEqual(cards.hintsDue(), [])
+  next('Hulk')
+  world.time += 6 * MINUTE
+  const quiet = setup()
+  quiet.world.time += 44 * MINUTE
+  quiet.cards.spawn('g')
+  quiet.world.time += 4 * MINUTE
+  assert.deepEqual([cards.hintsDue(), quiet.cards.hintsDue()], [['g'], []])
+  // A hint never gives the whole name away.
+  for (const hero of HEROES) { cards.force('g', hero.n); assert.ok(cards.hint('g').includes('_') && !cards.isSpoiled('g', cards.hint('g')), hero.name) }
+})
 test('collection, wishes, album and ranking', async () => {
   const { cards, give, run, world, make } = setup()
   assert.equal(await run(), LINES.cardNone)
