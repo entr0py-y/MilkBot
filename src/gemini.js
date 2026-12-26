@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai'
 import { config } from './config.js'
+import { isHinglish, namesLanguage, REMINDER } from './language.js'
 import { askNvidia, hasMedia } from './nvidia.js'
 import { EXAMPLES, systemPrompt } from './voice.js'
 
@@ -146,6 +147,26 @@ export function createGemini(client = new GoogleGenAI({
     })
   }
 
+  /** The last check on an English chat. Nemotron does it, so a slip costs none of Gemini's limit. */
+  async function toEnglish(line) {
+    try {
+      const { output_text } = await askModel({
+        store: false,
+        system_instruction: 'Rewrite this WhatsApp message in casual English, the way a funny friend would text it. Keep the meaning, the joke, the lowercase and the length. Answer with the rewritten message only.',
+        input: line,
+        generation_config: { thinking_level: 'low' }
+      }, true)
+      const english = output_text?.trim().replace(/^"(.*)"$/s, '$1')
+      return english && !isHinglish(english) ? english : line
+    } catch (error) {
+      console.error('Could not rewrite a reply in English:', error.message)
+      return line
+    }
+  }
+
+  /** What the bot itself said in a turn, including the line before a sticker. */
+  const spoken = turn => turn.map(step => step.type === 'model_output' ? (step.content ?? []).map(({ text }) => text ?? '').join(' ') : step.type === 'function_call' ? step.arguments?.line ?? '' : '').join(' ')
+
   return {
     /** Listens to a song clip and returns the second where the wanted part starts. */
     async findPart({ audio, title, part, length }) {
@@ -253,9 +274,13 @@ ${catalogue(choices)}`,
 
     /** Runs one turn. `runTool(name, args)` performs an action and returns a short result. */
     async chat({ chatId, language, weeb, moods, isGroup, aboutItself, text, media, runTool }) {
-      const history = histories.get(chatId) ?? []
-      const turn = [{ type: 'user_input', content: [...media, { type: 'text', text }] }]
+      const keepEnglish = language === 'english' && !namesLanguage(text)
+      // It copies the language of its own earlier lines, so in an English chat the Hinglish ones are left out.
+      const history = (histories.get(chatId) ?? []).filter(turn => !keepEnglish || !isHinglish(spoken(turn)))
+      const reminder = REMINDER[language]
+      const turn = [{ type: 'user_input', content: [...media, { type: 'text', text: reminder && !namesLanguage(text) ? `${text}\n${reminder}` : text }] }]
       let reply = ''
+      let rewritten = ''
       let usedNvidia = false
 
       for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -272,13 +297,16 @@ ${catalogue(choices)}`,
         turn.push(...interaction.steps)
         const calls = interaction.steps.filter(step => step.type === 'function_call')
         reply = interaction.output_text?.trim() ?? ''
+        if (keepEnglish && isHinglish(reply)) rewritten = reply = await toEnglish(reply)
         if (!calls.length) break
 
         let failed = false
         for (const call of calls) {
           let result
+          let args = call.arguments ?? {}
+          if (keepEnglish && isHinglish(args.line)) args = { ...args, line: rewritten = await toEnglish(args.line) }
           try {
-            result = await runTool(call.name, call.arguments ?? {})
+            result = await runTool(call.name, args)
           } catch (error) {
             console.error(`${call.name} failed:`, error.message)
             result = `Failed: ${error.message}`
@@ -293,8 +321,10 @@ ${catalogue(choices)}`,
       // Media is dropped from history: it is large, and later turns can reply to it again.
       turn[0] = { type: 'user_input', content: [{ type: 'text', text }] }
       const done = turn.filter(({ type }) => type === 'function_call').map(({ name }) => name)
-      // For the same reason, Nemotron's tool calls are remembered as a note.
-      if (usedNvidia && done.length) turn.splice(0, turn.length, { type: 'user_input', content: [{ type: 'text', text: `${text}\n[You already did this, using ${done.join(', ')}.]` }] })
+      // What was really sent is remembered, not the version before it was rewritten.
+      if (rewritten && done.every(name => name === 'react_with_sticker')) turn.splice(1, turn.length, { type: 'model_output', content: [{ type: 'text', text: rewritten }] })
+      // Gemini rejects tool calls it didn't make itself, so Nemotron's are remembered as a note.
+      else if (usedNvidia && done.length) turn.splice(0, turn.length, { type: 'user_input', content: [{ type: 'text', text: `${text}\n[You already did this, using ${done.join(', ')}.]` }] })
       histories.set(chatId, [...history, turn].slice(-MAX_TURNS))
       return reply
     },

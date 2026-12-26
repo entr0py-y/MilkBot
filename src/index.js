@@ -10,8 +10,11 @@ import { createAway } from './away.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { createGemini } from './gemini.js'
+import { createHangman } from './hangman.js'
 import { createMemory } from './memory.js'
+import { playGuess } from './play.js'
 import { createState } from './state.js'
+import { createCoins } from './coins.js'
 import { readCommand } from './commands.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
 import { LINES } from './voice.js'
@@ -33,7 +36,9 @@ const state = createState()
 const gemini = createGemini(undefined, undefined, undefined, createMemory())
 const activity = createActivity()
 const checkAfk = createAfk({ state })
-const handle = createBot({ gemini, state, activity })
+const coins = createCoins()
+const hangman = createHangman()
+const handle = createBot({ gemini, state, activity, coins, hangman })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -285,22 +290,33 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, goodbye)
 const cleanName = name => (name ?? '').replace(/[\p{C}\p{Zl}\p{Zp}\[\]{}<>:"`\n]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 25)
 
 const noticed = new Recent()
-/** What the bot does with every message in a registered group, even ones that aren't for it: count it, and look out for people who are away. */
+/** What the bot does with every message in a registered group, even ones that aren't for it: count it, look out for people who are away, and take guesses
+ * while a game is on. Returns whether it was a guess, which is then answered. */
 function notice({ key, message, pushName }, sentAt, tooOld) {
   const chat = key.remoteJid
-  if (key.fromMe || !isGroup(chat ?? '') || !state.isGroupOn(chat) || noticed.has(key.id) || isExtraCopy(message)) return
+  if (key.fromMe || !isGroup(chat ?? '') || !state.isGroupOn(chat) || noticed.has(key.id) || isExtraCopy(message)) return false
   const { text, media, context } = readMessage(message)
-  if (!text && !media) return
+  if (!text && !media) return false
   noticed.set(key.id, true)
   const sender = userIds(key.participant, key.participantAlt)
   activity.count(chat, sender, cleanName(pushName), sentAt)
 
-  const command = readCommand(withoutTag(text, userIds(sock.user.id, sock.user.lid)))?.name
+  const said = withoutTag(text, userIds(sock.user.id, sock.user.lid))
+  const command = readCommand(said)?.name
   const about = userIds(...(context?.mentionedJid ?? []), context?.stanzaId && context.participant)
   inOrder(chat, async () => {
     const line = checkAfk({ chat, sender, about, command, quiet: tooOld })
     if (line) await tell(chat, { text: line }, { quoted: { key, message } })
   })
+
+  // Only people who may use the bot can play, like with everything else.
+  const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
+  if (tooOld || media || !mayPlay || !hangman.isGuess(chat, said)) return false
+  inOrder(chat, async () => {
+    const line = playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+    if (line) await tell(chat, { text: line }, { quoted: { key, message } })
+  })
+  return true
 }
 
 /** One thing at a time per chat, so replies stay in order. */
@@ -314,7 +330,10 @@ sock.ev.on('messages.upsert', ({ messages }) => {
     if (!message.message || sent.has(key.id) || seen.has(key.id)) continue
     const sentAt = Number(message.messageTimestamp) * 1000
     const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000
-    notice(message, sentAt, tooOld)
+    if (notice(message, sentAt, tooOld)) {
+      seen.set(key.id, true)
+      continue
+    }
     if (tooOld && !away.missed(sentAt)) continue
 
     const name = cleanName(message.pushName)

@@ -100,6 +100,15 @@ const HELP = `*🎨 STICKERS*
 \`/afk sleeping\` i tell whoever tags you
 \`/pick 3 clowns\` tags 3 random people
 
+*🪙 GAMES & COINS*
+\`/hangman\` just text letters to guess
+\`/wyr\` would you rather, as a poll
+\`/daily\` free coins, more on a streak
+\`/bet 50\` or \`all\`
+\`/rob @someone\` can backfire
+\`/coins\` what you have
+\`/rich\` leaderboard
+
 *👥 GROUP*
 \`/poll goa or manali? | goa | manali\`
 \`/delete\` reply to a message
@@ -185,6 +194,49 @@ export const LINES = {
   afkSet: reason => reason ? `ok. i'll tell them: ${reason}` : "ok. i'll tell them you're away",
   afkAway: (name, reason, time) => `${name || 'they'}${name ? "'s" : "'re"} away${reason ? `: ${reason}` : ''}${time === '0m' ? '' : ` (${time} now)`}`,
   afkBack: (name, time) => `${name ? `${name} is` : "look who's"} back${time === '0m' ? '. that lasted long' : ` after ${time}. nobody noticed`}`,
+  wyr: 'would you rather',
+  hangStart: '*HANGMAN*. just text a letter, or the whole word',
+  hangOn: "one's already going. text a letter",
+  hangNone: 'no game going. /hangman starts one',
+  hangNotYours: 'only whoever started it or an admin can stop it',
+  hangStopped: word => `game over. it was *${word}*`,
+  hangRepeat: letter => `*${letter.toUpperCase()}* was already tried. read the board`,
+  hangRight: (who, letter, earned) => `*${letter.toUpperCase()}* is in there. ${who} +${earned} 🪙`,
+  hangWrong: letter => `no *${letter.toUpperCase()}*. poor guy`,
+  hangLost: word => `he's dead and it's on all of you. it was *${word}*`,
+  hangWon: (who, word, earned) => `*${word}*. ${who} saved him, +${earned} 🪙`,
+  coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
+  coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,
+  coinsNobody: "they're not in this group",
+  dailyDone: 'you already got yours today. greedy. come back tomorrow',
+  daily: (amount, streak, total) => `+${amount} 🪙${streak > 1 ? `, day ${streak} in a row` : ''}. you have *${total}*`,
+  broke: 'you have 0 coins. /daily exists for people like you',
+  betHow: 'bet how much. like /bet 50 or /bet all',
+  betTooMuch: have => `you only have ${have}. this isn't a bank`,
+  betWon: [
+    (amount, total) => `you won ${amount} 🪙. disgusting luck. you have *${total}*`,
+    (amount, total) => `+${amount} 🪙. quit now. you won't. you have *${total}*`
+  ],
+  betLost: [
+    (amount, total) => `gone. -${amount} 🪙. you have *${total}*`,
+    (amount, total) => `-${amount} 🪙. the house thanks you. you have *${total}*`,
+    (amount, total) => `lost ${amount} 🪙. one more surely fixes it. you have *${total}*`
+  ],
+  robHow: 'rob who. like /rob @someone',
+  robSelf: "robbing yourself is called shopping",
+  robWait: time => `cops are still outside. try again in ${time}`,
+  robPoor: least => `you need ${least} coins to even buy a mask`,
+  robThem: "they're broke. have some shame",
+  robbed: [
+    (who, amount) => `you took ${amount} 🪙 from ${who}. they didn't even notice`,
+    (who, amount) => `${who} just lost ${amount} 🪙. check your pockets`
+  ],
+  robFailed: [
+    (who, amount) => `caught. you paid ${who} ${amount} 🪙 to not call your mom`,
+    (who, amount) => `${who} saw you coming. -${amount} 🪙, straight to them`
+  ],
+  richTitle: '*🪙 RICHEST HERE*',
+  richEmpty: 'nobody has played yet. start with /daily',
   pickHow: 'pick what. like /pick 3 clowns',
   pickMax: max => `max ${max} at once. that's not picking, that's a census`,
   pickNobody: "there's nobody here to pick",

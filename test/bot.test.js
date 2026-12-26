@@ -26,6 +26,10 @@ import { createState } from '../src/state.js'
 import { createActivity } from '../src/activity.js'
 import { createAfk } from '../src/afk.js'
 import { shipScore } from '../src/fun.js'
+import { createCoins } from '../src/coins.js'
+import { createHangman } from '../src/hangman.js'
+import { isHinglish } from '../src/language.js'
+import { playCommands, playGuess } from '../src/play.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -405,7 +409,7 @@ test('the AI hears who is talking in groups, and only there', async () => {
   const sent = []
   const say = (isGroup, extra) => createBot({ gemini: createGemini(client), state: {} })({ chatId: 'n', chat: { isGroup }, request: { prompt: 'hi', name: 'Rahul', quotedText: 'mid', quotedName: 'Aman', isOwner: false, attachments: [], ...extra }, send: async content => { sent.push(content.text) }, download: async () => {} })
   await say(true)
-  assert.match(seen[0].input.at(-1).content[0].text, /Replying to Aman's message: "mid"\]\nRahul: hi$/)
+  assert.match(seen[0].input.at(-1).content[0].text, /Replying to Aman's message: "mid"\]\nRahul: hi\n\[Write your reply in English[^\n]*\]$/)
   assert.match(seen[0].system_instruction, /starts with the sender's name/)
   assert.equal(sent[0], 'cope')
   await say(false)
@@ -905,4 +909,139 @@ test('afk answers for someone until they text again, without repeating itself', 
   await run('/afk')
   assert.equal(from('a@lid', [], { quiet: true }), '')
   assert.deepEqual(state.afkIn('1@g.us'), [])
+})
+
+test('Hinglish is told apart from English that borrows a word', () => {
+  for (const line of ['uski bike abhi tak wahi khadi hai', 'kuch mat kar, bas baithe raho', 'late news mila hai tumhe', 'subtitles chahiye kya?', 'bhai tu pagal hai', 'भाई क्या']) assert.ok(isHinglish(line), line)
+  for (const line of ['', 'ok', 'bhai really', 'no yaar, that one is on you', 'to be fair he is the main guy here', '"kya kar raha hai" means "what are you doing", now go practise', 'ho ho ho', 'me and the sun are done with you']) assert.ok(!isHinglish(line), line)
+})
+test('an English chat stays English, even with Hinglish all around', async () => {
+  const user = text => ({ type: 'user_input', content: [{ type: 'text', text }] }), bot = text => ({ type: 'model_output', content: [{ type: 'text', text }] })
+  let answer = 'late news mila hai tumhe', fixed = 'late news, that one'
+  const asked = [], histories = new Map(), lines = []
+  const client = { interactions: { create: async request => {
+    asked.push(request)
+    if (typeof request.input === 'string') return { steps: [], output_text: fixed }
+    return answer.startsWith('!') ? { steps: [{ type: 'function_call', id: '1', name: 'react_with_sticker', arguments: { line: answer.slice(1), sticker: 'x' } }], output_text: '' } : { steps: [bot(answer)], output_text: answer }
+  } } }
+  const g = createGemini(client, 4000, client.interactions.create, histories)
+  const chat = async (text, language = 'english') => {
+    asked.length = 0
+    histories.set('l', [[user('kya'), bot('uski bike abhi tak wahi khadi hai')], [user('hi'), bot('hello loser')]])
+    return g.chat({ chatId: 'l', language, media: [], text, runTool: (_, { line }) => { lines.push(line); return 'ok' } })
+  }
+  assert.equal(await chat('tu pagal hai kya'), fixed)
+  const sent = JSON.stringify(asked[0].input)
+  assert.ok(!sent.includes('uski bike') && sent.includes('hello loser') && sent.includes('Write your reply in English'))
+  // What was sent is what it remembers, without the reminder.
+  assert.deepEqual(histories.get('l').at(-1), [user('tu pagal hai kya'), bot(fixed)])
+  // The line before a sticker gets the same treatment.
+  answer = '!kuch mat kar bas'
+  await chat('ok')
+  assert.deepEqual(lines, [fixed])
+  // A rewrite that fails is no reason to stay silent.
+  answer = fixed = 'kuch mat kar bas'
+  assert.equal(await chat('ok'), answer)
+  // Someone asking for Hindi gets it, and Hinglish chats are left alone.
+  for (const args of [['say it in hindi'], ['ok', 'hinglish']]) {
+    assert.equal(await chat(...args), answer)
+    assert.equal(asked.length, 1)
+    assert.ok(JSON.stringify(asked[0].input).includes('uski bike'))
+  }
+})
+
+/** Coin commands with a loaded dice and a clock that can be moved. */
+function playSetup() {
+  const people = ['a', 'b', 'c'].map(id => [`${id}@lid`, `${id}@s.whatsapp.net`]), sent = [], polls = [], asked = new Map()
+  const file = path.join(dir, `${Math.random()}.coins`), coins = createCoins(file), hangman = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') ?? list[0] })
+  const world = { time: new Date('2026-12-26T12:00').getTime(), dice: 0 }
+  const run = async (name, args = '', { sender = ['a@lid'], targets = [], isGroup = true } = {}) => {
+    sent.length = 0
+    const send = async content => { sent.push(content) }
+    await playCommands({
+      request: { sender, targets, isOwner: false }, args, chatId: 'g', send, say: text => send({ text }), activity: { nameOf: () => '' }, coins, hangman, asked,
+      chat: { isGroup, group: async () => ({ people, isAdmin: ids => ids.includes('c@lid') }) }, sendPoll: async poll => { polls.push(poll) }, random: () => world.dice, now: () => world.time
+    })[name]()
+    return sent[0]?.text
+  }
+  return { run, sent, polls, coins, hangman, world, file, has: id => coins.balance('g', [id]) }
+}
+test('coins: daily, bets and robbing add up', async () => {
+  const { run, sent, coins, world, file, has } = playSetup()
+  const DAY = 86_400_000
+  assert.equal(await run('coins'), LINES.coinsYours(100))
+  assert.equal(await run('daily'), LINES.daily(100, 1, 200))
+  assert.equal(await run('daily', '', { sender: ['a@s.whatsapp.net'] }), LINES.dailyDone)
+  world.time += DAY
+  assert.equal(await run('daily'), LINES.daily(120, 2, 320))
+  world.time += 2 * DAY
+  assert.equal(await run('daily'), LINES.daily(100, 1, 420))
+  await run('bet', '20')
+  assert.equal(has('a@lid'), 440)
+  world.dice = 99
+  await run('bet', 'all')
+  assert.equal(has('a@s.whatsapp.net'), 0)
+  assert.equal(await run('bet', '5'), LINES.broke)
+  for (const args of ['', '-5', '0', '1.5', 'lots', '1e9']) assert.equal(await run('bet', args, { sender: ['b@lid'] }), LINES.betHow, args)
+  assert.equal(await run('bet', '101', { sender: ['b@lid'] }), LINES.betTooMuch(100))
+  assert.equal(has('b@lid'), 100)
+
+  const c = { sender: ['c@lid'], targets: ['b@s.whatsapp.net'] }
+  assert.equal(await run('rob', '', { ...c, targets: ['a@lid'] }), LINES.robThem)
+  assert.equal(await run('rob', '', { sender: ['a@lid'], targets: ['b@lid'] }), LINES.robPoor(50))
+  assert.equal(await run('rob', '', { ...c, targets: ['c@s.whatsapp.net'] }), LINES.robSelf)
+  assert.equal(await run('rob', '', { ...c, targets: ['z@lid'] }), LINES.coinsNobody)
+  world.dice = 5
+  await run('rob', '', c)
+  assert.deepEqual([has('c@lid'), has('b@lid'), sent[0].mentions], [115, 85, ['b@lid']])
+  assert.equal(await run('rob', '', c), LINES.robWait('1h 0m'))
+  world.time += 3_600_000
+  world.dice = 60
+  await run('rob', '', c)
+  assert.equal(has('c@lid') + has('b@lid'), 200)
+  assert.ok(has('b@lid') > 85)
+  assert.match(await run('rich'), /1\. @[bc] \*1\d\d\*\n2\. @[bc][\s\S]*3\. @a \*0\*/)
+  assert.equal(await run('daily', '', { isGroup: false }), LINES.groupsOnly)
+  // Other groups have their own coins, and everything survives a restart.
+  assert.deepEqual([createCoins(file).balance('g', ['b@lid']), coins.balance('h', ['b@lid'])], [has('b@lid'), 100])
+})
+test('hangman takes letters and the whole word, pays for them, and leaves normal talk alone', async () => {
+  const { run, hangman, coins, has } = playSetup()
+  const guess = (text, id = 'b@lid') => playGuess({ hangman, coins, chatId: 'g', sender: [id], name: 'Bo*', text })
+  assert.equal(hangman.isGuess('g', 'a'), false)
+  assert.match(await run('hangman'), /_ _ _ _ _```\nhint: \*food\*\n6 lives left/)
+  assert.match(await run('hangman'), /already going|one's already/)
+  assert.deepEqual(['z', ' Z ', 'Pizza!', 'burger', 'ok', 'i love pizza', '5', ''].map(text => hangman.isGuess('g', text)), [true, true, true, false, false, false, false, false])
+  assert.equal(hangman.isGuess('other', 'z'), false)
+  assert.match(guess('z'), /\*Z\* is in there\. Bo \+20[\s\S]*_ _ Z Z _/)
+  assert.equal(guess('Z'), LINES.hangRepeat('z'))
+  assert.match(guess('q'), /no \*Q\*[\s\S]*wrong: q\n5 lives left/)
+  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', 80))
+  assert.deepEqual([has('b@lid'), has('c@lid')], [120, 180])
+  assert.equal(guess('p'), '')
+
+  await run('hangman')
+  const lines = [...'qwryzs'].map(letter => guess(letter))
+  assert.match(lines[4], /1 life left/)
+  assert.match(lines[5], /dead/)
+  assert.equal(hangman.board('g'), undefined)
+  await run('hangman')
+  assert.equal(await run('hangman', 'stop', { sender: ['b@lid'] }), LINES.hangNotYours)
+  assert.match(await run('hangman', 'stop', { sender: ['c@lid'] }), /game over/)
+  assert.equal(await run('hangman', 'stop'), LINES.hangNone)
+})
+test('a word that is not repeated soon, and a game nobody plays ends by itself', () => {
+  let time = 0
+  const hangman = createHangman({ now: () => time })
+  const words = Array.from({ length: 60 }, () => { hangman.start('g', ['a']); return hangman.stop('g') })
+  assert.equal(new Set(words).size, 60)
+  hangman.start('g', ['a'])
+  time += 16 * 60_000
+  assert.equal(hangman.isGuess('g', 'a'), false)
+})
+test('would you rather sends a fresh poll each time', async () => {
+  const { run, polls } = playSetup()
+  for (let i = 0; i < 30; i++) await run('wyr', '', { isGroup: i % 2 === 0 })
+  assert.equal(new Set(polls.map(({ options }) => options[0])).size, 30)
+  assert.ok(polls.every(({ options }) => options.length === 2 && options.every(option => option.length <= 100)))
 })
