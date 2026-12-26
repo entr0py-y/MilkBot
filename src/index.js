@@ -27,7 +27,8 @@ if (!config.apiKey) {
 
 const logger = pino({ level: 'error' })
 const state = createState()
-const handle = createBot({ gemini: createGemini(undefined, undefined, undefined, createMemory()), state })
+const gemini = createGemini(undefined, undefined, undefined, createMemory())
+const handle = createBot({ gemini, state })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -137,6 +138,7 @@ const isGroup = jid => jid.endsWith('@g.us')
 async function respond(message, request) {
   const chat = message.key.remoteJid
   const began = Date.now()
+  const language = state.languageOf(chat)
   const spent = { download: 0, send: 0 }
   const timed = async (step, promise) => {
     const start = Date.now()
@@ -201,7 +203,9 @@ async function respond(message, request) {
   typing('composing')
   try {
     if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject, members: membersOf(metadata) }, state, send, resolve: allIds, findNumber })
-    else await handle({ chatId: chat, request, send, download, chat: chatTools, language: isGroup(chat) ? state.languageOf(chat) : 'english', weeb: state.isWeeb(chat) })
+    else await handle({ chatId: chat, request, send, download, chat: chatTools, language, weeb: state.isWeeb(chat) })
+    // It copies the language of its own last messages, so after a switch those have to go.
+    if (state.languageOf(chat) !== language) gemini.forget(chat)
   } catch (error) {
     console.error('Request failed:', error.message)
     const busy = error.status === 429 || error.statusCode === 429

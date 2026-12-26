@@ -292,6 +292,49 @@ test('weeb mode and language are kept separately, and unregistering clears both'
   await admin('register', { weeb: 'on' }, null)
   assert.deepEqual([state.isWeeb('dm@lid'), state.groups().length], [true, 0])
 })
+test('unregistering a language or weeb mode keeps the group', async () => {
+  const store = path.join(dir, 'undo.json'), state = createState(store), sent = []
+  const admin = async (name, options = {}, group = { jid: '1@g.us', name: 'The Boys' }) => {
+    await runAdmin({ request: { admin: name, targets: [], number: '', wholeGroup: Boolean(group), ...options }, chatId: group?.jid ?? 'dm@lid', group, state, send: async content => { sent.push(content.text) } })
+    return sent.at(-1)
+  }
+  assert.equal(await admin('unregister', { language: 'hinglish' }), LINES.notOnHere)
+  await admin('register', { language: 'hinglish', weeb: 'on' })
+  state.setOpen('1@g.us', true)
+  const now = () => [state.isGroupOn('1@g.us'), state.isOpen('1@g.us'), state.languageOf('1@g.us'), state.isWeeb('1@g.us')]
+  assert.equal(await admin('unregister', { language: 'english' }), LINES.languageNow('hinglish'))
+  assert.equal(await admin('unregister', { language: 'hinglish' }), LINES.languageSet.english)
+  assert.deepEqual(now(), [true, true, 'english', true])
+  assert.equal(await admin('unregister', { weeb: 'off' }), LINES.weebOff)
+  assert.deepEqual(now(), [true, true, 'english', false])
+  // The same in a private chat.
+  assert.equal(await admin('register', { language: 'hinglish' }, null), LINES.languageSet.hinglish)
+  assert.equal(createState(store).languageOf('dm@lid'), 'hinglish')
+  await admin('unregister', { language: 'language' }, null)
+  assert.equal(state.languageOf('dm@lid'), 'english')
+})
+test('language is set by group admins, or by anyone in their own private chat', async () => {
+  const state = createState(path.join(dir, 'language-command.json')), sent = []
+  state.addGroup('1@g.us', 'G')
+  const handle = createBot({ gemini: createGemini({}), state })
+  const run = async (prompt, { sender = 'admin@lid', chatId = '1@g.us', allowed = true } = {}) => {
+    sent.length = 0
+    await handle({ chatId, chat: { isGroup: chatId.endsWith('@g.us'), group: async () => ({ isAdmin: ids => ids.includes('admin@lid') }) }, request: { prompt, command: readCommand(prompt), isOwner: false, allowed, sender: [sender], quotedText: '', attachments: [] }, send: async ({ text }) => { sent.push(text) }, download: async () => {} })
+    return sent[0]
+  }
+  assert.equal(await run('/language hinglish', { sender: 'friend@lid' }), LINES.adminsOnly)
+  assert.equal(await run('/language', { sender: 'friend@lid' }), LINES.languageNow('english'))
+  assert.equal(await run('/language', { sender: 'stranger@lid', allowed: false }), undefined)
+  for (const typed of ['/language hinglish', '/lang Hinglish', '/set language to hinglish', '/setlanguage hinglish']) {
+    assert.equal(await run(typed), LINES.languageSet.hinglish, typed)
+    assert.equal(state.languageOf('1@g.us'), 'hinglish')
+    assert.equal(await run('/language off'), LINES.languageSet.english)
+    assert.equal(state.languageOf('1@g.us'), 'english')
+  }
+  for (const typed of ['/language french', '/language constructor']) assert.equal(await run(typed), LINES.languageHow)
+  assert.equal(await run('/language hinglish', { chatId: 'dm@lid', sender: 'friend@lid' }), LINES.languageSet.hinglish)
+  assert.deepEqual([state.languageOf('dm@lid'), state.languageOf('1@g.us')], ['hinglish', 'english'])
+})
 test('a sticker is answered with a matching sticker and no text', async () => {
   const folder = path.join(dir, 'weeb')
   const requests = [], sent = []

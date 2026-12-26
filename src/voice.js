@@ -111,6 +111,11 @@ const HELP = `*🎨 STICKERS*
 \`/unmute\` everyone can again
 > or reply to their message. i need to be admin
 
+*🗣️ LANGUAGE*
+\`/language hinglish\` or \`english\`
+\`/language off\` back to english
+> in groups only admins can change it
+
 *💬 OR JUST TALK*
 > tag me, reply to me or dm me
 > send a sticker, get one back
@@ -122,7 +127,9 @@ const OWNER_HELP = `*👑 SETUP (only you)*
 \`/register weebmode=on\` or \`off\`
 \`/register @someone\` lets them in
 \`/register @all\` lets this group in
-\`/unregister\` undoes it
+\`/unregister\` i go quiet here
+\`/unregister hinglish\` just the language
+\`/unregister weebmode\` just the stickers
 \`/registered\` who and where
 
 > tag me with: everyone on, everyone off, forget`
@@ -204,6 +211,10 @@ export const LINES = {
   tooBig: "that file's over 16 mb. send a smaller one",
   nobody: 'nobody yet',
   groups: '*groups i talk in*',
+  languageSet: { english: 'ok, english from now on', hinglish: 'theek hai, ab se hinglish' },
+  languageNow: language => language === 'hinglish' ? "it's hinglish right now. /language english to switch" : "it's english right now. /language hinglish to switch",
+  languageHow: 'i only do hinglish or english. like /language hinglish',
+  notOnHere: "i'm not on in this group anyway",
   weebOn: 'weeb mode on. we listen and we dont judge',
   weebOff: 'weeb mode off. touching grass now',
   noGroups: 'none. send /register in one',

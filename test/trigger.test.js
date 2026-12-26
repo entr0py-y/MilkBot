@@ -93,6 +93,14 @@ test('register takes a language for the group', () => {
   assert.deepEqual([eng.wholeGroup, eng.language], [true, 'english'])
   assert.equal(run({ key: ownerDm, message: { conversation: '/register hinglish' }, owner }).wholeGroup, false)
 })
+test('unregister can name one setting, which is not a phone number or a person', () => {
+  const read = conversation => { const { language, weeb, targets, number } = run({ message: { conversation } }); return [language, weeb, targets.length, number] }
+  assert.deepEqual(read('/unregister hinglish'), ['hinglish', undefined, 0, ''])
+  assert.deepEqual(read('/unregister language'), ['language', undefined, 0, ''])
+  for (const typed of ['weebmode', 'weebmode=on', 'weeb mode off']) assert.deepEqual(read(`/unregister ${typed}`), [undefined, 'off', 0, ''])
+  assert.deepEqual(read('/unregister'), [undefined, undefined, 0, ''])
+  assert.equal(run({ message: { conversation: '/set language hinglish' } }).command.args, 'hinglish')
+})
 test('only the owner can register a group, with the bare command', () => {
   const message = { conversation: '/register' }
   assert.equal(run({ key: { ...other, participant: '222@lid' }, message, owner, isGroupOn: false }).wholeGroup, true)

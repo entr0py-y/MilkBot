@@ -4,11 +4,11 @@ import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
-  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', del: 'delete', delete: 'delete', tagall: 'tagall', ping: 'ping', info: 'info', help: 'help',
+  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
-export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall'])
+export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
@@ -17,7 +17,8 @@ const VARIANT = /remix|cover|lo-?fi|slowed|reverb|sped|karaoke|8-?bit|instrument
 
 /** Reads "/sticker MONDAY" into { name, args }. Null when it isn't one of these commands. */
 export function readCommand(prompt) {
-  const [, word, args = ''] = prompt.match(/^\/([a-z0-9]+)(?:\s+(.*))?$/is) ?? []
+  // "/set language hinglish" is what people type before they read the help.
+  const [, word, args = ''] = prompt.replace(/^\/set\s+lang(?:uage)?\b/i, '/language').match(/^\/([a-z0-9]+)(?:\s+(.*))?$/is) ?? []
   const name = word && Object.hasOwn(ALIASES, word.toLowerCase()) ? ALIASES[word.toLowerCase()] : null
   return name ? { name, word: word.toLowerCase(), args: args.trim() } : null
 }
@@ -157,6 +158,16 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (!isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.adminsOnly)
       // WhatsApp's own @all: one tag that notifies everyone, instead of a wall of names.
       await send({ text: args ? `@all ${args}` : '@all', mentionAll: true })
+    },
+    /** Anyone can choose for their own private chat. In a group it changes things for everyone, so it takes an admin. */
+    async language() {
+      if (!args) return say(LINES.languageNow(state.languageOf(chatId)))
+      if (chat.isGroup && !isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.adminsOnly)
+      const wanted = args.replace(/^(?:to|=)\s*/i, '').toLowerCase()
+      const language = /^(?:off|reset|default|remove|none)$/.test(wanted) ? 'english' : wanted
+      if (!Object.hasOwn(LINES.languageSet, language)) return say(LINES.languageHow)
+      state.setLanguage(chatId, language)
+      await say(LINES.languageSet[language])
     },
     async info() {
       const group = chat.isGroup ? await chat.group() : null

@@ -36,8 +36,16 @@ export function readMessage(message) {
   }
 }
 
-/** Reads "hinglish", "weebmode=on" or both. Null when there is anything else in it. */
-function readOptions(text) {
+/**
+ * Reads "hinglish", "weebmode=on" or both. Null when there is anything else in it.
+ * For /unregister they say what to undo, so "weebmode" is enough, and "language" means whichever is set.
+ */
+function readOptions(text, undo) {
+  if (undo) {
+    const weeb = /\bweeb\s*mode\b(?:\s*[=:]?\s*(?:on|off)\b)?/i, language = /\b(hinglish|english|language)\b/i
+    if (text.replace(weeb, '').replace(language, '').replace(/[\s,]+/g, '')) return null
+    return { language: text.match(language)?.[1].toLowerCase(), weeb: weeb.test(text) ? 'off' : undefined }
+  }
   const weeb = /\bweeb\s*mode\s*[=:]?\s*(on|off)\b/i
   const language = /\b(hinglish|english)\b/i
   if (text.replace(weeb, '').replace(language, '').replace(/[\s,]+/g, '')) return null
@@ -88,7 +96,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     const targets = people.length ? people : rest ? [] : quotedPerson
     // WhatsApp's own @all tag, or just typing it
     const everyone = !people.length && (/^@?(?:all|everyone)$/i.test(rest) || (Boolean(context?.nonJidMentions) && /^@/.test(rest)))
-    const options = people.length || everyone || !rest ? null : readOptions(rest)
+    const options = people.length || everyone || !rest ? null : readOptions(rest, /^unregister$/i.test(admin))
     const number = people.length || options ? '' : rest.replace(/\D/g, '')
     return {
       admin: admin.toLowerCase(),

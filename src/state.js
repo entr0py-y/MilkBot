@@ -7,7 +7,7 @@ import { DATA_DIR } from './config.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { groups: [], openGroups: [], weebChats: [], users: [], warnings: {} }
+  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, users: [], warnings: {} }
   try {
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch (error) {
@@ -22,8 +22,14 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
   return {
     groups: () => data.groups,
     isGroupOn: jid => data.groups.some(group => group.jid === jid),
-    /** The language replies use in a group. Groups registered before languages existed are English. */
-    languageOf: jid => data.groups.find(group => group.jid === jid)?.language ?? 'english',
+    /** The language replies use in a chat. English unless someone changed it. */
+    languageOf: jid => data.groups.find(group => group.jid === jid)?.language ?? data.languages[jid] ?? 'english',
+    setLanguage(jid, language) {
+      const group = data.groups.find(group => group.jid === jid)
+      if (group) group.language = language
+      else data.languages[jid] = language
+      save()
+    },
     /** Registering again keeps the language unless a new one is given. */
     addGroup(jid, name, language = this.languageOf(jid)) {
       data.groups = [...data.groups.filter(group => group.jid !== jid), { jid, name, language }]

@@ -41,6 +41,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 ## Good to know
 
 - In groups the bot is silent until the owner sends `/register` there. `/unregister` silences it again.
+- `/language hinglish` or `/language english` sets the language of a chat, and `/language off` goes back to English. In a group that takes an admin or the owner. `/unregister hinglish` and `/unregister weebmode` undo only that setting.
 - The owner is the bot's own account plus `OWNER_NUMBER` in `.env`. Others can use the bot once the owner sends `/register @someone` or `/register @all`, or tags the bot with `everyone on` in a group.
 - In a private chat, the owner number and registered people don't need to tag the bot. Everyone else is ignored.
 - In groups the AI also gets the sender's WhatsApp name. The last 4 exchanges of each chat are kept in `data/memory.json` for a week. Tag the bot with `forget` to delete them.

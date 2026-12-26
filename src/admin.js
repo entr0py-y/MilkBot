@@ -36,6 +36,23 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
     return send({ text: LINES.allRegistered(group.members.length, added, state.isGroupOn(group.jid)) })
   }
 
+  // "/unregister hinglish" only undoes that one setting. The chat itself stays registered.
+  if (admin === 'unregister' && (request.language || request.weeb)) {
+    if (group && !state.isGroupOn(group.jid)) return send({ text: LINES.notOnHere })
+    const lines = []
+    if (request.language) {
+      const current = state.languageOf(chatId)
+      const undo = current !== 'english' && [current, 'language'].includes(request.language)
+      if (undo) state.setLanguage(chatId, 'english')
+      lines.push(undo ? LINES.languageSet.english : LINES.languageNow(current))
+    }
+    if (request.weeb) {
+      state.setWeeb(chatId, false)
+      lines.push(LINES.weebOff)
+    }
+    return send({ text: lines.join('\n') })
+  }
+
   if (request.wholeGroup) {
     if (admin === 'register') {
       const isNew = !state.isGroupOn(group.jid)
@@ -50,10 +67,18 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
     return send({ text: LINES.groupOff(group.name) })
   }
 
-  // In a private chat, weeb mode is about that chat.
-  if (admin === 'register' && request.weeb && !request.targets.length) {
-    state.setWeeb(chatId, request.weeb === 'on')
-    return send({ text: request.weeb === 'on' ? LINES.weebOn : LINES.weebOff })
+  // In a private chat, the language and weeb mode are about that chat.
+  if (admin === 'register' && (request.language || request.weeb) && !request.targets.length) {
+    const lines = []
+    if (request.language) {
+      state.setLanguage(chatId, request.language)
+      lines.push(LINES.languageSet[request.language])
+    }
+    if (request.weeb) {
+      state.setWeeb(chatId, request.weeb === 'on')
+      lines.push(request.weeb === 'on' ? LINES.weebOn : LINES.weebOff)
+    }
+    return send({ text: lines.join('\n') })
   }
 
   let targets = request.targets
