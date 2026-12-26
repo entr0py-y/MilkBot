@@ -6,6 +6,7 @@ import { personOf } from './play.js'
 const SOONEST_MS = 10 * 60_000, LATEST_MS = 15 * 60_000
 const SILENT_MS = 45 * 60_000
 const HEAD_START_MS = 20_000
+const QUICK_MS = 10_000
 const OFFER_MS = 10 * 60_000
 const TURN_MS = 60_000
 const NOT_AGAIN = 40
@@ -75,7 +76,7 @@ export const upgradeCost = (hero, level) => 25 * hero.stars * level
  * Heroes that show up in a group, and who owns them. Every group is its own world.
  * `later(act, ms)` runs a timer, and `announce(chat, text)` says something nobody asked for right now.
  */
-export function createCards({ store, coins, random = randomInt, now = Date.now, today = () => '', later = setTimeout, announce = () => {} }) {
+export function createCards({ store, coins, random = randomInt, now = Date.now, today = () => '', later = setTimeout, announce = () => {}, mark = () => {} }) {
   const { data } = store
   /** When someone last wrote in each group. Not saved: after a restart, cards wait for the first message. */
   const talkedAt = new Map()
@@ -116,6 +117,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
 
   function endDuel(chat, winner, loser) {
     duels.delete(chat)
+    mark(chat, winner.ids, winner.name, 'cardWins')
     return { winner: winner.name, loser: loser.name, paid: coins.earn(chat, winner.ids, DUEL_PRIZE, today()).paid }
   }
   function watch(chat, duel, say) {
@@ -179,6 +181,9 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       const card = give(player, last.n)
       if (isNew) player.wishes = player.wishes.filter(n => n !== last.n)
       store.save()
+      mark(chat, ids, name, 'claims')
+      if (now() - last.at < QUICK_MS) mark(chat, ids, name, 'quick')
+      if (!tries) mark(chat, ids, name, 'clean')
       return { hero, card, isNew }
     },
     /** Whether a text gives away who is showing. */
@@ -250,6 +255,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       give(from, offer.want)
       give(to, offer.give)
       store.save()
+      for (const player of [from, to]) mark(chat, player.ids, player.name, 'cardTrades')
       return { ...offer, done: true, names: [from.name, to.name] }
     },
 

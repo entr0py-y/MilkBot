@@ -22,7 +22,7 @@ const STICKER_EVERY_MS = 5000
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), photos = createPhotos(), poke = null, cards = null, portrait = async () => null, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -207,7 +207,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, asked, photos, poke, cards, portrait, judgeQuote: gemini.judgeQuote, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, asked, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

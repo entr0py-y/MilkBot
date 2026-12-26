@@ -76,7 +76,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
   const sender = isGroup ? userIds(key.participant, key.participantAlt) : userIds(chat, key.remoteJidAlt)
   const isOwner = Boolean(key.fromMe) || sender.some(id => owner.includes(id))
   // Where the card game is on, everyone in the group can play it, but nothing else.
-  const cardCommand = isGroup && isGroupOn && isCardOn && readCommand(withoutTag(text, mine))?.name === 'cards'
+  const cardCommand = isGroup && isGroupOn && isCardOn && ['cards', 'stones'].includes(readCommand(withoutTag(text, mine))?.name)
   const allowed = isOwner || (isGroup && isOpen) || isRegistered(sender) || cardCommand
   // Whether someone is an admin is only looked up for a mod command, and later. Everything else from them is ignored.
   const adminCommand = isGroup && isGroupOn && FOR_ADMINS.has(readCommand(withoutTag(text, mine))?.name)

@@ -28,7 +28,7 @@ const cleanName = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'trainer
  * Every screen is worked out from the save alone, so a restart in the middle of a fight changes nothing.
  * `later(act, ms)` runs a timer, and `announce(chat, text)` says something nobody asked for right now.
  */
-export function createPoke({ data, store, coins, random = randomInt, now = Date.now, later = setTimeout, announce = () => {}, picture = teamPicture, today = () => '' }) {
+export function createPoke({ data, store, coins, random = randomInt, now = Date.now, later = setTimeout, announce = () => {}, picture = teamPicture, today = () => '', mark = () => {} }) {
   const saves = store.data
   const duels = new Map(), trades = new Map(), invites = new Map()
 
@@ -385,6 +385,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
   }
   function endDuel(chat, winner, loser) {
     duels.delete(chat)
+    mark(chat, winner.ids, winner.name, 'pokeWins')
     const { paid } = coins.earn(chat, winner.ids, DUEL_PRIZE, today())
     return LINES.pokeWon(winner.name, loser.name, paid)
   }
@@ -477,6 +478,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       news.push(`${trade.players[side].name} got *${before}* lv ${mon.level}`, ...(into ? [`✨ *and it evolved into ${name(mon)}!*`] : []))
     }
     store.save()
+    for (const { ids, name: who } of trade.players) mark(chat, ids, who, 'pokeTrades')
     return { text: ['🔁 *TRADED*', ...news].join('\n') }
   }
 
@@ -534,6 +536,10 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
     reset(chat, sender) {
       if (saves[chat]) delete saves[chat][personOf(sender)]
       store.save()
+    },
+    progress(chat, ids) {
+      const p = saveOf(chat, personOf(ids))
+      return { badges: p ? badgesOf(p) : 0, dex: p?.caught.length ?? 0 }
     },
     /** Everyone who plays, best first. */
     ranking: chat => Object.values(saves[chat] ?? {}).filter(({ party }) => party.length)

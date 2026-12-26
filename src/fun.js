@@ -2,6 +2,8 @@ import { createHash, randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
 import { buildRecap, shortDate } from './recap.js'
 import { isQuotable, quotePicture } from './quote.js'
+import { stonePicture } from './stoneart.js'
+import { findStone } from './stones.js'
 import { LINES } from './voice.js'
 
 const MAX_REASON = 80
@@ -18,7 +20,7 @@ export const tag = id => `@${id.split('@')[0]}`
 export const shipScore = (a, b) => createHash('sha256').update([a, b].sort().join('+')).digest().readUInt32BE(0) % 101
 
 /** The commands that are just for fun. Only /quote asks the AI, whether the message is fit to be a sticker. */
-export function funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker }) {
+export function funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker, stones, mark = () => {} }) {
   const { sender, targets = [], quotedText, quotedAuthor = [], quotedKey, name = '' } = request
   const nameOf = ids => activity.nameOf(chatId, ids)
 
@@ -51,6 +53,7 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
         console.error('Quote failed:', error.message)
         return say(error.emoji ? LINES.quoteEmoji : LINES.quoteCant)
       }
+      mark(chatId, sender, name, 'quotes')
       if (sticker) return postSticker(picture)
       // Hung onto the real message, so tapping it jumps there and anyone can see for themselves.
       await (seen ? chat.sendOnto(quotedKey, seen.text, { image: picture }) : send({ image: picture }))
@@ -74,7 +77,7 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
 
     async couple() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
-      const { members } = await chat.group()
+      const { members, people = [] } = await chat.group()
       if (members.length < 2) return say(LINES.tooFew)
       const today = dayOf(Date.now())
       const last = state.coupleOf(chatId)
@@ -85,6 +88,7 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       }
       const pair = pickRandom(members, 2)
       state.setCouple(chatId, { day: today, pair })
+      for (const id of pair) { const ids = people.find(each => each.includes(id)) ?? [id]; mark(chatId, ids, nameOf(ids), 'couples') }
       await send({ text: oneOf(LINES.coupleNew)(...pair.map(tag)), mentions: pair })
     },
 
@@ -119,6 +123,31 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       }
       const recap = buildRecap({ chat: chatId, people: group.people, activity, coins })
       await (recap ? send(recap) : say(LINES.topEmpty))
+    },
+
+    /** What someone has achieved with this bot, as stones. */
+    async stones() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const word = args.replace(/@\S+/g, ' ').trim().toLowerCase()
+      if (word === 'top') {
+        const ranking = stones.ranking(chatId).slice(0, 5)
+        return say(ranking.length ? [LINES.stoneTop, ...ranking.map(({ name: who, count }, index) => `${index + 1}. ${who}: *${count}* 💎`)].join('\n') : LINES.stoneNobody)
+      }
+      const other = targets.length ? (await chat.group()).people.find(ids => ids.includes(targets[0])) : null, ids = other ?? sender
+      stones.check(chatId, sender, name)
+      const all = stones.of(chatId, ids), count = all.filter(({ has }) => has).length
+      if (word === 'list') {
+        const kinds = [...new Set(all.map(({ kind }) => kind))]
+        return say([LINES.stoneList(count, all.length), ...kinds.flatMap(kind => ['', `*${kind.toUpperCase()}*`, ...all.filter(stone => stone.kind === kind).map(stone => `${stone.has ? '💎' : '▫️'} *${stone.name}* ${stone.how}${stone.has || stone.goal === 1 ? '' : ` (${stone.at}/${stone.goal})`}`)])].join('\n'))
+      }
+      if (word) {
+        const stone = findStone(word)
+        if (!stone) return say(LINES.stoneWho)
+        const { has, at, goal } = all.find(({ name: each }) => each === stone.name), owners = stones.owners(chatId, stone.name)
+        return say(LINES.stoneOne(stone, has, at, goal, owners.slice(0, 5).join(', '), Math.max(0, owners.length - 5)))
+      }
+      const who = other && !other.some(id => sender.includes(id)) ? nameOf(other) : name
+      await send({ image: await stonePicture(all), caption: LINES.stoneAll(who, count, all.length) })
     },
 
     async afk() {

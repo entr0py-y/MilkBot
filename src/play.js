@@ -19,7 +19,7 @@ const WORD_BONUS = 50
 export const FLAG_PRIZE = 30
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, sendPoll, asked, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, sendPoll, asked, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = act => async () => {
@@ -92,6 +92,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       // Slightly under half, or everyone would be rich by Friday.
       const won = random(100) < 48
       const total = coins.add(chatId, me, won ? amount : -amount)
+      if (won && amount === BET_MAX) mark(chatId, me, request.name, 'highRoll')
+      if (!total) mark(chatId, me, request.name, 'broke')
       await say(oneOf(won ? LINES.betWon : LINES.betLost)(amount, total))
     }),
 
@@ -116,6 +118,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (worked) coins.set(chatId, victim, { robbedAt: now() })
       coins.add(chatId, from, -amount)
       coins.add(chatId, to, amount)
+      if (worked) mark(chatId, me, request.name, 'robberies')
       await send({ text: oneOf(worked ? LINES.robbed : LINES.robFailed)(tag(victim[0]), amount), mentions: [victim[0]] })
     }),
 
@@ -134,12 +137,13 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
 export const personOf = ids => ids.find(id => id.endsWith('@lid')) ?? ids[0]
 
 /** Plays a hangman guess and pays for it. Returns what to say, or nothing when the game is already over. */
-export function playGuess({ hangman, coins, chatId, sender, name, text, now = Date.now }) {
+export function playGuess({ hangman, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
   const { result, letter, word, found, board, drawing, seconds } = hangman.guess(chatId, personOf(sender), text) ?? {}
   if (!result) return ''
   const prize = result === 'right' ? found * PER_LETTER : result === 'won' ? found * PER_LETTER + WORD_BONUS : 0
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
   const earned = prize ? LINES.earned(who, coins.earn(chatId, sender, prize, dayOf(now()))) : ''
+  if (result === 'won') mark(chatId, sender, who, 'words')
   return {
     wait: () => LINES.hangWait(who, seconds),
     repeat: () => LINES.hangRepeat(letter),
@@ -151,10 +155,11 @@ export function playGuess({ hangman, coins, chatId, sender, name, text, now = Da
 }
 
 /** Plays an answer to /flag. Returns what to say, which for a wrong one or a late one is nothing. */
-export function playFlag({ flags, coins, chatId, sender, name, text, now = Date.now }) {
+export function playFlag({ flags, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
   const { country, out } = flags.guess(chatId, personOf(sender), text) ?? {}
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
   if (out) return LINES.flagOut(who)
   if (!country) return ''
+  mark(chatId, sender, who, 'flags')
   return LINES.flagWon(country, LINES.earned(who, coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))))
 }

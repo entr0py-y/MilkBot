@@ -29,6 +29,7 @@ import { createCoins } from './coins.js'
 import { readCommand } from './commands.js'
 import { openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
+import { createStones } from './stones.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
 
@@ -56,16 +57,38 @@ const update = createUpdate()
 const photos = createPhotos()
 const seenTexts = createSeen()
 const flags = createFlags()
+/** Counts towards someone's stones. */
+const mark = (...about) => stones.mark(...about)
 const poke = createPoke({
-  data: createPokedata(), store: openStore(path.join(DATA_DIR, 'poke.json')), coins, today: () => dayOf(Date.now()),
+  data: createPokedata(), store: openStore(path.join(DATA_DIR, 'poke.json')), coins, today: () => dayOf(Date.now()), mark,
   announce: (jid, text) => inOrder(jid, () => tell(jid, { text }))
 })
 const cards = createCards({
-  store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()),
+  store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()), mark,
   announce: (jid, text) => inOrder(jid, () => tell(jid, { text }))
 })
 const portrait = createPortraits()
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, photos, poke, cards, portrait, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+/** New stones that still have to be announced, by group and person. One action can earn several, and they go into one message. */
+const found = new Map()
+const stones = createStones({
+  store: openStore(path.join(DATA_DIR, 'stones.json')), today: () => dayOf(Date.now()),
+  lookUp(chat, ids) {
+    const own = cards.collection(chat, ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
+    return {
+      heroes: own.length, fives: withStars(5), sixes: withStars(6), both: Math.min(of('Marvel'), of('DC')), level: Math.max(0, ...own.map(({ level }) => level)),
+      royal: cards.hasDeck(chat, ids) ? cards.deck(chat, ids).filter(({ hero }) => hero.stars >= 5).length : 0,
+      coins: coins.balance(chat, ids), streak: coins.get(chat, ids, 'streak') ?? 0, ...poke.progress(chat, ids)
+    }
+  },
+  earned(chat, name, fresh) {
+    const key = `${chat} ${name}`, waiting = found.get(key)
+    if (waiting) return waiting.push(...fresh)
+    found.set(key, [...fresh])
+    // After whatever earned them has been answered.
+    inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name, all) }) })
+  }
+})
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, photos, poke, cards, portrait, stones, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -337,6 +360,7 @@ async function respond(message, request) {
     // It copies the language of its own last messages, so after a switch those have to go.
     if (state.languageOf(chat) !== language) gemini.forget(chat)
     if (request.admin && !state.isGroupOn(chat)) activity.drop(chat)
+    if (isGroup(chat) && state.isGroupOn(chat) && request.sender) stones.check(chat, request.sender, request.name)
   } catch (error) {
     console.error('Request failed:', error.message)
     const busy = error.status === 429 || error.statusCode === 429
@@ -375,11 +399,12 @@ function apologise(jid, message) {
   }, 6000)
 }
 
-setInterval(() => { if (online) away.beat(); activity.save() }, 30_000).unref()
+setInterval(() => { if (online) away.beat(); activity.save(); stones.save() }, 30_000).unref()
 
 /** On a normal stop, chats that are in the middle of a conversation hear about it first. */
 async function goodbye(code = 143) {
   activity.save()
+  stones.save()
   const flag = path.join(DATA_DIR, 'updating')
   const updating = existsSync(flag)
   rmSync(flag, { force: true })
@@ -422,6 +447,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     inOrder(chat, async () => {
       const view = await poke.play(chat, sender, text).catch(error => { console.error('Poke failed:', error.message); return { text: LINES.pokeOffline } })
       if (view) await showScreen(chat, view, { key, message })
+      stones.check(chat, sender, cleanName(pushName))
     })
     return true
   }
@@ -432,11 +458,12 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     const line = guess !== null && (/^\s*\//.test(text) || cards.isUnnamed(chat)) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName), guess })
       : !media && cards.isInput(chat, sender, text) ? () => pickStat({ cards, chat, sender, text }) : null
     if (line) {
-      inOrder(chat, async () => { const says = line(); if (says) await tell(chat, { text: says }, { quoted: { key, message } }) })
+      inOrder(chat, async () => { const says = line(); if (says) await tell(chat, { text: says }, { quoted: { key, message } }); stones.check(chat, sender, cleanName(pushName)) })
       return true
     }
   }
   activity.count(chat, sender, cleanName(pushName), sentAt)
+  mark(chat, sender, cleanName(pushName), 'messages')
 
   const said = withoutTag(text, userIds(sock.user.id, sock.user.lid))
   const command = readCommand(said)?.name
@@ -449,8 +476,8 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   // Only people who may use the bot can play, like with everything else.
   if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media)
   if (tooOld || media || !mayPlay) return false
-  const play = flags.isGuess(chat, said) ? () => playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
-    : hangman.isGuess(chat, said) ? () => playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+  const play = flags.isGuess(chat, said) ? () => playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
+    : hangman.isGuess(chat, said) ? () => playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
       : null
   if (!play) return false
   inOrder(chat, async () => {

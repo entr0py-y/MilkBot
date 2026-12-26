@@ -112,6 +112,11 @@ const HELP = `*🎨 STICKERS*
 \`/card help\` trades, fights, market
 \`/claim spiderman\` name the hero, get the card
 
+*💎 STONES*
+\`/stones\` what you've earned so far
+\`/stones list\` how to get each one
+\`/stones top\` who has the most
+
 *🎮 POKE*
 \`/poke\` your own journey, text the numbers
 \`/poke team\` picture of your team
@@ -327,6 +332,13 @@ export const LINES = {
   cardTheirs: 'THEIR CARDS',
   cardNone: 'no cards. name a hero with /claim when one shows up',
   cardPage: (at, pages) => `page ${at} of ${pages}. /card list ${at < pages ? at + 1 : 1}`,
+  stoneNew: (name, all) => all.length === 1 ? `💎 *${name || 'someone'}* found the *${all[0].name} Stone*\n${all[0].how}` : `💎 *${name || 'someone'}* found ${all.length} stones\n${all.map(({ name: stone, how }) => `*${stone} Stone*, ${how}`).join('\n')}`,
+  stoneAll: (name, count, all) => `💎 *${(name || 'someone').toUpperCase()}'S STONES* (${count} of ${all})\n/stones list says how to get each one`,
+  stoneList: (count, all) => `*💎 STONES* (${count} of ${all})`,
+  stoneOne: ({ name, how }, has, at, goal, owners, more) => `💎 *${name} Stone*\n${how}${has ? '\nyou have it' : goal > 1 ? `\nyou're at ${at} of ${goal}` : "\nyou don't have it yet"}\n${owners ? `in here: ${owners}${more ? ` and ${more} more` : ''}` : 'nobody here has it yet'}`,
+  stoneTop: '*💎 MOST STONES*',
+  stoneNobody: 'nobody has a stone yet',
+  stoneWho: "there's no stone like that. /stones list has all of them",
   deckTitle: whose => `😎 *${(whose || 'someone').toUpperCase()}'S DECK*`,
   deckHow: 'pick your own with /deck and up to 6 cards. like /deck 12 34 56 or /deck batman, iron man',
   deckWho: what => `don't know "${what}". names need commas between them, like /deck batman, iron man`,

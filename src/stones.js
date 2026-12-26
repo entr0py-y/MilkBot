@@ -1,0 +1,110 @@
+
+/**
+ * Every stone: `needs` is what gets counted, and `goal` how much of it. Things that can be looked up, like how many heroes someone
+ * has, come from `lookUp`. Everything else is counted when it happens. Names are only used once.
+ */
+export const STONES = [
+  { kind: 'Heroes', name: 'First Light', colour: '#ffe08a', needs: 'claims', goal: 1, how: 'claim your first hero' },
+  { kind: 'Heroes', name: 'Quintet', colour: '#8fe0a4', needs: 'heroes', goal: 5, how: 'own 5 different heroes' },
+  { kind: 'Heroes', name: 'Vault', colour: '#5fa8ff', needs: 'heroes', goal: 25, how: 'own 25 different heroes' },
+  { kind: 'Heroes', name: 'Pantheon', colour: '#b98bff', needs: 'heroes', goal: 100, how: 'own 100 different heroes' },
+  { kind: 'Heroes', name: 'Sunfire', colour: '#ffb52e', needs: 'fives', goal: 1, how: 'get a 5 star hero' },
+  { kind: 'Heroes', name: 'Prism', colour: '#ff7bd5', needs: 'sixes', goal: 1, how: 'get a 6 star hero' },
+  { kind: 'Heroes', name: 'Lightning', colour: '#fff04d', needs: 'quick', goal: 1, how: 'name a hero within 10 seconds' },
+  { kind: 'Heroes', name: 'Oracle', colour: '#6fe3e1', needs: 'clean', goal: 10, how: 'name 10 heroes on your first try' },
+  { kind: 'Heroes', name: 'Twinverse', colour: '#ff6b6b', needs: 'both', goal: 10, how: 'own 10 Marvel and 10 DC heroes' },
+  { kind: 'Heroes', name: 'Pact', colour: '#c9a27a', needs: 'cardTrades', goal: 3, how: 'trade cards 3 times' },
+  { kind: 'Heroes', name: 'Forge', colour: '#ff7a3d', needs: 'level', goal: 5, how: 'bring a hero to level 5' },
+  { kind: 'Heroes', name: 'Gladiator', colour: '#d64545', needs: 'cardWins', goal: 3, how: 'win 3 card fights' },
+  { kind: 'Heroes', name: 'Crown', colour: '#ffd700', needs: 'royal', goal: 6, how: 'have a deck of 6 with 5 stars or more' },
+
+  { kind: 'Coins', name: 'Copper', colour: '#c77b4a', needs: 'coins', goal: 500, how: 'have 500 coins' },
+  { kind: 'Coins', name: 'Dragon', colour: '#2fbf71', needs: 'coins', goal: 5000, how: 'have 5000 coins' },
+  { kind: 'Coins', name: 'Ember', colour: '#ff5a36', needs: 'streak', goal: 7, how: 'take /daily 7 days in a row' },
+  { kind: 'Coins', name: 'Everflame', colour: '#ff2d6f', needs: 'streak', goal: 30, how: 'take /daily 30 days in a row' },
+  { kind: 'Coins', name: 'Fortune', colour: '#7ddc4a', needs: 'highRoll', goal: 1, how: 'win a bet of 500' },
+  { kind: 'Coins', name: 'Shadow', colour: '#6b5b95', needs: 'robberies', goal: 3, how: 'rob 3 people and get away' },
+  { kind: 'Coins', name: 'Dust', colour: '#a39e93', needs: 'broke', goal: 1, how: 'bet until you have nothing left' },
+
+  { kind: 'Games', name: 'Gallows', colour: '#9c6b4f', needs: 'words', goal: 3, how: 'finish 3 hangman words' },
+  { kind: 'Games', name: 'Lexicon', colour: '#4f8fc0', needs: 'words', goal: 25, how: 'finish 25 hangman words' },
+  { kind: 'Games', name: 'Compass', colour: '#e8c468', needs: 'flags', goal: 3, how: 'name 3 flags first' },
+  { kind: 'Games', name: 'Atlas', colour: '#3d9be9', needs: 'flags', goal: 25, how: 'name 25 flags first' },
+
+  { kind: 'Journey', name: 'Pathfinder', colour: '#8bc34a', needs: 'badges', goal: 1, how: 'win your first /poke badge' },
+  { kind: 'Journey', name: 'Summit', colour: '#cfd8dc', needs: 'badges', goal: 8, how: 'win all 8 /poke badges' },
+  { kind: 'Journey', name: 'Wildheart', colour: '#66bb6a', needs: 'dex', goal: 10, how: 'catch 10 different ones in /poke' },
+  { kind: 'Journey', name: 'Menagerie', colour: '#26a69a', needs: 'dex', goal: 40, how: 'catch 40 different ones in /poke' },
+  { kind: 'Journey', name: 'Rival', colour: '#ef5350', needs: 'pokeWins', goal: 3, how: 'beat friends in 3 /poke battles' },
+  { kind: 'Journey', name: 'Bond', colour: '#f48fb1', needs: 'pokeTrades', goal: 1, how: 'trade with a friend in /poke' },
+
+  { kind: 'Group', name: 'Echo', colour: '#90caf9', needs: 'messages', goal: 100, how: 'send 100 messages' },
+  { kind: 'Group', name: 'Roar', colour: '#ff8a65', needs: 'messages', goal: 1000, how: 'send 1000 messages' },
+  { kind: 'Group', name: 'Myth', colour: '#ba68c8', needs: 'messages', goal: 10000, how: 'send 10000 messages' },
+  { kind: 'Group', name: 'Memory', colour: '#80deea', needs: 'quotes', goal: 5, how: 'save 5 messages with /quote' },
+  { kind: 'Group', name: 'Heart', colour: '#ff4d6d', needs: 'couples', goal: 1, how: 'be the couple of the day' },
+
+  { kind: 'Last', name: 'Genesis', colour: '#ffffff', needs: 'all', goal: 1, how: 'own every other stone' }
+]
+const LAST = STONES.at(-1)
+/** Counted so often that it's only written down now and then. */
+const FREQUENT = new Set(['messages'])
+
+export const findStone = text => {
+  const wanted = text.toLowerCase().replace(/\bstones?\b/g, '').replace(/[^a-z]/g, '')
+  return wanted ? STONES.find(({ name }) => name.toLowerCase().replace(/[^a-z]/g, '') === wanted) ?? null : null
+}
+
+/**
+ * Who has which stone, per group. `lookUp(chat, ids)` returns what someone has right now, and `earned(chat, name, stones)` is told
+ * about new ones, all of them at once.
+ */
+export function createStones({ store, lookUp = () => ({}), earned = () => {}, today = () => '' }) {
+  const { data } = store
+  let changed = false
+
+  const playerOf = (chat, ids) => data[chat]?.find(player => player.ids.some(id => ids.includes(id)))
+  function open(chat, ids, name) {
+    let player = playerOf(chat, ids)
+    if (!player) (data[chat] ??= []).push(player = { ids: [], name: '', counts: {}, have: {} })
+    player.ids = [...new Set([...player.ids, ...ids])]
+    if (name) player.name = name
+    return player
+  }
+  const amounts = (chat, ids) => ({ ...playerOf(chat, ids)?.counts, ...lookUp(chat, ids) })
+  const others = STONES.length - 1
+
+  /** Hands out whatever someone has earned by now. A stone once given is never taken back, even when the coins are gone. */
+  function check(chat, ids, name) {
+    const now = amounts(chat, ids)
+    const reached = STONES.filter(stone => stone !== LAST && (now[stone.needs] ?? 0) >= stone.goal)
+    if (!reached.length) return []
+    const player = open(chat, ids, name), fresh = reached.filter(stone => !player.have[stone.name])
+    for (const stone of fresh) player.have[stone.name] = today() || 'yes'
+    if (!player.have[LAST.name] && Object.keys(player.have).length >= others) { player.have[LAST.name] = today() || 'yes'; fresh.push(LAST) }
+    if (fresh.length) { store.save(); earned(chat, player.name || name, fresh) }
+    return fresh
+  }
+
+  return {
+    check,
+    /** Counts something that just happened. */
+    mark(chat, ids, name, what, amount = 1) {
+      if (!ids?.length) return []
+      const player = open(chat, ids, name), before = player.counts[what] ?? 0, after = before + amount
+      player.counts[what] = after
+      if (!FREQUENT.has(what)) { store.save(); return check(chat, ids, name) }
+      changed = true
+      return STONES.some(({ needs, goal }) => needs === what && before < goal && after >= goal) ? check(chat, ids, name) : []
+    },
+    /** All stones, with whether someone has them and how far they are. */
+    of(chat, ids) {
+      const player = playerOf(chat, ids), now = amounts(chat, ids), have = player?.have ?? {}
+      now.all = Object.keys(have).filter(name => name !== LAST.name).length
+      return STONES.map(stone => ({ ...stone, has: Boolean(have[stone.name]), at: Math.min(now[stone.needs] ?? 0, stone === LAST ? others : stone.goal), goal: stone === LAST ? others : stone.goal }))
+    },
+    owners: (chat, name) => (data[chat] ?? []).filter(({ have }) => have[name]).map(player => player.name || 'someone'),
+    ranking: chat => (data[chat] ?? []).map(({ name, have }) => ({ name: name || 'someone', count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
+    save() { if (changed) { store.save(); changed = false } }
+  }
+}
