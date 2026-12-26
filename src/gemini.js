@@ -89,9 +89,8 @@ const weebTool = choices => ({
 export function createGemini(client = new GoogleGenAI({
   apiKey: config.apiKey,
   httpOptions: { apiVersion: 'v1beta', timeout: 90_000 }
-}), slowAfter = 4000, backup = askNvidia) {
+}), slowAfter = 4000, backup = askNvidia, histories = new Map()) {
   const tools = config.googleSearch ? [{ type: 'google_search' }, ...TOOLS] : TOOLS
-  const histories = new Map()
 
   /** Asks the first model, and brings in the next one when it fails or is slow. The first answer wins. */
   function askModel(request, nvidiaFirst = false) {
@@ -106,7 +105,8 @@ export function createGemini(client = new GoogleGenAI({
         const model = models.shift()
         if (!model) return
         running++
-        if (models.length) timer = setTimeout(next, slowAfter)
+        // Plain text normally takes a second, so a stall shows early. Pictures and songs get more time.
+        if (models.length) timer = setTimeout(next, nvidiaFirst ? slowAfter / 2 : slowAfter)
         const answering = isNvidia(model)
           ? backup(request, { model, timeout: MODEL_TIMEOUT })
           : client.interactions.create({ ...request, model }, { timeout: MODEL_TIMEOUT, maxRetries: 0 })
@@ -208,8 +208,11 @@ If you can't tell, it is true.`,
       return sticker
     },
 
-    /** Runs one turn. `runTool(name, args)` performs an action and returns a short result. */
-    async chat({ chatId, language, weeb, text, media, runTool }) {
+    /**
+     * Runs one turn. `runTool(name, args)` performs an action and returns a short result.
+     * `about` is what the person wrote, without labels. `proceed` may be a promise that says whether to answer at all.
+     */
+    async chat({ chatId, language, weeb, isGroup = false, text, about = text, proceed = true, media, runTool }) {
       const history = histories.get(chatId) ?? []
       const turn = [{ type: 'user_input', content: [...media, { type: 'text', text }] }]
       let reply = ''
@@ -219,13 +222,15 @@ If you can't tell, it is true.`,
         const interaction = await askModel({
           // Chats are not kept on Google's side for later retrieval, so the history is sent each time.
           store: false,
-          system_instruction: systemPrompt(language, Boolean(weeb?.length)),
+          system_instruction: systemPrompt(language, Boolean(weeb?.length), isGroup),
           input: [...history.flat(), ...turn],
           tools: weeb?.length ? [...tools, weebTool(weeb)] : tools,
           generation_config: { thinking_level: 'low' }
           // A turn that Nemotron started stays with it: Gemini rejects tool calls it didn't make itself.
-        }, usedNvidia || !NEEDS_GEMINI.test(text))
+        }, usedNvidia || !NEEDS_GEMINI.test(about))
         usedNvidia ||= Boolean(interaction.backup)
+        // The answer may be ready before it's clear that it's wanted. Nothing is done or remembered until then.
+        if (!await proceed) return ''
         turn.push(...interaction.steps)
         const calls = interaction.steps.filter(step => step.type === 'function_call')
         reply = interaction.output_text?.trim() ?? ''

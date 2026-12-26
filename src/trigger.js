@@ -119,6 +119,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     sender,
     // Who a command like /kick is about: the people tagged, or the author of the message it replies to.
     targets: mentions.some(id => !mine.includes(id)) ? mentions.filter(id => !mine.includes(id)) : quotedAuthor.filter(id => !mine.includes(id)),
+    quotedAuthor,
     quotedKey: context?.stanzaId && context.quotedMessage
       ? { remoteJid: chat, id: context.stanzaId, fromMe: quotedAuthor.some(id => mine.includes(id)) || isBotMessage(context.stanzaId), participant: context.participant }
       : null,

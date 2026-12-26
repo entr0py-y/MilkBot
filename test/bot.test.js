@@ -20,6 +20,7 @@ import { readStickerRequest } from '../src/shortcut.js'
 import { claimsHuman, givesAway } from '../src/secrets.js'
 import { LINES, systemPrompt } from '../src/voice.js'
 import { readCommand } from '../src/commands.js'
+import { createMemory } from '../src/memory.js'
 import { createState } from '../src/state.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
@@ -341,26 +342,64 @@ test('a downloaded video is sent, and can then become a sticker', async () => {
   assert.ok(sent[0].video)
   assert.ok(isAnimatedWebp(sent[1].sticker))
 })
-test('an untagged reply is answered only when it is meant for the bot', async () => {
-  let forBot = false, broken = false
-  const requests = [], sent = []
+test('an untagged reply is prepared at once, but only sent, acted on and remembered when it is for the bot', async () => {
+  let forBot = false, broken = false, media = 0
+  const sent = [], histories = new Map(), order = []
   const client = { interactions: { create: async request => {
-    requests.push(request)
+    if (request.response_format) { order.push('check'); await new Promise(resolve => setTimeout(resolve, 20)); return { steps: [], output_text: JSON.stringify({ for_bot: forBot }) } }
+    order.push('answer')
     if (broken) throw Object.assign(new Error('down'), { status: 400 })
-    return { steps: [], output_text: request.response_format ? JSON.stringify({ for_bot: forBot }) : 'cope' }
+    if (request.input.at(-1).content?.some(({ type }) => type === 'image')) media++
+    return { steps: [{ type: 'function_call', id: '1', name: 'send_poll', arguments: { question: 'q', options: ['a', 'b'] } }], output_text: '' }
   } } }
-  const handle = createBot({ gemini: createGemini(client), state: {} })
-  const say = addressed => handle({ chatId: 'q', request: { prompt: 'full discord type bot hai', isOwner: false, quotedText: '', attachments: [], addressed }, send: async content => { sent.push(content.text) }, download: async () => {} })
+  const handle = createBot({ gemini: createGemini(client, 4000, undefined, histories), state: {} })
+  const say = (addressed, attachments = []) => { sent.length = order.length = 0; return handle({ chatId: 'q', request: { prompt: 'full discord type bot hai', isOwner: false, quotedText: '', attachments, addressed }, send: async content => { sent.push(content) }, download: async a => a.data }) }
   await say(false)
-  assert.deepEqual([sent.length, requests.length], [0, 1])
+  assert.deepEqual([order.sort().join(), sent.length, histories.size], ['answer,check', 0, 0])
+  // Pictures wait for the check, to save the tighter limit.
+  await say(false, [file('image', photo)])
+  assert.deepEqual([order.join(), media, sent.length], ['check', 0, 0])
+  broken = true
+  await say(false)
+  assert.equal(sent.length, 0)
+  broken = false
   forBot = true
   await say(false)
-  assert.deepEqual([sent.length, requests.length], [1, 3])
+  assert.ok(sent[0].poll)
+  assert.equal(histories.size, 1)
   await say(true)
-  assert.deepEqual([sent.length, requests.length], [2, 4])
-  // If the check itself fails, it answers rather than ignoring someone.
-  broken = true
-  await assert.rejects(say(false), /down/)
+  assert.deepEqual([order.join(), sent.length], ['answer', 1])
+})
+test('chats survive a restart, expire after a week, and a damaged file is harmless', () => {
+  const store = path.join(dir, 'memory.json')
+  let now = 1e12
+  createMemory(store, () => now).set('a', [[{ type: 'user_input' }]])
+  assert.equal(createMemory(store, () => now).get('a').length, 1)
+  now += 8 * 24 * 60 * 60_000
+  assert.equal(createMemory(store, () => now).get('a'), undefined)
+  const memory = createMemory(store, () => now)
+  memory.set('b', [])
+  memory.delete('b')
+  assert.equal(createMemory(store, () => now).get('b'), undefined)
+  for (let i = 0; i < 205; i++) memory.set(`c${i}`, [])
+  assert.equal(Object.keys(JSON.parse(readFileSync(store, 'utf8'))).length, 200)
+  writeFileSync(store, '{broken')
+  assert.equal(createMemory(store).get('a'), undefined)
+  assert.equal(createMemory(store).get('toString'), undefined)
+})
+test('the AI hears who is talking in groups, and only there', async () => {
+  const seen = []
+  const client = { interactions: { create: async request => { seen.push(request); return { steps: [], output_text: 'bot: cope' } } } }
+  const sent = []
+  const say = (isGroup, extra) => createBot({ gemini: createGemini(client), state: {} })({ chatId: 'n', chat: { isGroup }, request: { prompt: 'hi', name: 'Rahul', quotedText: 'mid', quotedName: 'Aman', isOwner: false, attachments: [], ...extra }, send: async content => { sent.push(content.text) }, download: async () => {} })
+  await say(true)
+  assert.match(seen[0].input.at(-1).content[0].text, /Replying to Aman's message: "mid"\]\nRahul: hi$/)
+  assert.match(seen[0].system_instruction, /name of whoever sent it/)
+  assert.equal(sent[0], 'cope')
+  await say(false)
+  assert.doesNotMatch(seen[1].input.at(-1).content[0].text, /Rahul/)
+  await say(true, { quotedName: 'your own' })
+  assert.match(seen[2].input.at(-1).content[0].text, /Replying to your own message/)
 })
 test('plain sticker requests are recognised, anything else goes to the AI', () => {
   for (const plain of ['make it a sticker', 'Sticker', 'make this a sticker pls', 'isko sticker bana de', 'bhai iska sticker bana do na', 'convert this photo to sticker', 'ab iska sticker bnade']) {

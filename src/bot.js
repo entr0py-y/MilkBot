@@ -26,7 +26,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
   let soundCount = 0
 
   return async function handle({ chatId, request, send, download, chat, language = 'english', weeb = false }) {
-    const { prompt, isOwner, quotedText, attachments, addressed = true } = request
+    const { prompt, isOwner, quotedText, attachments, addressed = true, name = '', quotedName = '' } = request
 
     const command = prompt.toLowerCase()
     if (command === 'help' || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: help(isOwner) })
@@ -179,13 +179,15 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     }
 
     // A sticker is always answered, but a written reply without a tag may just be friends talking about the bot.
+    let forBot = true
     if (!addressed && prompt) {
       const repliedTo = quotedText ? JSON.stringify(quotedText.slice(0, 1000)) : `a ${attachments.at(-1)?.kind ?? 'message'}`
-      const forBot = await gemini.isForBot({ text: prompt, repliedTo }).catch(error => {
+      forBot = gemini.isForBot({ text: prompt, repliedTo }).catch(error => {
         console.error('Could not tell if a reply was for the bot:', error.message)
         return true
       })
-      if (!forBot) return
+      // With only text, the answer is prepared meanwhile. Media is slower and has a tighter limit, so it waits.
+      if (attachments.length && !await forBot) return
     }
 
     const collection = weebStickers.choices(chatId)
@@ -206,23 +208,30 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       return send({ sticker: labelSticker(weebStickers.read(chatId, name)) })
     }
 
+    const from = chat?.isGroup ? name : ''
     const text = [
-      quotedText && `[Replying to this message: ${JSON.stringify(quotedText.slice(0, 4000))}]`,
+      quotedText && `[Replying to ${quotedName === 'your own' ? quotedName : quotedName ? `${quotedName}'s` : 'this'} message: ${JSON.stringify(quotedText.slice(0, 4000))}]`,
       attachments.length && `[Attached: ${attachments.map(({ kind }) => kind).join(', ')}]`,
-      prompt || '[No text. They have not asked for anything yet, so react in one short line and use no tools.]'
+      `${from ? `${from}: ` : ''}${prompt || '[No text. They have not asked for anything yet, so react in one short line and use no tools.]'}`
     ].filter(Boolean).join('\n')
 
     let reply = await gemini.chat({
-      chatId, language, weeb: choices, text, media,
+      chatId, language, weeb: choices, isGroup: Boolean(chat?.isGroup), text, about: prompt, proceed: forBot, media,
       runTool: (name, args) => {
         if (!Object.hasOwn(actions, name)) throw new Error(`Unknown tool ${name}`)
         return actions[name](args)
       }
+    }).catch(async error => {
+      // Nobody should hear about a problem with an answer that wasn't wanted.
+      if (!await forBot) return ''
+      throw error
     })
     // A reaction sticker is the whole reply.
     const oneOf = lines => lines[Math.floor(Math.random() * lines.length)]
+    // It sometimes labels its own line, like "bot: hi".
+    reply = reply.replace(/^(?:bot|me|you)\s*:\s+/i, '')
     if (claimsHuman(reply, prompt)) reply = oneOf(LINES.bot)
-    else if (givesAway(reply, prompt, systemPrompt(language, choices.length > 0))) {
+    else if (givesAway(reply, prompt, systemPrompt(language, choices.length > 0, Boolean(chat?.isGroup)))) {
       // The instructions already forbid this. This catches the times someone talks the model into it.
       reply = oneOf(LINES.nosy)
       gemini.forget(chatId)

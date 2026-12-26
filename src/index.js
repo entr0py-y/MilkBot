@@ -6,6 +6,7 @@ import { runAdmin } from './admin.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { createGemini } from './gemini.js'
+import { createMemory } from './memory.js'
 import { createState } from './state.js'
 import { evaluate, userIds } from './trigger.js'
 import { LINES } from './voice.js'
@@ -22,7 +23,7 @@ if (!config.apiKey) {
 
 const logger = pino({ level: 'error' })
 const state = createState()
-const handle = createBot({ gemini: createGemini(), state })
+const handle = createBot({ gemini: createGemini(undefined, undefined, undefined, createMemory()), state })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -37,6 +38,8 @@ const groups = new Map()
 /** Ids of what the bot sent in each chat since it started, oldest first. */
 const sentIn = new Map()
 const queues = new Map()
+/** What people call themselves on WhatsApp, by id, as far as the bot has seen since it started. */
+const names = new Recent()
 let owner = config.ownerNumber ? [`${config.ownerNumber}@s.whatsapp.net`] : []
 
 const { state: auth, saveCreds } = await useSqliteAuthState({ dbPath: path.join(DATA_DIR, 'session.db') })
@@ -197,11 +200,17 @@ async function respond(message, request) {
   }
 }
 
+/** Anyone can call themselves anything, so a name is cut down to one short plain line. */
+const cleanName = name => (name ?? '').replace(/[\p{C}\p{Zl}\p{Zp}\[\]{}<>:"`\n]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 25)
+
 sock.ev.on('messages.upsert', ({ messages }) => {
   for (const message of messages) {
     const { key } = message
     if (!message.message || sent.has(key.id) || seen.has(key.id)) continue
     if (Date.now() / 1000 - Number(message.messageTimestamp) > MAX_AGE_SECONDS) continue
+
+    const name = cleanName(message.pushName)
+    if (name && state.isGroupOn(key.remoteJid)) for (const id of userIds(key.participant, key.participantAlt)) names.set(id, name)
 
     const request = evaluate({
       key,
@@ -215,6 +224,9 @@ sock.ev.on('messages.upsert', ({ messages }) => {
     })
     if (!request) continue
     seen.set(key.id, true)
+    request.name = name
+    const quoted = request.quotedAuthor ?? []
+    request.quotedName = request.quotedKey?.fromMe ? 'your own' : quoted.map(id => names.get(id)).find(Boolean) ?? ''
 
     // One request at a time per chat, so replies stay in order.
     const next = (queues.get(key.remoteJid) ?? Promise.resolve())
