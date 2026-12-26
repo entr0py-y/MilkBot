@@ -161,12 +161,13 @@ async function respond(message, request) {
       const isAdmin = wanted => participants.some(person => person.admin && ids(person).some(id => wanted.includes(id)))
       const mine = userIds(sock.user.id, sock.user.lid)
       const find = id => participants.find(person => ids(person).includes(id))?.id
-      return { isAdmin, find, botIsAdmin: isAdmin(mine), members: participants.filter(person => !ids(person).some(id => mine.includes(id))).map(({ id }) => id) }
+      const isBoss = id => participants.some(person => ids(person).includes(id) && ids(person).some(own => owner.includes(own)))
+      return { isAdmin, isBoss, find, botIsAdmin: isAdmin(mine) }
     }
   }
   const typing = async status => {
     // No typing indicator while it is still deciding whether to answer at all.
-    if (!request.admin && request.addressed && (!isGroup(chat) || state.isGroupOn(chat))) await sock.sendPresenceUpdate(status, chat).catch(() => {})
+    if (!request.admin && request.addressed && request.allowed && (!isGroup(chat) || state.isGroupOn(chat))) await sock.sendPresenceUpdate(status, chat).catch(() => {})
   }
   const download = attachment => timed('download', sock.downloadMediaMessage(
     { key: message.key, message: attachment.message }, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }

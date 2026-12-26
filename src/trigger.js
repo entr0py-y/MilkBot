@@ -1,5 +1,5 @@
 import { jidNormalizedUser, normalizeMessageContent, proto } from 'baileys'
-import { readCommand } from './commands.js'
+import { FOR_ADMINS, readCommand } from './commands.js'
 
 const MEDIA = { imageMessage: 'image', stickerMessage: 'sticker', videoMessage: 'video', audioMessage: 'audio' }
 
@@ -14,6 +14,10 @@ function isExtraCopy(message) {
   const link = message?.messageContextInfo?.messageAssociation ?? normalizeMessageContent(message)?.messageContextInfo?.messageAssociation
   return Boolean(message?.associatedChildMessage || link?.associationType) && link?.associationType !== proto.MessageAssociation.AssociationType.MEDIA_ALBUM
 }
+
+/** The text without the bot's own tag in it. */
+const withoutTag = (text, mine) =>
+  mine.reduce((rest, id) => rest.replace(`@${id.split('@')[0]}`, ''), text).replace(/\s+/g, ' ').trim()
 
 /** Ids without device numbers, so the same person always compares equal. */
 export const userIds = (...jids) => [...new Set(jids.filter(Boolean).map(jidNormalizedUser).filter(Boolean))]
@@ -60,7 +64,10 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
 
   const sender = isGroup ? userIds(key.participant, key.participantAlt) : userIds(chat, key.remoteJidAlt)
   const isOwner = Boolean(key.fromMe) || sender.some(id => owner.includes(id))
-  if (!isOwner && !(isGroup && isOpen) && !isRegistered(sender)) return null
+  const allowed = isOwner || (isGroup && isOpen) || isRegistered(sender)
+  // Whether someone is an admin is only looked up for a mod command, and later. Everything else from them is ignored.
+  const adminCommand = isGroup && isGroupOn && FOR_ADMINS.has(readCommand(withoutTag(text, mine))?.name)
+  if (!allowed && !adminCommand) return null
 
   // Private messages the bot account itself sends to other people are not for the bot. Its chat with itself is.
   if (isDirect && key.fromMe && !isSelfChat) return null
@@ -72,9 +79,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
   const repliedToBot = Boolean(context?.stanzaId) &&
     (isBotMessage(context.stanzaId) || (!key.fromMe && quotedAuthor.some(id => mine.includes(id))))
 
-  let prompt = text
-  if (mentioned) for (const id of mine) prompt = prompt.replace(`@${id.split('@')[0]}`, '')
-  prompt = prompt.replace(/\s+/g, ' ').trim()
+  const prompt = mentioned ? withoutTag(text, mine) : text.replace(/\s+/g, ' ').trim()
 
   const [, admin, rest = ''] = prompt.match(/^\/(register|unregister|registered)(?:\s+(.*))?$/i) ?? []
   if (admin && isOwner) {
@@ -104,6 +109,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
   return {
     prompt,
     isOwner,
+    allowed,
     // An untagged reply in a group may be about the bot, or meant for the others, so it still has to be judged.
     addressed: calledDirectly || mentioned || Boolean(command),
     command,

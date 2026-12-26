@@ -6,6 +6,8 @@ const ALIASES = {
   toimg: 'image', image: 'image', poll: 'poll', del: 'delete', delete: 'delete', tagall: 'tagall', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
+/** Commands a group's admins may use even when the owner never registered them. */
+export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const LINK = /https?:\/\/[^\s<>"]+/i
@@ -32,24 +34,27 @@ const duration = seconds => {
 
 /** Runs a slash command. None of these use the AI. */
 export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendVideo, sendPoll, search, fetchSound, fetchReel, mode, state }) {
-  const { attachments, quotedText, isOwner, sender, quotedKey, targets = [] } = request
+  const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
+  // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
+  if (!allowed && !(await chat.group()).isAdmin(sender)) return
+
   const say = text => send({ text })
   const link = (args.match(LINK) ?? quotedText.match(LINK))?.[0]
   const sendAudio = async (data, max) => send({ audio: await toOpus(data, { max }), mimetype: 'audio/ogg; codecs=opus', ptt: false })
 
   const tag = id => `@${id.split('@')[0]}`
-  /** Runs a mod command after every check: the owner asked, it's a group, the bot is an admin, and the targets are fair game. */
+  /** Runs a mod command after every check: an admin or the owner asked, it's a group, the bot is an admin, and the targets are fair game. */
   const moderate = async ({ needsTargets = true, sparesAdmins = false }, act) => {
-    if (!isOwner) return say(LINES.ownerOnly)
     if (!chat.isGroup) return say(LINES.groupsOnly)
+    const group = await chat.group()
+    if (!isOwner && !group.isAdmin(sender)) return say(LINES.adminsOnly)
     if (needsTargets && !targets.length) return say(LINES.modWho(word))
     if (targets.length > MAX_TARGETS && needsTargets) return say(LINES.tooMany)
-    const group = await chat.group()
     if (!group.botIsAdmin) return say(LINES.needAdminMod)
     if (!needsTargets) return act()
     for (const id of targets) {
       const member = group.find(id)
-      const text = !member ? LINES.notHere(tag(id)) : sparesAdmins && group.isAdmin([id]) ? LINES.isAdmin(tag(id)) : await act(member, tag(id))
+      const text = !member ? LINES.notHere(tag(id)) : !isOwner && group.isBoss(id) ? LINES.notTheBoss : sparesAdmins && group.isAdmin([id]) ? LINES.isAdmin(tag(id)) : await act(member, tag(id))
       await send({ text, mentions: [id] })
     }
   }
@@ -71,7 +76,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       const status = await chat.changeMember(person, 'add')
       await say((LINES.added[status] ?? LINES.added.other)(`+${number}`))
     }),
-    // A third warning never kicks by itself. That stays the owner's call.
+    // A third warning never kicks by itself. That stays a person's call.
     warn: () => moderate({ sparesAdmins: true }, async (member, who) => LINES.warned(who, state.warn(chatId, member))),
     unwarn: () => moderate({}, async (member, who) => { state.clearWarnings(chatId, member); return LINES.unwarned(who) }),
     promote: () => moderate({}, change('promote', LINES.promoted)),
@@ -122,10 +127,9 @@ export async function runCommand({ command: { name, word = name, args }, request
     },
     async tagall() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
-      const group = await chat.group()
-      if (!isOwner && !group.isAdmin(sender)) return say(LINES.adminsOnly)
-      const tags = group.members.map(id => `@${id.split('@')[0]}`).join(' ')
-      await send({ text: args ? `${args}\n\n${tags}` : tags, mentions: group.members })
+      if (!isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.adminsOnly)
+      // WhatsApp's own @all: one tag that notifies everyone, instead of a wall of names.
+      await send({ text: args ? `@all ${args}` : '@all', mentionAll: true })
     },
     async info() {
       const group = chat.isGroup ? await chat.group() : null

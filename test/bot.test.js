@@ -473,7 +473,7 @@ function commandSetup({ admins = [], botIsAdmin = false } = {}) {
   })
   const chat = {
     isGroup: true, remove: async key => { removed.push(key.id) }, lastSent: count => ['c', 'b', 'a'].slice(0, count).map(id => ({ id, fromMe: true })),
-    group: async () => ({ isAdmin: ids => ids.some(id => admins.includes(id)), botIsAdmin, members: ['1@lid', '2@lid'] })
+    group: async () => ({ isAdmin: ids => ids.some(id => admins.includes(id)), botIsAdmin })
   }
   const run = async (prompt, request = {}) => { sent.length = 0; await handle({ chatId: 'c', chat, request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['me@lid'], quotedText: '', attachments: [], ...request }, send: async content => { sent.push(content) }, download: async a => a.data }); return sent }
   return { run, removed }
@@ -509,7 +509,8 @@ test('delete and tagall respect who is an admin', async () => {
   const strong = commandSetup({ admins: ['me@lid'], botIsAdmin: true })
   await strong.run('/delete', theirs)
   assert.deepEqual(strong.removed, ['x1'])
-  assert.deepEqual((await strong.run('/tagall wake up'))[0].mentions, ['1@lid', '2@lid'])
+  assert.deepEqual(await strong.run('/tagall wake up'), [{ text: '@all wake up', mentionAll: true }])
+  assert.deepEqual(await strong.run('/tagall', { isOwner: true }), [{ text: '@all', mentionAll: true }])
   const outsider = commandSetup({ botIsAdmin: true })
   await outsider.run('/delete', theirs)
   assert.equal(outsider.removed.length, 0)
@@ -518,6 +519,7 @@ test('help shows owner commands only to the owner, in lines that fit a phone', a
   const { run } = commandSetup()
   const friend = (await run('/help'))[0].text, owner = (await run('/help', { isOwner: true }))[0].text
   assert.doesNotMatch(friend, /register/)
+  assert.match(friend, /remove @someone/)
   assert.match(owner, /register weebmode/)
   for (const line of owner.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
 })
@@ -536,7 +538,7 @@ test('info shows the settings of this chat, and nothing about how it works', asy
   assert.doesNotMatch(await info({}, { isGroup: false }), /admin|who can/)
   assert.doesNotMatch(sent.join(' '), /gemini|nemotron|nvidia|model/i)
 })
-test('mod commands work for the owner only, spare admins, and never kick by themselves', async () => {
+test('mod commands work for admins and the owner, spare admins and the owner, and never kick by themselves', async () => {
   const sent = [], done = []
   let botIsAdmin = true, status = '200'
   const state = createState(path.join(dir, 'mod.json'))
@@ -544,14 +546,20 @@ test('mod commands work for the owner only, spare admins, and never kick by them
   const handle = createBot({ gemini: createGemini(client), state })
   const chat = {
     isGroup: true, changeMember: async (id, action) => { done.push(`${action} ${id}`); return status }, findNumber: async number => number === '919876543210' || number === '447911123456' ? `${number}@s.whatsapp.net` : null, setMuted: async on => { done.push(`muted ${on}`) },
-    group: async () => ({ botIsAdmin, isAdmin: ids => ids.includes('admin@lid'), find: id => ['a@lid', 'admin@lid'].includes(id) ? id : undefined, members: [] })
+    group: async () => ({ botIsAdmin, isAdmin: ids => ids.includes('admin@lid'), isBoss: id => id === 'boss@lid', find: id => ['a@lid', 'admin@lid', 'boss@lid'].includes(id) ? id : undefined })
   }
-  const run = async (prompt, targets = ['a@lid'], isOwner = true) => {
+  const run = async (prompt, targets = ['a@lid'], isOwner = true, sender = ['admin@lid'], allowed = true) => {
     sent.length = done.length = 0
-    await handle({ chatId: 'g', chat, request: { prompt, command: readCommand(prompt), isOwner, sender: ['admin@lid'], targets, quotedText: '', attachments: [] }, send: async content => { sent.push(content.text) }, download: async () => {} })
+    await handle({ chatId: 'g', chat, request: { prompt, command: readCommand(prompt), isOwner, sender, allowed, targets, quotedText: '', attachments: [] }, send: async content => { sent.push(content.text) }, download: async () => {} })
     return [done.join(), sent.join()]
   }
-  for (const name of ['add 9876543210', 'remove', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute']) assert.deepEqual(await run(`/${name}`, ['a@lid'], false), ['', LINES.ownerOnly], name)
+  for (const name of ['add 9876543210', 'remove', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute']) {
+    assert.deepEqual(await run(`/${name}`, ['a@lid'], false, ['friend@lid']), ['', LINES.adminsOnly], name)
+    // Someone who isn't registered and isn't an admin is ignored without a word.
+    assert.deepEqual(await run(`/${name}`, ['a@lid'], false, ['stranger@lid'], false), ['', ''], name)
+  }
+  assert.equal((await run('/kick', ['a@lid'], false, ['admin@lid'], false))[0], 'remove a@lid')
+  for (const name of ['kick', 'warn', 'demote']) assert.deepEqual(await run(`/${name}`, ['boss@lid'], false), ['', LINES.notTheBoss], name)
   assert.equal((await run('/kick @a'))[0], 'remove a@lid')
   assert.deepEqual(await run('/kick', []), ['', LINES.modWho('kick')])
   assert.equal((await run('/kick', ['admin@lid']))[0], '')

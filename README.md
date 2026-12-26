@@ -32,7 +32,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 
 ## Commands
 
-`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner also has `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`, which the AI cannot reach. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
+`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner and the group's admins also have `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`. The AI cannot reach these, and they never touch the owner. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
 
 ## Weeb mode
 

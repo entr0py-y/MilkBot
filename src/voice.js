@@ -71,12 +71,7 @@ const HELP = `*🎨 STICKERS*
 \`/tagall\` admins only
 \`/info\` my settings here
 
-*💬 OR JUST TALK*
-> tag me, reply to me or dm me
-> send a sticker, get one back
-> "sticker with vine boom"`
-
-const OWNER_HELP = `*🔨 MOD (only you)*
+*🔨 GROUP ADMINS*
 \`/add 9876543210\` adds that number
 \`/remove @someone\` kicks them out
 \`/warn @someone\` counts warnings
@@ -87,7 +82,12 @@ const OWNER_HELP = `*🔨 MOD (only you)*
 \`/unmute\` everyone can again
 > or reply to their message. i need to be admin
 
-*👑 SETUP (only you)*
+*💬 OR JUST TALK*
+> tag me, reply to me or dm me
+> send a sticker, get one back
+> "sticker with vine boom"`
+
+const OWNER_HELP = `*👑 SETUP (only you)*
 \`/register\` i talk in this group
 \`/register hinglish\` or \`english\`
 \`/register weebmode=on\` or \`off\`
@@ -97,7 +97,7 @@ const OWNER_HELP = `*🔨 MOD (only you)*
 
 > tag me with: everyone on, everyone off, forget`
 
-/** The owner's commands are only shown to the owner. */
+/** The setup commands are only shown to the owner. */
 export const help = isOwner => isOwner ? `${HELP}\n\n${OWNER_HELP}` : HELP
 
 export const LINES = {
@@ -128,7 +128,7 @@ export const LINES = {
     ...(isGroup ? [`who can use me: *${open ? 'everyone' : 'registered people only'}*`, `am i admin: *${isAdmin ? 'yes' : 'no'}*`] : []),
     `awake for: *${uptime}*`
   ].join('\n'),
-  ownerOnly: 'nice try. boss only',
+  notTheBoss: "that's my boss. absolutely not",
   modWho: command => `who. tag them or reply to their message with /${command}`,
   tooMany: 'max 5 people at once',
   needAdminMod: 'make me admin first',
@@ -144,7 +144,7 @@ export const LINES = {
     other: who => `whatsapp won't let me add ${who}`
   },
   kicked: who => `${who} is gone. moment of silence. ok done`,
-  warned: (who, count) => count >= 3 ? `${who} warning ${count}. that's enough for a /kick, boss` : `${who} warning ${count} of 3. behave`,
+  warned: (who, count) => count >= 3 ? `${who} warning ${count}. that's enough for a /remove` : `${who} warning ${count} of 3. behave`,
   unwarned: who => `${who} has a clean record again`,
   promoted: who => `${who} is admin now. don't let it get to your head`,
   demoted: who => `${who} is a peasant again`,

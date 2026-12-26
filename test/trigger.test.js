@@ -156,3 +156,13 @@ test('mod targets are who is tagged, or who was replied to, never the bot', () =
   assert.deepEqual(targets('/kick', { stanzaId: 'Q', participant: '444@lid', quotedMessage: { conversation: 'x' } }), ['444@lid'])
   assert.deepEqual(targets('/kick', { stanzaId: 'Q', participant: '999@lid', quotedMessage: { conversation: 'x' } }), [])
 })
+test('an unregistered person only gets through with a mod command, marked for an admin check', () => {
+  const get = (conversation, over = {}) => run({ key: other, message: { conversation }, owner, ...over })
+  assert.equal(get('/mute').allowed, false)
+  assert.equal(get('/mute').isOwner, false)
+  for (const conversation of ['hi', '/song x', '/sticker', '/download https://a.b', '/info', '/register']) assert.equal(get(conversation), null, conversation)
+  assert.equal(run({ key: other, message: text('@999 hello', tagMe), owner }), null)
+  assert.equal(get('/mute', { isGroupOn: false }), null)
+  assert.equal(get('/mute', { key: { remoteJid: '555@lid', fromMe: false } }), null)
+  assert.equal(get('/mute', { key: { ...other, participant: '777@lid' } }).allowed, true)
+})
