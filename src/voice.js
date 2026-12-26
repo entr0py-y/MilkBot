@@ -94,6 +94,7 @@ const HELP = `*🎨 STICKERS*
 
 *👥 GROUP*
 \`/poll goa or manali? | goa | manali\`
+\`/pick 3 clowns\` tags 3 random people
 \`/delete\` reply to a message
 \`/delete 5\` my last 5 messages
 \`/tagall\` admins only
@@ -145,6 +146,21 @@ export const LINES = {
   noAudio: 'reply to a video or voice note, or give me a video link',
   noSticker: 'reply to a sticker with /image',
   pollHow: 'like this: /poll goa or manali? | goa | manali',
+  pickHow: 'pick what. like /pick 3 clowns',
+  pickMax: max => `max ${max} at once. that's not picking, that's a census`,
+  pickNobody: "there's nobody here to pick",
+  pickedOne: [
+    ({ what, who }) => `the ${what} in this group is ${who}`,
+    ({ what, who }) => `${what}? ${who}. next question`,
+    ({ what, who }) => `did a full investigation. the ${what} here is ${who}`,
+    ({ what, who }) => `${who} is the ${what} here. act surprised`
+  ],
+  pickedMany: [
+    ({ count, what, who }) => `the ${count} ${what} in this group are ${who}`,
+    ({ count, what, who }) => `${count} ${what} spotted: ${who}. no appeals`,
+    ({ count, what, who }) => `did a full investigation. the ${count} ${what} here are ${who}`,
+    ({ count, what, who }) => `${who}. that's the ${count} ${what} of this group, act surprised`
+  ],
   findHow: kind => kind === 'song' ? 'which one. like /song stolen from each other' : 'which one. like /sound vine boom',
   notFound: "couldn't find that one",
   deleteHow: 'reply to the message with /delete, or /delete 5 for my last 5',

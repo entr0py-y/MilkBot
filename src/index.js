@@ -185,7 +185,8 @@ async function respond(message, request) {
       const mine = userIds(sock.user.id, sock.user.lid)
       const find = id => participants.find(person => ids(person).includes(id))?.id
       const isBoss = id => participants.some(person => ids(person).includes(id) && ids(person).some(own => owner.includes(own)))
-      return { isAdmin, isBoss, find, botIsAdmin: isAdmin(mine) }
+      const members = participants.filter(person => !ids(person).some(id => mine.includes(id))).map(({ id }) => id)
+      return { isAdmin, isBoss, find, members, botIsAdmin: isAdmin(mine) }
     }
   }
   const typing = async status => {

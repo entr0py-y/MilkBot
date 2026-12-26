@@ -489,6 +489,33 @@ test('commands do their job without the AI', async () => {
   assert.match((await run('/poll goa'))[0].text, /like this/)
   assert.ok((await run('/ping'))[0].text)
 })
+test('pick tags the right number of different random members', async () => {
+  const sent = [], members = ['a@lid', 'b@lid', 'c@lid', 'd@lid']
+  const handle = createBot({ gemini: createGemini({ interactions: { create: async () => { throw new Error('the AI was asked') } } }), state: { isOpen: () => false } })
+  const pick = async (args, isGroup = true) => {
+    const prompt = `/pick${args}`
+    await handle({ chatId: 'k', chat: { isGroup, group: async () => ({ members }) }, request: { prompt, command: readCommand(prompt), isOwner: false, sender: [], quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
+    return sent.at(-1)
+  }
+  const seen = new Set()
+  for (let i = 0; i < 60; i++) {
+    const { text, mentions } = await pick(' 3 man')
+    assert.equal(new Set(mentions).size, 3)
+    assert.match(text, /3 man/)
+    for (const id of mentions) { assert.ok(text.includes(`@${id.split('@')[0]}`)); seen.add(id) }
+  }
+  assert.equal(seen.size, 4)
+  const one = await pick(' a 90s kid')
+  assert.equal(one.mentions.length, 1)
+  assert.match(one.text, /(?<!a )90s kid/)
+  // Asking for more than there are picks everyone, and says the real number.
+  const all = await pick(' 9 clowns')
+  assert.equal(all.mentions.length, 4)
+  assert.match(all.text, /4 clowns/)
+  for (const args of ['', ' 3', ' 0 clowns']) assert.deepEqual(await pick(args), { text: LINES.pickHow })
+  assert.deepEqual(await pick(' 50 clowns'), { text: LINES.pickMax(10) })
+  assert.deepEqual(await pick(' 3 man', false), { text: LINES.groupsOnly })
+})
 test('delete and tagall respect who is an admin', async () => {
   const mine = { quotedKey: { id: 'bot1', fromMe: true } }, theirs = { quotedKey: { id: 'x1', fromMe: false, participant: '1@lid' } }
   const plain = commandSetup()
@@ -632,20 +659,23 @@ test('Gemini chats, Nemotron judges who a reply is for and steps in at the limit
   } finally { config.models.chat = before }
 })
 test('a sticker follows a line now and then, with plain replies in between, and goodbyes always get one', async () => {
-  const folder = path.join(dir, 'weeb'), sent = []
+  const folder = path.join(dir, 'weeb'), sent = [], quotes = []
   let line = 'cope', fits = true
   const client = { interactions: { create: async request => request.response_format ? { steps: [], output_text: JSON.stringify({ why: '', fits }) } : ({ steps: [{ type: 'function_call', id: '1', name: 'react_with_sticker', arguments: { line, sticker: request.tools.find(({ name }) => name === 'react_with_sticker').parameters.properties.sticker.enum[0] } }], output_text: '' }) } }
   const handle = createBot({ gemini: createGemini(client), state: {}, weebStickers: createWeebStickers(folder) })
-  const say = async () => { sent.length = 0; await handle({ chatId: 'm', weeb: true, request: { prompt: 'im bored', isOwner: true, quotedText: '', attachments: [] }, send: async content => { sent.push(Object.keys(content)[0]) }, download: async () => {} }); return sent.join() }
+  const say = async () => { sent.length = quotes.length = 0; await handle({ chatId: 'm', weeb: true, request: { prompt: 'im bored', isOwner: true, quotedText: '', attachments: [] }, send: async (content, { quote = true } = {}) => { sent.push(Object.keys(content)[0]); quotes.push(quote) }, download: async () => {} }); return sent.join() }
   const random = Math.random
   try {
     Math.random = () => 0.1
     const said = []
     for (let i = 0; i < 9; i++) said.push(await say())
+    // Only the line replies to the message. The sticker just follows it.
+    assert.deepEqual(quotes, [true, false])
     // Text comes first, and an eager AI still can't send stickers back to back.
     assert.deepEqual(said, ['text,sticker', 'text', 'text', 'text', 'text,sticker', 'text', 'text', 'text', 'text,sticker'])
     line = ''
     assert.equal(await say(), 'sticker')
+    assert.deepEqual(quotes, [true])
     fits = false
     assert.equal(await say(), 'sticker')
     // Without a clear yes, only the line goes out.

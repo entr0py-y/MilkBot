@@ -1,15 +1,17 @@
+import { randomInt } from 'node:crypto'
 import { toOpus, toPicture } from './media.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
-  toimg: 'image', image: 'image', poll: 'poll', del: 'delete', delete: 'delete', tagall: 'tagall', ping: 'ping', info: 'info', help: 'help',
+  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', del: 'delete', delete: 'delete', tagall: 'tagall', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
 export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
+const MAX_PICKED = 10
 const LINK = /https?:\/\/[^\s<>"]+/i
 const VARIANT = /remix|cover|lo-?fi|slowed|reverb|sped|karaoke|8-?bit|instrumental|piano|nightcore/i
 
@@ -30,6 +32,17 @@ const duration = seconds => {
   const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24)
   if (days) return `${days}d ${hours % 24}h`
   return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`
+}
+
+/** Reads "3 man" into { count: 3, what: 'man' }. Without a number it's one person, and "a clown" is just "clown". */
+function readPick(args) {
+  const [, count, what] = args.replace(/\s+/g, ' ').trim().match(/^(?:(\d+) )?(?:(?:an?|the) )?(.*)$/i)
+  return { count: Number(count ?? 1), what: /^\d*$/.test(what) ? '' : what.slice(0, 60).trim() }
+}
+
+const pickRandom = (list, count) => {
+  const left = [...list]
+  return Array.from({ length: Math.min(count, left.length) }, () => left.splice(randomInt(left.length), 1)[0])
 }
 
 /** Runs a slash command. None of these use the AI. */
@@ -109,6 +122,18 @@ export async function runCommand({ command: { name, word = name, args }, request
       const [question, ...options] = args.split('|').map(part => part.trim()).filter(Boolean)
       if (new Set(options).size < 2) return say(LINES.pollHow)
       await sendPoll({ question, options })
+    },
+    async pick() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const { count, what } = readPick(args)
+      if (!what || !count) return say(LINES.pickHow)
+      if (count > MAX_PICKED) return say(LINES.pickMax(MAX_PICKED))
+      const picked = pickRandom((await chat.group()).members, count)
+      if (!picked.length) return say(LINES.pickNobody)
+      const tags = picked.map(tag)
+      const who = tags.length > 1 ? `${tags.slice(0, -1).join(', ')} and ${tags.at(-1)}` : tags[0]
+      const lines = picked.length > 1 ? LINES.pickedMany : LINES.pickedOne
+      await send({ text: lines[randomInt(lines.length)]({ count: picked.length, what, who }), mentions: picked })
     },
     async delete() {
       const count = Math.min(Number(args.match(/^\d+$/)?.[0] ?? 0), MAX_DELETE)

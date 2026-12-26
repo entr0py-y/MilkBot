@@ -130,7 +130,8 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         if (!fits && said) { weebStickers.answeredInText(chatId); reacted = true; return 'Line sent.' }
         // A goodbye still deserves an answer, so it falls back to the plainest one.
         const picture = labelSticker(weebStickers.read(chatId, fits || !choices.some(({ name }) => name === 'peace-sign') ? sticker : 'peace-sign'))
-        await send({ sticker: picture })
+        // The line above already replied to the message, so the sticker just follows it. On its own, the sticker is the reply.
+        await send({ sticker: picture }, { quote: !said })
         reacted = true
         return 'Sticker sent.'
       },
