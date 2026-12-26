@@ -3,9 +3,11 @@ import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
-  toimg: 'image', image: 'image', poll: 'poll', del: 'delete', delete: 'delete', tagall: 'tagall', ping: 'ping', help: 'help'
+  toimg: 'image', image: 'image', poll: 'poll', del: 'delete', delete: 'delete', tagall: 'tagall', ping: 'ping', info: 'info', help: 'help',
+  kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 const MAX_DELETE = 20
+const MAX_TARGETS = 5
 const LINK = /https?:\/\/[^\s<>"]+/i
 const VARIANT = /remix|cover|lo-?fi|slowed|reverb|sped|karaoke|8-?bit|instrumental|piano|nightcore/i
 
@@ -13,7 +15,7 @@ const VARIANT = /remix|cover|lo-?fi|slowed|reverb|sped|karaoke|8-?bit|instrument
 export function readCommand(prompt) {
   const [, word, args = ''] = prompt.match(/^\/([a-z0-9]+)(?:\s+(.*))?$/is) ?? []
   const name = word && Object.hasOwn(ALIASES, word.toLowerCase()) ? ALIASES[word.toLowerCase()] : null
-  return name ? { name, args: args.trim() } : null
+  return name ? { name, word: word.toLowerCase(), args: args.trim() } : null
 }
 
 /** The best match without asking the AI: the first result, but originals before remixes nobody asked for. */
@@ -22,14 +24,60 @@ const best = (results, kind, query) => {
   return (VARIANT.test(query) ? null : fitting.find(({ title }) => !VARIANT.test(title))) ?? fitting[0]
 }
 
+const duration = seconds => {
+  const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24)
+  if (days) return `${days}d ${hours % 24}h`
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`
+}
+
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendVideo, sendPoll, search, fetchSound, fetchReel }) {
-  const { attachments, quotedText, isOwner, sender, quotedKey } = request
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendVideo, sendPoll, search, fetchSound, fetchReel, mode, state }) {
+  const { attachments, quotedText, isOwner, sender, quotedKey, targets = [] } = request
   const say = text => send({ text })
   const link = (args.match(LINK) ?? quotedText.match(LINK))?.[0]
   const sendAudio = async (data, max) => send({ audio: await toOpus(data, { max }), mimetype: 'audio/ogg; codecs=opus', ptt: false })
 
+  const tag = id => `@${id.split('@')[0]}`
+  /** Runs a mod command after every check: the owner asked, it's a group, the bot is an admin, and the targets are fair game. */
+  const moderate = async ({ needsTargets = true, sparesAdmins = false }, act) => {
+    if (!isOwner) return say(LINES.ownerOnly)
+    if (!chat.isGroup) return say(LINES.groupsOnly)
+    if (needsTargets && !targets.length) return say(LINES.modWho(word))
+    if (targets.length > MAX_TARGETS && needsTargets) return say(LINES.tooMany)
+    const group = await chat.group()
+    if (!group.botIsAdmin) return say(LINES.needAdminMod)
+    if (!needsTargets) return act()
+    for (const id of targets) {
+      const member = group.find(id)
+      const text = !member ? LINES.notHere(tag(id)) : sparesAdmins && group.isAdmin([id]) ? LINES.isAdmin(tag(id)) : await act(member, tag(id))
+      await send({ text, mentions: [id] })
+    }
+  }
+  const change = (action, line) => async (member, who) => await chat.changeMember(member, action) === '200' ? line(who) : LINES.refused(who)
+
   const commands = {
+    kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
+      const text = await change('remove', LINES.kicked)(member, who)
+      state.clearWarnings(chatId, member)
+      return text
+    }),
+    add: () => moderate({ needsTargets: false }, async () => {
+      const typed = args.replace(/\D/g, '')
+      // A bare 10 digit mobile number is taken as Indian.
+      const number = /^[6-9]\d{9}$/.test(typed) ? `91${typed}` : typed
+      if (number.length < 8 || number.length > 15) return say(LINES.addHow)
+      const person = await chat.findNumber(number)
+      if (!person) return say(LINES.notOnWhatsApp)
+      const status = await chat.changeMember(person, 'add')
+      await say((LINES.added[status] ?? LINES.added.other)(`+${number}`))
+    }),
+    // A third warning never kicks by itself. That stays the owner's call.
+    warn: () => moderate({ sparesAdmins: true }, async (member, who) => LINES.warned(who, state.warn(chatId, member))),
+    unwarn: () => moderate({}, async (member, who) => { state.clearWarnings(chatId, member); return LINES.unwarned(who) }),
+    promote: () => moderate({}, change('promote', LINES.promoted)),
+    demote: () => moderate({}, change('demote', LINES.demoted)),
+    mute: () => moderate({ needsTargets: false }, async () => { await chat.setMuted(true); await say(LINES.muted) }),
+    unmute: () => moderate({ needsTargets: false }, async () => { await chat.setMuted(false); await say(LINES.unmuted) }),
     async sticker() {
       if (!findVisual()) return say(LINES.noPicture)
       await makeSticker({ source: 'attached', caption: args, sound: 'none' })
@@ -78,6 +126,10 @@ export async function runCommand({ command: { name, args }, request, chatId, sen
       if (!isOwner && !group.isAdmin(sender)) return say(LINES.adminsOnly)
       const tags = group.members.map(id => `@${id.split('@')[0]}`).join(' ')
       await send({ text: args ? `${args}\n\n${tags}` : tags, mentions: group.members })
+    },
+    async info() {
+      const group = chat.isGroup ? await chat.group() : null
+      await say(LINES.info({ ...mode, isGroup: chat.isGroup, isAdmin: group?.botIsAdmin, uptime: duration(process.uptime()) }))
     },
     ping: () => say(LINES.ping)
   }

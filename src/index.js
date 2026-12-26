@@ -144,13 +144,24 @@ async function respond(message, request) {
       await sock.sendMessage(chat, { delete: key })
       if (sentIn.has(chat)) sentIn.set(chat, sentIn.get(chat).filter(id => id !== key.id))
     },
+    /** Adds, removes, promotes or demotes one person. Returns WhatsApp's status, where 200 means done. */
+    async changeMember(id, action) {
+      if (!state.isGroupOn(chat)) return ''
+      const [result] = await sock.groupParticipantsUpdate(chat, [id], action)
+      return String(result?.status ?? '')
+    },
+    findNumber,
+    async setMuted(on) {
+      if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
+    },
     async group() {
       // Always fresh, because someone may just have become an admin.
       const { participants } = await sock.groupMetadata(chat)
       const ids = person => userIds(person.id, person.lid, person.phoneNumber)
       const isAdmin = wanted => participants.some(person => person.admin && ids(person).some(id => wanted.includes(id)))
       const mine = userIds(sock.user.id, sock.user.lid)
-      return { isAdmin, botIsAdmin: isAdmin(mine), members: participants.filter(person => !ids(person).some(id => mine.includes(id))).map(({ id }) => id) }
+      const find = id => participants.find(person => ids(person).includes(id))?.id
+      return { isAdmin, find, botIsAdmin: isAdmin(mine), members: participants.filter(person => !ids(person).some(id => mine.includes(id))).map(({ id }) => id) }
     }
   }
   const typing = async status => {

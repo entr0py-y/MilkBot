@@ -5,6 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { isAnimatedWebp } from 'baileys'
 import sharp from 'sharp'
+import { captionSvg } from './caption.js'
 
 const run = promisify(execFile)
 const SIZE = 512
@@ -37,32 +38,7 @@ async function ffmpeg(input, args, extension, inputArgs = []) {
   }
 }
 
-const escapeXml = text => text.replace(/[<>&'"]/g, char => `&#${char.charCodeAt(0)};`)
-
-/** Meme-style caption along the bottom, as a transparent 512x512 PNG. */
-async function captionLayer(caption) {
-  const text = caption.trim().slice(0, 80)
-  const fontSize = text.length <= 14 ? 72 : text.length <= 36 ? 54 : 40
-  const perLine = Math.floor((SIZE - 32) / (fontSize * 0.52))
-  const lines = []
-  for (const word of text.split(/\s+/)) {
-    const last = lines.at(-1)
-    if (last !== undefined && `${last} ${word}`.length <= perLine) lines[lines.length - 1] = `${last} ${word}`
-    else lines.push(word)
-  }
-  const step = fontSize * 1.08
-  const first = SIZE - 24 - (lines.length - 1) * step
-  const rows = lines.map((line, index) => {
-    const squeeze = line.length > perLine ? ` textLength="${SIZE - 32}" lengthAdjust="spacingAndGlyphs"` : ''
-    return `<text x="256" y="${first + index * step}"${squeeze}>${escapeXml(line)}</text>`
-  })
-  return sharp(Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}">
-      <g font-family="Impact, Arial Black, sans-serif" font-size="${fontSize}" text-anchor="middle"
-         fill="#fff" stroke="#000" stroke-width="${fontSize / 7}" stroke-linejoin="round" paint-order="stroke">${rows.join('')}</g>
-    </svg>`
-  )).png().toBuffer()
-}
+const captionLayer = caption => sharp(Buffer.from(captionSvg(caption))).png().toBuffer()
 
 async function encode(render, limit) {
   let output

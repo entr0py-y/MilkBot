@@ -149,7 +149,8 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendVideo: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchReel
+          sendVideo: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchReel, state,
+          mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
         console.error(`/${request.command.name} failed:`, error.message)

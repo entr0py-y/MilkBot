@@ -61,7 +61,7 @@ const HELP = `*🎨 STICKERS*
 *🎬 MEDIA*
 \`/download\` link to video
 \`/audio\` video to sound
-\`/song tum hi ho\` 30 sec of it
+\`/song stolen from each other\` 30 sec of it
 \`/sound vine boom\` meme sounds
 
 *👥 GROUP*
@@ -69,13 +69,25 @@ const HELP = `*🎨 STICKERS*
 \`/delete\` reply to a message
 \`/delete 5\` my last 5 messages
 \`/tagall\` admins only
+\`/info\` my settings here
 
 *💬 OR JUST TALK*
 > tag me, reply to me or dm me
 > send a sticker, get one back
 > "sticker with vine boom"`
 
-const OWNER_HELP = `*👑 ONLY YOU*
+const OWNER_HELP = `*🔨 MOD (only you)*
+\`/add 9876543210\` adds that number
+\`/remove @someone\` kicks them out
+\`/warn @someone\` counts warnings
+\`/unwarn @someone\` clears them
+\`/promote @someone\` makes admin
+\`/demote @someone\` removes admin
+\`/mute\` only admins can text
+\`/unmute\` everyone can again
+> or reply to their message. i need to be admin
+
+*👑 SETUP (only you)*
 \`/register\` i talk in this group
 \`/register hinglish\` or \`english\`
 \`/register weebmode=on\` or \`off\`
@@ -100,7 +112,7 @@ export const LINES = {
   noAudio: 'reply to a video or voice note, or give me a link',
   noSticker: 'reply to a sticker with /image',
   pollHow: 'like this: /poll goa or manali? | goa | manali',
-  findHow: kind => kind === 'song' ? 'which one. like /song tum hi ho' : 'which one. like /sound vine boom',
+  findHow: kind => kind === 'song' ? 'which one. like /song stolen from each other' : 'which one. like /sound vine boom',
   notFound: "couldn't find that one",
   deleteHow: 'reply to the message with /delete, or /delete 5 for my last 5',
   nothingToDelete: 'nothing of mine to delete here',
@@ -109,6 +121,35 @@ export const LINES = {
   needAdmin: 'make me admin first, then i can delete that',
   adminsOnly: 'admins only',
   groupsOnly: "that's for groups",
+  info: ({ language, weeb, open, isGroup, isAdmin, uptime }) => [
+    `*⚙️ ${isGroup ? 'THIS GROUP' : 'THIS CHAT'}*`,
+    `language: *${language}*`,
+    `weeb mode: *${weeb ? 'on' : 'off'}*`,
+    ...(isGroup ? [`who can use me: *${open ? 'everyone' : 'registered people only'}*`, `am i admin: *${isAdmin ? 'yes' : 'no'}*`] : []),
+    `awake for: *${uptime}*`
+  ].join('\n'),
+  ownerOnly: 'nice try. boss only',
+  modWho: command => `who. tag them or reply to their message with /${command}`,
+  tooMany: 'max 5 people at once',
+  needAdminMod: 'make me admin first',
+  notHere: who => `${who} isn't even here`,
+  isAdmin: who => `${who} is an admin. /demote them first`,
+  refused: who => `whatsapp won't let me do that to ${who}`,
+  addHow: 'give me a number. like /add 9876543210, with country code if not indian',
+  added: {
+    200: who => `${who} is in. be nice for five minutes`,
+    403: who => `${who} doesn't let people add them. send them the group link`,
+    408: who => `${who} left recently, so whatsapp won't let me. send them the group link`,
+    409: who => `${who} is already here`,
+    other: who => `whatsapp won't let me add ${who}`
+  },
+  kicked: who => `${who} is gone. moment of silence. ok done`,
+  warned: (who, count) => count >= 3 ? `${who} warning ${count}. that's enough for a /kick, boss` : `${who} warning ${count} of 3. behave`,
+  unwarned: who => `${who} has a clean record again`,
+  promoted: who => `${who} is admin now. don't let it get to your head`,
+  demoted: who => `${who} is a peasant again`,
+  muted: 'shhh. only admins can text now',
+  unmuted: 'ok you can all yap again',
   ping: 'alive. unfortunately for you',
   noPicture: 'send a pic, gif or video first',
   tooBig: "that file's over 16 mb. send a smaller one",

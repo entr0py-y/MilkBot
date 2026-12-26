@@ -140,7 +140,7 @@ test('replies to the bot count even after a restart, but not replies to others',
 })
 test('commands need no tag, but still need a registered group and an allowed person', () => {
   const key = { ...other, participant: '777@lid' }, message = { conversation: '/download https://a.b' }
-  assert.deepEqual(run({ key, message }).command, { name: 'download', args: 'https://a.b' })
+  assert.deepEqual(run({ key, message }).command, { name: 'download', word: 'download', args: 'https://a.b' })
   assert.equal(run({ key, message }).addressed, true)
   assert.equal(run({ key: other, message }), null)
   assert.equal(run({ key, message, isGroupOn: false }), null)
@@ -148,4 +148,11 @@ test('commands need no tag, but still need a registered group and an allowed per
   const quoted = participant => text('/delete', { stanzaId: 'Q', participant, quotedMessage: { conversation: 'x' } })
   assert.deepEqual(run({ key, message: quoted('555@lid') }).quotedKey, { remoteJid: group, id: 'Q', fromMe: false, participant: '555@lid' })
   assert.equal(run({ key, message: quoted('999@lid') }).quotedKey.fromMe, true)
+})
+test('mod targets are who is tagged, or who was replied to, never the bot', () => {
+  const key = { ...other, participant: '222@lid' }
+  const targets = (body, context) => run({ key, message: text(body, context), owner }).targets
+  assert.deepEqual(targets('/kick @555', { mentionedJid: ['555@lid', '999@lid'] }), ['555@lid'])
+  assert.deepEqual(targets('/kick', { stanzaId: 'Q', participant: '444@lid', quotedMessage: { conversation: 'x' } }), ['444@lid'])
+  assert.deepEqual(targets('/kick', { stanzaId: 'Q', participant: '999@lid', quotedMessage: { conversation: 'x' } }), [])
 })

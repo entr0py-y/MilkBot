@@ -163,7 +163,7 @@ for_bot is true for anything the bot could naturally answer:
 
 for_bot is false only when it is clearly not said to the bot:
 - talking about the bot to the others, in third person: "full discord type bot hai", "this bot is crazy", "kitna fast reply karta hai", "isko kaun laya", "ye sabko roast kar raha hai"
-- said to another person, often by name: "Sagar ye tu hai kya", "bhai dekh ye"
+- said to another person, often by name: "Rahul ye tu hai kya", "bhai dekh ye"
 - asking friends about people or places in a photo or video: "ye kaun hai", "ye kaha hai"
 - only a reaction to a video, photo or sticker it sent: "lmao", "nice", "op"
 If you can't tell, it is true.`,

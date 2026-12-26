@@ -32,7 +32,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 
 ## Commands
 
-`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/delete`, `/tagall` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
+`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner also has `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`, which the AI cannot reach. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
 
 ## Weeb mode
 
@@ -48,3 +48,4 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 - `data/session.db` gives full access to the WhatsApp account and `.env` holds the API key. Don't share either.
 - Sticker sounds are at most 10 seconds, which is WhatsApp's limit. Songs are cut from 30 second previews from Apple's public search, and meme sounds come from Myinstants. They belong to their owners, so keep it to private chats.
 - The bot uses Baileys, an unofficial WhatsApp library. WhatsApp can restrict accounts that use one.
+- Text on stickers uses the Anton and Baloo 2 fonts in `fonts/`, both under the SIL Open Font License.

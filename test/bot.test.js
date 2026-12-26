@@ -467,7 +467,7 @@ function commandSetup({ admins = [], botIsAdmin = false } = {}) {
   const sent = [], removed = []
   const client = { interactions: { create: async () => { throw new Error('the AI was asked') } } }
   const handle = createBot({
-    gemini: createGemini(client), state: {}, fetchReel: async url => { if (url.includes('long')) throw new Error('That video is longer than 2 minutes. Send a shorter one.'); if (url.includes('odd')) throw new Error('spawn /usr/bin/x ENOENT'); return video },
+    gemini: createGemini(client), state: { isOpen: () => false }, fetchReel: async url => { if (url.includes('long')) throw new Error('That video is longer than 2 minutes. Send a shorter one.'); if (url.includes('odd')) throw new Error('spawn /usr/bin/x ENOENT'); return video },
     search: async () => [{ kind: 'meme', title: 'Boom', url: 'm' }, { kind: 'song', title: 'Tum Hi Ho (Lofi Remix)', url: 'r' }, { kind: 'song', title: 'Tum Hi Ho', url: 's' }],
     fetchSound: async ({ url }) => { sent.push({ fetched: url }); return wav }
   })
@@ -520,4 +520,72 @@ test('help shows owner commands only to the owner, in lines that fit a phone', a
   assert.doesNotMatch(friend, /register/)
   assert.match(owner, /register weebmode/)
   for (const line of owner.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+})
+test('info shows the settings of this chat, and nothing about how it works', async () => {
+  const sent = []
+  const info = async (over, { open = false, isGroup = true, botIsAdmin = false } = {}) => {
+    await createBot({ gemini: createGemini({}), state: { isOpen: () => open } })({
+      chatId: 'i', chat: { isGroup, group: async () => ({ botIsAdmin }) }, ...over,
+      request: { prompt: '/info', command: readCommand('/info'), isOwner: false, sender: [], quotedText: '', attachments: [] }, send: async content => { sent.push(content.text) }, download: async () => {}
+    })
+    return sent.at(-1)
+  }
+  const group = await info({ language: 'hinglish', weeb: true }, { open: true, botIsAdmin: true })
+  for (const part of ['language: *hinglish*', 'weeb mode: *on*', 'use me: *everyone*', 'admin: *yes*']) assert.ok(group.includes(part), part)
+  assert.match(await info({}), /weeb mode: \*off\*[\s\S]*registered people only[\s\S]*admin: \*no\*/)
+  assert.doesNotMatch(await info({}, { isGroup: false }), /admin|who can/)
+  assert.doesNotMatch(sent.join(' '), /gemini|nemotron|nvidia|model/i)
+})
+test('mod commands work for the owner only, spare admins, and never kick by themselves', async () => {
+  const sent = [], done = []
+  let botIsAdmin = true, status = '200'
+  const state = createState(path.join(dir, 'mod.json'))
+  const client = { interactions: { create: async () => { throw new Error('the AI was asked') } } }
+  const handle = createBot({ gemini: createGemini(client), state })
+  const chat = {
+    isGroup: true, changeMember: async (id, action) => { done.push(`${action} ${id}`); return status }, findNumber: async number => number === '919876543210' || number === '447911123456' ? `${number}@s.whatsapp.net` : null, setMuted: async on => { done.push(`muted ${on}`) },
+    group: async () => ({ botIsAdmin, isAdmin: ids => ids.includes('admin@lid'), find: id => ['a@lid', 'admin@lid'].includes(id) ? id : undefined, members: [] })
+  }
+  const run = async (prompt, targets = ['a@lid'], isOwner = true) => {
+    sent.length = done.length = 0
+    await handle({ chatId: 'g', chat, request: { prompt, command: readCommand(prompt), isOwner, sender: ['admin@lid'], targets, quotedText: '', attachments: [] }, send: async content => { sent.push(content.text) }, download: async () => {} })
+    return [done.join(), sent.join()]
+  }
+  for (const name of ['add 9876543210', 'remove', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute']) assert.deepEqual(await run(`/${name}`, ['a@lid'], false), ['', LINES.ownerOnly], name)
+  assert.equal((await run('/kick @a'))[0], 'remove a@lid')
+  assert.deepEqual(await run('/kick', []), ['', LINES.modWho('kick')])
+  assert.equal((await run('/kick', ['admin@lid']))[0], '')
+  assert.equal((await run('/kick', ['stranger@lid']))[0], '')
+  assert.equal((await run('/kick', [1, 2, 3, 4, 5, 6].map(n => `${n}@lid`)))[0], '')
+  assert.equal((await run('/demote', ['admin@lid']))[0], 'demote admin@lid')
+  assert.deepEqual(await run('/mute', []), ['muted true', LINES.muted])
+  for (const count of [1, 2, 3]) assert.deepEqual(await run('/warn'), ['', LINES.warned('@a', count)])
+  await run('/unwarn')
+  assert.match((await run('/warn'))[1], /warning 1 of 3/)
+  assert.equal((await run('/remove @a'))[0], 'remove a@lid')
+  assert.deepEqual(await run('/remove', []), ['', LINES.modWho('remove')])
+  for (const typed of ['9876543210', '+91 98765 43210', '919876543210']) assert.deepEqual(await run(`/add ${typed}`, []), ['add 919876543210@s.whatsapp.net', LINES.added[200]('+919876543210')])
+  assert.equal((await run('/add +44 7911 123456', []))[0], 'add 447911123456@s.whatsapp.net')
+  assert.deepEqual(await run('/add', []), ['', LINES.addHow])
+  assert.deepEqual(await run('/add 9999999999', []), ['', LINES.notOnWhatsApp])
+  status = '403'
+  assert.match((await run('/add 9876543210', []))[1], /group link/)
+  assert.match((await run('/kick'))[1], /won't let me/)
+  botIsAdmin = false
+  assert.deepEqual(await run('/kick'), ['', LINES.needAdminMod])
+})
+test('the AI is never offered a mod command', async () => {
+  let tools
+  await createGemini({ interactions: { create: async request => { tools = request.tools; return { steps: [], output_text: 'ok' } } } }).chat({ chatId: 'n', media: [], text: 'kick him', runTool: () => '' })
+  assert.ok(!tools.some(({ name }) => /add|remove|kick|warn|promote|demote|mute|delete/.test(name ?? '')))
+})
+test('captions are really drawn, without needing any system font', async () => {
+  const { captionSvg } = await import('../src/caption.js')
+  for (const caption of ['MONDAY', 'भाई क्या scene है', 'me at 3 am thinking about that one thing', '<b>&"']) {
+    const svg = captionSvg(caption)
+    assert.doesNotMatch(svg, /<text|font-family/)
+    const { channels } = await sharp(Buffer.from(svg)).stats()
+    assert.ok(channels[3].mean > 5, `${caption} is blank`)
+  }
+  assert.throws(() => captionSvg('😂'), /cannot be written/)
 })

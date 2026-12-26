@@ -7,7 +7,7 @@ import { DATA_DIR } from './config.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { groups: [], openGroups: [], weebChats: [], users: [] }
+  let data = { groups: [], openGroups: [], weebChats: [], users: [], warnings: {} }
   try {
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch (error) {
@@ -41,6 +41,17 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
     setWeeb(jid, on) {
       data.weebChats = data.weebChats.filter(chat => chat !== jid)
       if (on) data.weebChats.push(jid)
+      save()
+    },
+    /** Adds a warning for someone in a group and returns how many they have. */
+    warn(group, id) {
+      const count = (data.warnings[group]?.[id] ?? 0) + 1
+      data.warnings[group] = { ...data.warnings[group], [id]: count }
+      save()
+      return count
+    },
+    clearWarnings(group, id) {
+      if (data.warnings[group]) delete data.warnings[group][id]
       save()
     },
     isOpen: jid => data.openGroups.includes(jid),
