@@ -28,6 +28,7 @@ import { createAfk } from '../src/afk.js'
 import { shipScore } from '../src/fun.js'
 import { createCoins, GAME_LIMIT } from '../src/coins.js'
 import { createLimit } from '../src/limit.js'
+import { createPhotos } from '../src/photos.js'
 import { createBackup, restoreBackup } from '../src/backup.js'
 import { buildRecap, isRecapTime } from '../src/recap.js'
 import { openStore } from '../src/store.js'
@@ -1331,4 +1332,51 @@ test('the launcher goes back to the old version when a new one crashes before it
   assert.match(readFileSync(path.join(root, 'data/bot.log'), 'utf8'), /new version\nThe new version crashed.*\nold version\n$/)
   assert.deepEqual(createUpdate({ root, data: path.join(root, 'data') }).outcome(), { worked: false, title: 'Better jokes' })
   assert.equal(readFileSync(path.join(root, 'data/version'), 'utf8'), '')
+})
+
+test('pdf takes the photos someone just sent, in order, and only theirs', async () => {
+  let time = 0
+  const sent = [], loaded = [], photos = createPhotos({ now: () => time })
+  const handle = createBot({ gemini: createGemini({ interactions: { create: async () => { throw new Error('the AI was asked') } } }), state: { isOpen: () => false }, photos })
+  const picture = id => ({ ...file('image', photo), id })
+  const run = async (prompt, over = {}) => {
+    sent.length = loaded.length = 0
+    await handle({ chatId: 'p', chat: { isGroup: true }, request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['91@s.whatsapp.net', 'a@lid'], quotedText: '', attachments: [], ...over }, send: async content => { sent.push(content) }, download: async ({ data, id }) => { loaded.push(id); return data } })
+    return sent[0]
+  }
+  assert.equal((await run('/pdf')).text, LINES.pdfHow)
+  assert.deepEqual([photos.isCollecting('p', 'a@lid'), photos.isCollecting('p', 'b@lid')], [true, false])
+  photos.add('p', 'a@lid', picture(1)); photos.add('p', 'b@lid', picture(9)); photos.add('p', 'a@lid', picture(2))
+  const { document, fileName, mimetype, caption } = await run('/pdf Physics: notes/../ch 1.pdf')
+  assert.deepEqual([fileName, mimetype, caption], ['Physics notes..ch 1.pdf', 'application/pdf', LINES.pdfDone(2)])
+  const text = document.toString('latin1')
+  assert.match(text, /^%PDF-1\.4[\s\S]*\/Count 2[\s\S]*%%EOF\n$/)
+  // Every object is where the table says it is.
+  const offsets = [...text.slice(text.lastIndexOf('xref\n0')).matchAll(/^(\d{10}) 00000 n/gm)].map(([, at]) => Number(at))
+  assert.ok(offsets.length > 8 && offsets.every((at, index) => text.startsWith(`${index + 1} 0 obj`, at)))
+  // Used photos are gone, someone else's are not, and old ones don't count.
+  assert.equal((await run('/pdf')).text, LINES.pdfHow)
+  assert.equal(photos.of('p', 'b@lid').length, 1)
+  photos.add('p', 'a@lid', picture(3))
+  time += 11 * 60_000
+  assert.equal((await run('/pdf')).text, LINES.pdfHow)
+  for (let i = 0; i < 25; i++) photos.add('p', 'a@lid', picture(i))
+  assert.equal(photos.of('p', 'a@lid').length, 20)
+  assert.equal((await run('/pdf cancel')).text, LINES.pdfCancelled)
+  assert.equal(photos.of('p', 'a@lid').length, 0)
+  // Replying to a photo uses that one.
+  assert.equal((await run('/pdf', { quotedKey: { id: 'q' }, attachments: [picture(7)] })).caption, LINES.pdfDone(1))
+  // A photo that can't be read keeps the others for another try.
+  photos.add('p', 'a@lid', { ...file('image', Buffer.from('junk')) })
+  assert.equal((await run('/pdf')).text, LINES.failed)
+  assert.equal(photos.of('p', 'a@lid').length, 1)
+})
+test('qr makes a picture from text, a reply, or says why not', async () => {
+  const { run } = commandSetup()
+  const { image } = (await run('/qr https://example.com'))[0]
+  const { width, height, format } = await sharp(image).metadata()
+  assert.deepEqual([width === height, width >= 800, format], [true, true, 'png'])
+  assert.ok((await run('/qr', { quotedText: 'भाई' }))[0].image)
+  assert.equal((await run('/qr'))[0].text, LINES.qrHow)
+  assert.equal((await run(`/qr ${'x'.repeat(801)}`))[0].text, LINES.qrLong)
 })

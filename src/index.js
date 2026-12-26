@@ -15,7 +15,8 @@ import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
 import { createLimit } from './limit.js'
 import { createMemory } from './memory.js'
-import { playFlag, playGuess } from './play.js'
+import { createPhotos } from './photos.js'
+import { personOf, playFlag, playGuess } from './play.js'
 import { buildRecap, isRecapTime } from './recap.js'
 import { createState } from './state.js'
 import { createCoins } from './coins.js'
@@ -46,8 +47,9 @@ const coins = createCoins()
 const hangman = createHangman({ store: openStore(path.join(DATA_DIR, 'hangman.json')) })
 const backup = createBackup()
 const update = createUpdate()
+const photos = createPhotos()
 const flags = createFlags()
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, photos, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -385,6 +387,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
 
   // Only people who may use the bot can play, like with everything else.
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
+  if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media)
   if (tooOld || media || !mayPlay) return false
   const play = flags.isGuess(chat, said) ? () => playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
     : hangman.isGuess(chat, said) ? () => playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
@@ -432,6 +435,14 @@ sock.ev.on('messages.upsert', ({ messages }) => {
     if (tooOld) {
       if (request.addressed && request.allowed) apologise(key.remoteJid, message)
       continue
+    }
+    if (!isGroup(key.remoteJid) && request.sender) {
+      const { media, text } = readMessage(message.message)
+      const person = personOf(request.sender)
+      if (media?.kind === 'image') {
+        photos.add(key.remoteJid, person, media)
+        if (!text && photos.isCollecting(key.remoteJid, person)) continue
+      }
     }
     request.name = name
     const quoted = request.quotedAuthor ?? []

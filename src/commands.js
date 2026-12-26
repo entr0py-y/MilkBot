@@ -1,13 +1,15 @@
 import { duration } from './afk.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
-import { playCommands } from './play.js'
+import { makePdf } from './pdf.js'
+import { playCommands, personOf } from './play.js'
+import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { toOpus, toPicture } from './media.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', pdf: 'pdf', qr: 'qr', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -39,7 +41,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, asked, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, asked, photos, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -104,6 +106,30 @@ export async function runCommand({ command: { name, word = name, args }, request
       const data = heard ? await load(heard) : (await fetchPost(link)).find(({ kind }) => kind === 'video')?.data
       if (!data) return say(LINES.noAudio)
       await sendAudio(data, 180)
+    },
+    /** Photos sent in the last 10 minutes, or the one it replies to. The rest of the message names the file. */
+    async pdf() {
+      const person = personOf(sender)
+      const quoted = quotedKey && attachments.find(({ kind }) => kind === 'image')
+      const pictures = quoted ? [quoted] : photos.of(chatId, person)
+      if (/^(?:cancel|stop)$/i.test(args)) {
+        photos.used(chatId, person, pictures)
+        return say(LINES.pdfCancelled)
+      }
+      if (!pictures.length) {
+        photos.collect(chatId, person)
+        return say(LINES.pdfHow)
+      }
+      const name = (/^done$/i.test(args) ? '' : args).replace(/\.pdf$/i, '').replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').replace(/^[ .]+/, '').slice(0, 60).trim() || 'photos'
+      const document = await makePdf(pictures.map(picture => () => load(picture)), name)
+      if (!quoted) photos.used(chatId, person, pictures)
+      await send({ document, fileName: `${name}.pdf`, mimetype: 'application/pdf', caption: LINES.pdfDone(pictures.length) })
+    },
+    async qr() {
+      const text = args || quotedText.trim()
+      if (!text) return say(LINES.qrHow)
+      if (Buffer.byteLength(text) > MAX_QR_BYTES) return say(LINES.qrLong)
+      await send({ image: await qrPicture(text) })
     },
     song: () => findAndSend('song'),
     sound: () => findAndSend('meme'),

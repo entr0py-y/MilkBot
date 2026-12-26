@@ -131,7 +131,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
 }
 
 /** One id per person. The hidden one comes first, because it never changes. */
-const personOf = ids => ids.find(id => id.endsWith('@lid')) ?? ids[0]
+export const personOf = ids => ids.find(id => id.endsWith('@lid')) ?? ids[0]
 
 /** Plays a hangman guess and pays for it. Returns what to say, or nothing when the game is already over. */
 export function playGuess({ hangman, coins, chatId, sender, name, text, now = Date.now }) {

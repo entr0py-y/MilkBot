@@ -90,6 +90,9 @@ const HELP = `*🎨 STICKERS*
 *🎬 MEDIA*
 \`/download\` link to pics or video
 \`/audio\` video to sound
+\`/pdf\` your last photos as one pdf
+\`/pdf physics notes\` with a name
+\`/qr\` any link or text to a qr code
 \`/song stolen from each other\` 30 sec of it
 \`/sound vine boom\` meme sounds
 
@@ -176,6 +179,11 @@ export const LINES = {
   noLink: 'drop a link with it, or reply to one with /download',
   noAudio: 'reply to a video or voice note, or give me a video link',
   noSticker: 'reply to a sticker with /image',
+  pdfHow: "send me the photos in order, then /pdf again. 20 max, you've got 10 minutes",
+  pdfDone: pages => pages === 1 ? '1 page' : `${pages} pages. count them before you submit`,
+  pdfCancelled: 'ok, forgot those photos',
+  qrHow: 'like /qr https://example.com, or reply to a link with it',
+  qrLong: "that's an essay, not a qr code. keep it under 800 characters",
   pollHow: 'like this: /poll goa or manali? | goa | manali',
   quoteHow: 'reply to a text with /quote',
   quoteEmpty: "that's just emojis. give me words",
