@@ -41,7 +41,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, asked, photos, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, asked, photos, judgeQuote, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -68,7 +68,7 @@ export async function runCommand({ command: { name, word = name, args }, request
   const change = (action, line) => async (member, who) => await chat.changeMember(member, action) === '200' ? line(who) : LINES.refused(who)
 
   const commands = {
-    ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, postSticker }),
+    ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker }),
     ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, asked, sendPoll }),
     kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
       const text = await change('remove', LINES.kicked)(member, who)

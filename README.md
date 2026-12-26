@@ -40,7 +40,7 @@ Coins and settings are copied to `data/backups` every day, for a week, and sent 
 
 ## Commands
 
-`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/pdf`, `/qr`, `/poll`, `/pick`, `/quote`, `/ship`, `/couple`, `/top`, `/afk`, `/hangman`, `/wyr`, `/flag`, `/coins`, `/daily`, `/bet`, `/rob`, `/rich`, `/rules`, `/recap`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. The owner and the group's admins also have `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`. The AI cannot reach these, and they never touch the owner. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
+`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/pdf`, `/qr`, `/poll`, `/pick`, `/quote`, `/ship`, `/couple`, `/top`, `/afk`, `/hangman`, `/wyr`, `/flag`, `/coins`, `/daily`, `/bet`, `/rob`, `/rich`, `/rules`, `/recap`, `/delete`, `/tagall`, `/info` and `/ping` work without a tag, for people who may use the bot. `/help` explains them. Only `/quote` asks the AI. The owner and the group's admins also have `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute` and `/unmute`. The AI cannot reach these, and they never touch the owner. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
 
 ## Weeb mode
 
@@ -60,6 +60,7 @@ Coins and settings are copied to `data/backups` every day, for a week, and sent 
 - The AI tends to copy the language of the chat. In English chats it gets a reminder with each message, its own Hinglish lines are left out of its memory, and a reply that still comes out in Hinglish is rewritten before it's sent.
 - On Sundays at 8 PM the bot posts a recap in groups that were active enough: who wrote the most, who is the richest, and who barely wrote. Admins can turn it off with `/recap off`.
 - `/pdf` puts the photos someone sent in the last 10 minutes on A4 pages, at most 20. Until then the bot only remembers where to find them, in memory. `/pdf` and `/qr` run on the device, without AI.
+- `/quote` first asks the AI if the message is fit to be a sticker, Nemotron if there is an NVIDIA key. Swearing is fine. Sexual, hateful or cruel messages, jokes about tragedies and private details are refused with a reason. To help it with local slang, `data/quote-words.json` can list example words, as `{ "fine": [...], "cruel": [...] }`. It's not in this repo, and optional.
 - `/afk` works per group. The bot answers whoever tags or replies to someone who is away, at most every 2 minutes, and stops once they text again.
 - Plain sticker requests ("make it a sticker", "write MONDAY on it") are handled on the device, without AI.
 - Other messages that call the bot go to Gemini, with whatever they reply to. With an NVIDIA key, Nemotron on NVIDIA's API checks who untagged group replies are for, and answers text when Gemini is at its limit. View-once media is never sent.

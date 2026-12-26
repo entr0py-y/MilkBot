@@ -187,6 +187,14 @@ export const LINES = {
   pollHow: 'like this: /poll goa or manali? | goa | manali',
   quoteHow: 'reply to a text with /quote',
   quoteEmpty: "that's just emojis. give me words",
+  quoteNo: {
+    sexual: "not making that a sticker. keep the horny stuff out of my quotes",
+    hate: "nah, that's going at who people are. not turning that into a sticker",
+    tragedy: "not quoting that one. some things aren't sticker material",
+    threat: "that's just cruel, not funny. not quoting it",
+    private: "that has someone's private info in it. not putting it on a sticker",
+    unsure: "couldn't check that one right now. try again in a bit"
+  },
   quoteCant: "i can't write that alphabet. english and hindi only",
   tooFew: 'there are like two of us here. invite people',
   shipHow: 'tag one or two people. like /ship @a @b',

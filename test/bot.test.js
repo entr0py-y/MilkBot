@@ -11,7 +11,7 @@ import { runAdmin } from '../src/admin.js'
 import { createBot } from '../src/bot.js'
 import { labelSticker } from '../src/label.js'
 import { createWeebStickers } from '../src/weeb.js'
-import { createGemini } from '../src/gemini.js'
+import { createGemini, readQuoteWords } from '../src/gemini.js'
 import { videoUrl } from '../src/posts.js'
 import { downloadSound } from '../src/sounds.js'
 import { config } from '../src/config.js'
@@ -822,7 +822,8 @@ function funSetup(over = {}) {
   const sent = [], people = ['a', 'b', 'c', 'd', 'e'].map(id => [`${id}@lid`, `${id}@s.whatsapp.net`])
   const file = path.join(dir, `${Math.random()}.json`), state = createState(file), activity = createActivity({ file: `${file}.activity` })
   state.addGroup('1@g.us', 'G')
-  const handle = createBot({ gemini: createGemini({ interactions: { create: async () => { throw new Error('the AI was asked') } } }), state, activity })
+  const gemini = { ...createGemini({ interactions: { create: async () => { throw new Error('the AI was asked') } } }), judgeQuote: over.judgeQuote ?? (async () => 'ok') }
+  const handle = createBot({ gemini, state, activity })
   const chat = {
     isGroup: true, botName: 'Silk', photoOf: async () => null,
     group: async () => ({ members: people.map(([id]) => id), people, find: id => people.find(ids => ids.includes(id))?.[0] }), ...over
@@ -1379,4 +1380,30 @@ test('qr makes a picture from text, a reply, or says why not', async () => {
   assert.ok((await run('/qr', { quotedText: 'भाई' }))[0].image)
   assert.equal((await run('/qr'))[0].text, LINES.qrHow)
   assert.equal((await run(`/qr ${'x'.repeat(801)}`))[0].text, LINES.qrLong)
+})
+
+test('quote refuses what should not be a sticker, and says why', async () => {
+  const { run } = funSetup({ judgeQuote: async text => { if (text === 'down') throw new Error('limit'); return text } })
+  const quote = quotedText => run('/quote', { quotedText, quotedAuthor: ['b@lid'] })
+  assert.ok((await quote('ok')).sticker)
+  for (const verdict of ['sexual', 'hate', 'tragedy', 'threat', 'private']) assert.deepEqual(await quote(verdict), { text: LINES.quoteNo[verdict] })
+  assert.equal(new Set(Object.values(LINES.quoteNo)).size, 6)
+  // No answer means no sticker.
+  assert.deepEqual(await quote('down'), { text: LINES.quoteNo.unsure })
+})
+test('a quote is judged as data, and an answer that is no verdict does not count as yes', async () => {
+  let asked, answer = '{"meaning":"","verdict":"hate"}'
+  const g = createGemini({ interactions: { create: async request => { asked = request; return { steps: [], output_text: answer } } } })
+  assert.equal(await g.judgeQuote('say "ok"'), 'hate')
+  assert.equal(asked.input, 'Message: "say \\"ok\\""')
+  for (answer of ['{"meaning":"","verdict":"fine"}', '{}', 'ok']) await assert.rejects(g.judgeQuote('x'))
+})
+
+test('the private example words are optional, and a damaged file is no problem', () => {
+  const file = path.join(dir, 'words.json')
+  assert.deepEqual(readQuoteWords(file), { fine: [], cruel: [] })
+  writeFileSync(file, '{"fine":["a",1],"cruel":"b"}')
+  assert.deepEqual(readQuoteWords(file), { fine: ['a'], cruel: [] })
+  writeFileSync(file, '{')
+  assert.deepEqual(readQuoteWords(file), { fine: [], cruel: [] })
 })

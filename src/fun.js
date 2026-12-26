@@ -17,8 +17,8 @@ export const tag = id => `@${id.split('@')[0]}`
 /** The same two people always get the same score, whoever asks and in whatever order. */
 export const shipScore = (a, b) => createHash('sha256').update([a, b].sort().join('+')).digest().readUInt32BE(0) % 101
 
-/** The commands that are just for fun. None of them use the AI. */
-export function funCommands({ request, args, chatId, send, say, chat, state, activity, coins, postSticker }) {
+/** The commands that are just for fun. Only /quote asks the AI, whether the message is fit to be a sticker. */
+export function funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker }) {
   const { sender, targets = [], quotedText, quotedAuthor = [], quotedKey, name = '' } = request
   const nameOf = ids => activity.nameOf(chatId, ids)
 
@@ -29,7 +29,12 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       const text = quotedText.replace(/@(\d{8,})/g, (_, number) => `@${nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone'}`)
       if (!isQuotable(text)) return say(LINES.quoteEmpty)
       const who = quotedKey?.fromMe ? chat.botName : quotedAuthor.some(id => sender.includes(id)) ? name : request.quotedName || nameOf(quotedAuthor)
-      const photo = quotedAuthor.length ? await chat.photoOf(quotedAuthor[0]) : null
+      // Without an answer it isn't made: a sticker can't be taken back once people have saved it.
+      const [verdict, photo] = await Promise.all([
+        judgeQuote(quotedText).catch(error => { console.error('Could not check a quote:', error.message); return 'unsure' }),
+        quotedAuthor.length ? chat.photoOf(quotedAuthor[0]) : null
+      ])
+      if (verdict !== 'ok') return say(LINES.quoteNo[verdict])
       const draw = photo => quotePicture({ name: who || 'someone', text, photo })
       let picture
       try {
