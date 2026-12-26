@@ -1,6 +1,7 @@
 import { duration } from './afk.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
 import { makePdf } from './pdf.js'
+import { pokeCommands } from './poke.js'
 import { playCommands, personOf } from './play.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { toOpus, toPicture } from './media.js'
@@ -9,7 +10,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', pdf: 'pdf', qr: 'qr', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -41,7 +42,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, asked, photos, judgeQuote, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, asked, photos, poke, judgeQuote, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -70,6 +71,7 @@ export async function runCommand({ command: { name, word = name, args }, request
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker }),
     ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, asked, sendPoll }),
+    ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
     kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
       const text = await change('remove', LINES.kicked)(member, who)
       state.clearWarnings(chatId, member)
@@ -208,6 +210,8 @@ export async function runCommand({ command: { name, word = name, args }, request
     const found = best(await search(args), kind, args)
     if (!found) return say(LINES.notFound)
     await sendAudio(await fetchSound(found), 60)
+    // Apple only gives away 30 seconds, so the whole song is one tap away instead.
+    if (found.search) await send({ text: LINES.fullSong(`https://www.youtube.com/results?${new URLSearchParams({ search_query: found.search })}`) }, { quote: false })
   }
 
   return commands[name]()

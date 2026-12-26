@@ -105,6 +105,12 @@ const HELP = `*🎨 STICKERS*
 \`/afk sleeping\` i tell whoever tags you
 \`/pick 3 clowns\` tags 3 random people
 
+*🎮 POKE*
+\`/poke\` your own journey, text the numbers
+\`/poke team\` picture of your team
+\`/poke battle @someone\` fight a friend
+\`/poke help\` the rest
+
 *🪙 GAMES & COINS*
 \`/hangman\` just text letters to guess
 \`/flag\` name the country first
@@ -257,6 +263,36 @@ export const LINES = {
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
+  pokeWelcome: 'your journey starts. who do you pick?',
+  pokeHelp: `*🎮 POKE*
+\`/poke\` start, or go on where you left off
+\`/poke team\` your team as a picture
+\`/poke battle @someone\` fight a friend
+\`/poke accept\` say yes to a fight
+\`/poke rank\` who's furthest here
+\`/poke quit\` close it, or give up a fight
+\`/poke reset\` start over
+> then just text the numbers, no tag
+> your game saves itself`,
+  pokeEscaped: [name => `so close. ${name} broke out`, name => `${name} broke free and looks offended`, name => `the ball shook once. ${name} is out`],
+  pokeBadge: paid => `🏅 *you got the badge!*${paid ? ` +${paid} 🪙` : ''} the road behind the city is open. more gyms are coming`,
+  pokeBlackout: lost => `everyone fainted. you ran back to town and lost $${lost} on the way`,
+  pokeWon: (winner, loser, paid) => `🏆 *${winner}* beat ${loser}${paid ? `, +${paid} 🪙` : ''}`,
+  pokeAsleep: name => `${name} took too long.`,
+  pokeInvite: (who, name) => `${who}, ${name} wants to fight your team. /poke accept if you're brave. 3 minutes`,
+  pokeNoInvite: 'nobody is waiting to fight you',
+  pokeBattleHow: 'fight who? like /poke battle @someone',
+  pokeSelf: 'fighting yourself. deep, but no',
+  pokeBusy: 'two people are already fighting here. wait your turn',
+  pokeNoTeam: 'you have no team yet. /poke starts your journey',
+  pokeTheyNoTeam: "they haven't started yet. tell them to send /poke",
+  pokeRank: '*🎮 BEST TRAINERS HERE*',
+  pokeNobody: 'nobody plays yet. /poke starts it',
+  pokeClosed: 'closed and saved. /poke goes on',
+  pokeResetSure: 'that deletes your whole journey here. /poke reset yes if you mean it',
+  pokeReset: 'gone. /poke starts a new one',
+  pokeOffline: "can't load the game right now. try /poke again in a bit",
+  fullSong: link => `whole song: ${link}`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
   coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,
   coinsNobody: "they're not in this group",

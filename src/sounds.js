@@ -19,7 +19,7 @@ async function songs(query) {
   if (!response.ok) throw new Error(`Song search answered ${response.status}`)
   const { results } = await response.json()
   return results.filter(song => song.previewUrl)
-    .map(song => ({ kind: 'song', title: `${song.trackName} by ${song.artistName}`, url: song.previewUrl }))
+    .map(song => ({ kind: 'song', title: `${song.trackName} by ${song.artistName}`, url: song.previewUrl, search: `${song.trackName} ${song.artistName}` }))
 }
 
 /** Meme sounds and sound effects from Myinstants. It has no public API, so this reads the search page. */
