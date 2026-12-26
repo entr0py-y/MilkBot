@@ -1,9 +1,10 @@
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
 import { downloadReel } from './reels.js'
+import { claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
 import { downloadSound, searchSounds } from './sounds.js'
-import { HELP, LINES } from './voice.js'
+import { HELP, LINES, systemPrompt } from './voice.js'
 import { createWeebStickers } from './weeb.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
@@ -195,7 +196,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       prompt || '[No text. They have not asked for anything yet, so react in one short line and use no tools.]'
     ].filter(Boolean).join('\n')
 
-    const reply = await gemini.chat({
+    let reply = await gemini.chat({
       chatId, language, weeb: choices, text, media,
       runTool: (name, args) => {
         if (!Object.hasOwn(actions, name)) throw new Error(`Unknown tool ${name}`)
@@ -203,6 +204,13 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       }
     })
     // A reaction sticker is the whole reply.
+    const oneOf = lines => lines[Math.floor(Math.random() * lines.length)]
+    if (claimsHuman(reply, prompt)) reply = oneOf(LINES.bot)
+    else if (givesAway(reply, prompt, systemPrompt(language, choices.length > 0))) {
+      // The instructions already forbid this. This catches the times someone talks the model into it.
+      reply = oneOf(LINES.nosy)
+      gemini.forget(chatId)
+    }
     if (!reacted && JUST_AGREES.test(reply) && choices.some(({ name }) => name === 'soft-smile')) await actions.react_with_sticker({ sticker: 'soft-smile' })
     if (reply && !reacted) await send({ text: reply })
   }

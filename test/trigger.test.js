@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { proto } from 'baileys'
 import { evaluate } from '../src/trigger.js'
 
 const me = { id: '911111111111:5@s.whatsapp.net', lid: '999:5@lid' }
@@ -115,4 +116,15 @@ test('tags and private chats are addressed to the bot, untagged group replies ha
   assert.equal(run({ message: text('nice', replied) }).addressed, false)
   assert.equal(run({ message: text('@999 nice', { ...replied, ...tagMe }) }).addressed, true)
   assert.equal(run({ key: ownerDm, message: text('nice', replied), owner }).addressed, true)
+})
+test('the HD copy of a photo is skipped, but album photos are separate', () => {
+  const imageMessage = { mimetype: 'image/jpeg' }
+  const { HD_IMAGE_DUAL_UPLOAD, HD_VIDEO_DUAL_UPLOAD, MEDIA_ALBUM } = proto.MessageAssociation.AssociationType
+  const linked = associationType => ({ messageAssociation: { associationType, parentMessageKey: { id: 'A' } } })
+  const dm = message => run({ key: ownerDm, message, owner })
+  assert.equal(dm({ imageMessage }).attachments.length, 1)
+  assert.equal(dm({ associatedChildMessage: { message: { imageMessage } }, messageContextInfo: linked(HD_IMAGE_DUAL_UPLOAD) }), null)
+  assert.equal(dm({ videoMessage: { mimetype: 'video/mp4' }, messageContextInfo: linked(HD_VIDEO_DUAL_UPLOAD) }), null)
+  assert.equal(dm({ imageMessage, messageContextInfo: linked(MEDIA_ALBUM) }).attachments.length, 1)
+  assert.equal(dm({ imageMessage, messageContextInfo: { deviceListMetadata: {} } }).attachments.length, 1)
 })

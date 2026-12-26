@@ -1,9 +1,18 @@
-import { jidNormalizedUser, normalizeMessageContent } from 'baileys'
+import { jidNormalizedUser, normalizeMessageContent, proto } from 'baileys'
 
 const MEDIA = { imageMessage: 'image', stickerMessage: 'sticker', videoMessage: 'video', audioMessage: 'audio' }
 
 const isViewOnce = (message, inner) =>
   Boolean(message?.viewOnceMessage || message?.viewOnceMessageV2 || message?.viewOnceMessageV2Extension || inner?.viewOnce)
+
+/**
+ * WhatsApp sends an HD photo or video twice: the normal one, then an HD copy as a message of its own.
+ * Answering both would mean two replies to one picture. Photos in an album are linked too, but are different photos.
+ */
+function isExtraCopy(message) {
+  const link = message?.messageContextInfo?.messageAssociation ?? normalizeMessageContent(message)?.messageContextInfo?.messageAssociation
+  return Boolean(message?.associatedChildMessage || link?.associationType) && link?.associationType !== proto.MessageAssociation.AssociationType.MEDIA_ALBUM
+}
 
 /** Ids without device numbers, so the same person always compares equal. */
 export const userIds = (...jids) => [...new Set(jids.filter(Boolean).map(jidNormalizedUser).filter(Boolean))]
@@ -39,6 +48,7 @@ function readOptions(text) {
  * group lets everyone use it, and `isBotMessage(id)` whether the bot sent a message.
  */
 export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage }) {
+  if (isExtraCopy(message)) return null
   const { text, media, context } = readMessage(message)
   const chat = key.remoteJid ?? ''
   const mine = userIds(me.id, me.lid)
