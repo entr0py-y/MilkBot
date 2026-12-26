@@ -6,7 +6,7 @@ const WIDTH = 480
 const MAX_LINES = 3
 const LINE = 1.12
 
-function openFont(file, weight) {
+export function openFont(file, weight) {
   const face = new hb.Face(new hb.Blob(new Uint8Array(readFileSync(path.resolve(import.meta.dirname, '../fonts', file))).buffer))
   const font = new hb.Font(face)
   if (weight) font.setVariations([new hb.Variation('wght', weight)])
@@ -18,7 +18,7 @@ let fonts
 const loadFonts = () => (fonts ??= [openFont('Anton.ttf'), openFont('Baloo2.ttf', 800)])
 
 /** Turns text into glyph outlines, one unit being one font size. Null when the font lacks a letter. */
-function shape(text, { font, upem, paths }) {
+export function shape(text, { font, upem, paths }) {
   const buffer = new hb.Buffer()
   buffer.addText(text)
   buffer.guessSegmentProperties()
@@ -36,17 +36,23 @@ function shape(text, { font, upem, paths }) {
   return { glyphs, width: x }
 }
 
-function wrap(words, size, gap) {
+export function wrap(words, size, gap, limit = WIDTH) {
   const lines = [[]]
   let used = 0
   for (const word of words) {
     const width = word.width * size
-    if (used && used + gap * size + width > WIDTH) { lines.push([]); used = 0 }
+    if (used && used + gap * size + width > limit) { lines.push([]); used = 0 }
     used += (used ? gap * size : 0) + width
     lines.at(-1).push(word)
   }
   return lines
 }
+
+/** One word's glyphs as paths, with its baseline starting at x, y. */
+export const drawWord = ({ glyphs }, x, y, size) => glyphs.map(glyph => {
+  const scale = size * glyph.scale
+  return { d: glyph.d, scale, transform: `translate(${(x + glyph.x * size).toFixed(2)} ${(y - glyph.y * size).toFixed(2)}) scale(${scale.toFixed(6)} ${(-scale).toFixed(6)})` }
+})
 
 /**
  * Meme-style caption for the bottom of a 512x512 picture, as an SVG of plain shapes.
@@ -66,12 +72,9 @@ export function captionSvg(caption) {
   for (const [row, line] of lines.entries()) {
     const y = 512 - size * 0.32 - (lines.length - 1 - row) * size * LINE
     let x = (512 - line.reduce((sum, { width }) => sum + width * size, (line.length - 1) * gap * size)) / 2
-    for (const { glyphs, width } of line) {
-      for (const glyph of glyphs) {
-        const scale = size * glyph.scale
-        shapes.push({ d: glyph.d, stroke: size / 6 / scale, transform: `translate(${(x + glyph.x * size).toFixed(2)} ${(y - glyph.y * size).toFixed(2)}) scale(${scale.toFixed(6)} ${(-scale).toFixed(6)})` })
-      }
-      x += (width + gap) * size
+    for (const word of line) {
+      for (const { d, scale, transform } of drawWord(word, x, y, size)) shapes.push({ d, stroke: size / 6 / scale, transform })
+      x += (word.width + gap) * size
     }
   }
   // Every outline goes down first, so no letter's outline covers the letter before it.

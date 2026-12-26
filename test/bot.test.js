@@ -23,6 +23,9 @@ import { readCommand } from '../src/commands.js'
 import { createMemory } from '../src/memory.js'
 import { createAway } from '../src/away.js'
 import { createState } from '../src/state.js'
+import { createActivity } from '../src/activity.js'
+import { createAfk } from '../src/afk.js'
+import { shipScore } from '../src/fun.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -792,4 +795,114 @@ test('it knows which messages came in while it was away', () => {
   assert.deepEqual(createAway({ file: store, now: () => now }).takeNotices(), [{ id: 'a' }])
   assert.deepEqual(createAway({ file: store, now: () => now }).takeNotices(), [])
   assert.equal(createAway({ file: path.join(dir, 'none.json') }).missed(Date.now()), false)
+})
+
+/** A group of five with counts, for the commands that are just for fun. */
+function funSetup(over = {}) {
+  const sent = [], people = ['a', 'b', 'c', 'd', 'e'].map(id => [`${id}@lid`, `${id}@s.whatsapp.net`])
+  const file = path.join(dir, `${Math.random()}.json`), state = createState(file), activity = createActivity({ file: `${file}.activity` })
+  state.addGroup('1@g.us', 'G')
+  const handle = createBot({ gemini: createGemini({ interactions: { create: async () => { throw new Error('the AI was asked') } } }), state, activity })
+  const chat = {
+    isGroup: true, botName: 'Silk', photoOf: async () => null,
+    group: async () => ({ members: people.map(([id]) => id), people, find: id => people.find(ids => ids.includes(id))?.[0] }), ...over
+  }
+  const run = async (prompt, request = {}) => {
+    sent.length = 0
+    await handle({ chatId: '1@g.us', chat, request: { prompt, command: readCommand(prompt), isOwner: false, name: 'Asha', sender: ['a@lid'], targets: [], quotedText: '', attachments: [], ...request }, send: async content => { sent.push(content) }, download: async () => {} })
+    return sent[0]
+  }
+  return { run, state, activity, people, file }
+}
+test('quote turns a message into a sticker, and says so when it cannot', async () => {
+  const asked = []
+  const { run } = funSetup({ photoOf: async id => { asked.push(id); return Buffer.from('not a picture') } })
+  const { sticker } = await run('/quote', { quotedText: 'bro i was asleep 😭 @12345678901', quotedName: 'Rahul', quotedAuthor: ['b@lid'], quotedKey: { fromMe: false } })
+  // A broken profile picture is no reason to fail.
+  const { width, height, format } = await sharp(sticker).metadata()
+  assert.deepEqual([width, height, format, asked], [512, 512, 'webp', ['b@lid']])
+  assert.deepEqual(await run('/quote'), { text: LINES.quoteHow })
+  assert.deepEqual(await run('/quote', { quotedText: '😂😂' }), { text: LINES.quoteEmpty })
+  assert.deepEqual(await run('/quote', { quotedText: 'hello 山田' }), { text: LINES.quoteCant })
+})
+test('ship always gives a pair the same score, whichever way round', async () => {
+  const { run } = funSetup()
+  const score = ({ text }) => text.match(/\*(\d+)%\*/)[1]
+  const first = await run('/ship @a @b', { targets: ['a@lid', 'b@lid'] })
+  assert.deepEqual(first.mentions, ['a@lid', 'b@lid'])
+  // The same person under a phone number, and in the other order.
+  assert.equal(score(await run('/ship @b @a', { targets: ['b@s.whatsapp.net', 'a@lid'] })), score(first))
+  assert.equal(score(await run('/ship @b', { targets: ['b@lid'] })), score(first))
+  assert.equal(new Set((await run('/ship')).mentions).size, 2)
+  assert.deepEqual(await run('/ship @a', { targets: ['a@s.whatsapp.net'] }), { text: LINES.shipSelf })
+  assert.deepEqual(await run('/ship @a @b @c', { targets: ['a@lid', 'b@lid', 'c@lid'] }), { text: LINES.shipHow })
+  const scores = Array.from({ length: 3000 }, (_, i) => shipScore('x', String(i)))
+  assert.deepEqual([Math.min(...scores), Math.max(...scores)], [0, 100])
+})
+test('the couple stays for the day, and only the first time tags them', async () => {
+  const { run, state, activity, people, file } = funSetup()
+  const { mentions } = await run('/couple')
+  assert.equal(new Set(mentions).size, 2)
+  for (const ids of people) activity.count('1@g.us', ids, `name-${ids[0][0]}`)
+  const again = await run('/couple')
+  assert.deepEqual(again, { text: LINES.coupleStill(...mentions.map(id => `name-${id[0]}`)) })
+  assert.deepEqual(createState(file).coupleOf('1@g.us').pair, mentions)
+  state.setCouple('1@g.us', { day: '2020-01-01', pair: ['a@lid', 'b@lid'] })
+  assert.ok((await run('/couple')).mentions)
+  // Someone who left can't stay the couple.
+  state.setCouple('1@g.us', { ...state.coupleOf('1@g.us'), pair: ['gone@lid', 'a@lid'] })
+  assert.ok(!(await run('/couple')).mentions.includes('gone@lid'))
+})
+test('top ranks by messages of the last week, and finds a ghost', async () => {
+  const { run, activity } = funSetup()
+  assert.deepEqual(await run('/top'), { text: LINES.topEmpty })
+  const say = (who, times, ago = 0) => { for (let i = 0; i < times; i++) activity.count('1@g.us', who, who[0][0].toUpperCase(), Date.now() - ago * 86_400_000) }
+  say(['a@lid'], 3); say(['a@s.whatsapp.net'], 2); say(['b@lid'], 9); say(['c@lid'], 1); say(['d@lid'], 1)
+  say(['e@lid'], 50, 9); say(['left@lid'], 99)
+  const { text, mentions } = await run('/top')
+  assert.match(text, /SINCE[\s\S]*1\. B \*9\*\n2\. A \*5\*/)
+  assert.doesNotMatch(text, /left|99|50/)
+  // With five people everyone fits on the list, so there's nobody left to call a ghost. Zeroes aren't listed.
+  assert.deepEqual([mentions, text.includes('ghost')], [[], false])
+})
+test('message counts survive a restart, forget old days, and hold no messages', () => {
+  const file = path.join(dir, 'counts.json')
+  let time = new Date('2026-12-26T12:00').getTime()
+  const now = () => time, people = [['a@lid', '91@s.whatsapp.net'], ['b@lid']]
+  const first = createActivity({ file, now })
+  first.count('g', people[0], 'A*sha*')
+  first.save()
+  const next = createActivity({ file, now })
+  assert.deepEqual(next.ranking('g', people).map(({ count }) => count), [1, 0])
+  assert.equal(next.nameOf('g', ['91@s.whatsapp.net']), 'Asha')
+  assert.equal(next.since('g'), '2026-12-26')
+  time += 7 * 86_400_000
+  assert.equal(next.ranking('g', people)[0].count, 0)
+  assert.equal(next.since('g'), null)
+  next.drop('g')
+  next.save()
+  assert.equal(readFileSync(file, 'utf8'), '{}')
+})
+test('afk answers for someone until they text again, without repeating itself', async () => {
+  const { run, state } = funSetup()
+  let time = Date.now()
+  const check = createAfk({ state, now: () => time })
+  const from = (sender, about = [], extra = {}) => check({ chat: '1@g.us', sender: [sender], about, ...extra })
+  assert.equal(from('b@lid', ['a@lid']), '')
+  assert.deepEqual(await run('/afk sleeping', { sender: ['a@lid', 'a@s.whatsapp.net'] }), { text: LINES.afkSet('sleeping') })
+  time += 2 * 3_600_000
+  assert.equal(from('b@lid', ['c@lid']), '')
+  assert.equal(from('b@lid', ['a@s.whatsapp.net'], { command: 'ship' }), '')
+  assert.match(from('b@lid', ['a@s.whatsapp.net']), /Asha's away: sleeping \((1h 59m|2h 0m) now\)/)
+  assert.equal(from('c@lid', ['a@lid']), '')
+  time += 3 * 60_000
+  assert.match(from('c@lid', ['a@lid']), /away/)
+  assert.equal(check({ chat: '2@g.us', sender: ['b@lid'], about: ['a@lid'] }), '')
+  assert.equal(from('a@lid', [], { command: 'afk' }), '')
+  assert.match(from('a@s.whatsapp.net'), /Asha is back after 2h/)
+  assert.equal(from('b@lid', ['a@lid']), '')
+  // Messages from while the bot was off end it quietly.
+  await run('/afk')
+  assert.equal(from('a@lid', [], { quiet: true }), '')
+  assert.deepEqual(state.afkIn('1@g.us'), [])
 })

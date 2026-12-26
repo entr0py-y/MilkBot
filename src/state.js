@@ -7,7 +7,7 @@ import { DATA_DIR } from './config.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, users: [], warnings: {} }
+  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, users: [], warnings: {} }
   try {
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch (error) {
@@ -40,6 +40,24 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
       data.groups = data.groups.filter(group => group.jid !== jid)
       data.weebChats = data.weebChats.filter(chat => chat !== jid)
       data.openGroups = data.openGroups.filter(group => group !== jid)
+      delete data.couples[jid]
+      delete data.afk[jid]
+      save()
+    },
+    /** The couple of the day, as { day, pair }. */
+    coupleOf: jid => data.couples[jid],
+    setCouple(jid, couple) {
+      data.couples[jid] = couple
+      save()
+    },
+    /** Who is away in a group, as { ids, name, reason, since }. */
+    afkIn: jid => data.afk[jid] ?? [],
+    setAfk(jid, person) {
+      data.afk[jid] = [...this.afkIn(jid).filter(({ ids }) => !ids.some(id => person.ids.includes(id))), person]
+      save()
+    },
+    clearAfk(jid, person) {
+      data.afk[jid] = this.afkIn(jid).filter(({ ids }) => !ids.some(id => person.includes(id)))
       save()
     },
     /** Weeb mode is per chat, so it works in private chats too. */

@@ -3,14 +3,17 @@ import path from 'node:path'
 import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSignalKeyStore, useSqliteAuthState } from 'baileys'
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
+import { createActivity } from './activity.js'
 import { runAdmin } from './admin.js'
+import { createAfk } from './afk.js'
 import { createAway } from './away.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { createGemini } from './gemini.js'
 import { createMemory } from './memory.js'
 import { createState } from './state.js'
-import { evaluate, userIds } from './trigger.js'
+import { readCommand } from './commands.js'
+import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
 import { LINES } from './voice.js'
 
 const MAX_AGE_SECONDS = 120
@@ -28,7 +31,9 @@ if (!config.apiKey) {
 const logger = pino({ level: 'error' })
 const state = createState()
 const gemini = createGemini(undefined, undefined, undefined, createMemory())
-const handle = createBot({ gemini, state })
+const activity = createActivity()
+const checkAfk = createAfk({ state })
+const handle = createBot({ gemini, state, activity })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -176,6 +181,19 @@ async function respond(message, request) {
       return String(result?.status ?? '')
     },
     findNumber,
+    botName: cleanName(sock.user.name) || 'me',
+    /** Someone's profile picture, or null when they have none, hide it, or WhatsApp is slow about it. */
+    async photoOf(id) {
+      try {
+        const url = await sock.profilePictureUrl(id, 'preview', 3000)
+        if (!url || !new URL(url).hostname.endsWith('.whatsapp.net')) return null
+        const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
+        const data = response.ok ? Buffer.from(await response.arrayBuffer()) : null
+        return data && data.length < 1_000_000 ? data : null
+      } catch {
+        return null
+      }
+    },
     async setMuted(on) {
       if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
     },
@@ -187,8 +205,8 @@ async function respond(message, request) {
       const mine = userIds(sock.user.id, sock.user.lid)
       const find = id => participants.find(person => ids(person).includes(id))?.id
       const isBoss = id => participants.some(person => ids(person).includes(id) && ids(person).some(own => owner.includes(own)))
-      const members = participants.filter(person => !ids(person).some(id => mine.includes(id))).map(({ id }) => id)
-      return { isAdmin, isBoss, find, members, botIsAdmin: isAdmin(mine) }
+      const others = participants.filter(person => !ids(person).some(id => mine.includes(id)))
+      return { isAdmin, isBoss, find, members: others.map(({ id }) => id), people: others.map(ids), botIsAdmin: isAdmin(mine) }
     }
   }
   const typing = async status => {
@@ -206,6 +224,7 @@ async function respond(message, request) {
     else await handle({ chatId: chat, request, send, download, chat: chatTools, language, weeb: state.isWeeb(chat) })
     // It copies the language of its own last messages, so after a switch those have to go.
     if (state.languageOf(chat) !== language) gemini.forget(chat)
+    if (request.admin && !state.isGroupOn(chat)) activity.drop(chat)
   } catch (error) {
     console.error('Request failed:', error.message)
     const busy = error.status === 429 || error.statusCode === 429
@@ -241,10 +260,11 @@ function apologise(jid, message) {
   }, 6000)
 }
 
-setInterval(() => { if (online) away.beat() }, 30_000).unref()
+setInterval(() => { if (online) away.beat(); activity.save() }, 30_000).unref()
 
 /** On a normal stop, chats that are in the middle of a conversation hear about it first. */
 async function goodbye() {
+  activity.save()
   const flag = path.join(DATA_DIR, 'updating')
   const updating = existsSync(flag)
   rmSync(flag, { force: true })
@@ -264,12 +284,37 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, goodbye)
 /** Anyone can call themselves anything, so a name is cut down to one short plain line. */
 const cleanName = name => (name ?? '').replace(/[\p{C}\p{Zl}\p{Zp}\[\]{}<>:"`\n]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 25)
 
+const noticed = new Recent()
+/** What the bot does with every message in a registered group, even ones that aren't for it: count it, and look out for people who are away. */
+function notice({ key, message, pushName }, sentAt, tooOld) {
+  const chat = key.remoteJid
+  if (key.fromMe || !isGroup(chat ?? '') || !state.isGroupOn(chat) || noticed.has(key.id) || isExtraCopy(message)) return
+  const { text, media, context } = readMessage(message)
+  if (!text && !media) return
+  noticed.set(key.id, true)
+  const sender = userIds(key.participant, key.participantAlt)
+  activity.count(chat, sender, cleanName(pushName), sentAt)
+
+  const command = readCommand(withoutTag(text, userIds(sock.user.id, sock.user.lid)))?.name
+  const about = userIds(...(context?.mentionedJid ?? []), context?.stanzaId && context.participant)
+  inOrder(chat, async () => {
+    const line = checkAfk({ chat, sender, about, command, quiet: tooOld })
+    if (line) await tell(chat, { text: line }, { quoted: { key, message } })
+  })
+}
+
+/** One thing at a time per chat, so replies stay in order. */
+function inOrder(chat, work) {
+  queues.set(chat, (queues.get(chat) ?? Promise.resolve()).then(work).catch(error => console.error('Could not reply:', error.message)))
+}
+
 sock.ev.on('messages.upsert', ({ messages }) => {
   for (const message of messages) {
     const { key } = message
     if (!message.message || sent.has(key.id) || seen.has(key.id)) continue
     const sentAt = Number(message.messageTimestamp) * 1000
     const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000
+    notice(message, sentAt, tooOld)
     if (tooOld && !away.missed(sentAt)) continue
 
     const name = cleanName(message.pushName)
@@ -295,11 +340,7 @@ sock.ev.on('messages.upsert', ({ messages }) => {
     const quoted = request.quotedAuthor ?? []
     request.quotedName = request.quotedKey?.fromMe ? 'your own' : quoted.map(id => names.get(id)).find(Boolean) ?? ''
 
-    // One request at a time per chat, so replies stay in order.
-    const next = (queues.get(key.remoteJid) ?? Promise.resolve())
-      .then(() => respond(message, request))
-      .catch(error => console.error('Could not reply:', error.message))
-    queues.set(key.remoteJid, next)
+    inOrder(key.remoteJid, () => respond(message, request))
   }
 })
 

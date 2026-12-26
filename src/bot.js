@@ -1,3 +1,4 @@
+import { createActivity } from './activity.js'
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
 import { runCommand } from './commands.js'
@@ -16,7 +17,7 @@ const REMEMBER_SOUNDS = 100
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers() }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity() }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -104,6 +105,13 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       return audio ? 'Sticker with sound sent.' : 'Sticker sent.'
     }
 
+    /** Sends a finished picture as a sticker, which later requests can still change. */
+    const postSticker = async picture => {
+      const sticker = labelSticker(await imageToSticker(picture))
+      await send({ sticker })
+      lastStickers.set(chatId, sticker)
+    }
+
     const oneOf = lines => lines[Math.floor(Math.random() * lines.length)]
     /** What the AI wrote, made safe to send. Its instructions already forbid leaks, so this catches the times someone talks it into one. */
     const presentable = written => {
@@ -174,7 +182,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, postSticker,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

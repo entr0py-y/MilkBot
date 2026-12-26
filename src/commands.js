@@ -1,10 +1,11 @@
-import { randomInt } from 'node:crypto'
+import { duration } from './afk.js'
+import { funCommands, oneOf, pickRandom, tag } from './fun.js'
 import { toOpus, toPicture } from './media.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
-  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -29,25 +30,14 @@ const best = (results, kind, query) => {
   return (VARIANT.test(query) ? null : fitting.find(({ title }) => !VARIANT.test(title))) ?? fitting[0]
 }
 
-const duration = seconds => {
-  const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24)
-  if (days) return `${days}d ${hours % 24}h`
-  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`
-}
-
 /** Reads "3 man" into { count: 3, what: 'man' }. Without a number it's one person, and "a clown" is just "clown". */
 function readPick(args) {
   const [, count, what] = args.replace(/\s+/g, ' ').trim().match(/^(?:(\d+) )?(?:(?:an?|the) )?(.*)$/i)
   return { count: Number(count ?? 1), what: /^\d*$/.test(what) ? '' : what.slice(0, 60).trim() }
 }
 
-const pickRandom = (list, count) => {
-  const left = [...list]
-  return Array.from({ length: Math.min(count, left.length) }, () => left.splice(randomInt(left.length), 1)[0])
-}
-
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -56,7 +46,6 @@ export async function runCommand({ command: { name, word = name, args }, request
   const link = (args.match(LINK) ?? quotedText.match(LINK))?.[0]
   const sendAudio = async (data, max) => send({ audio: await toOpus(data, { max }), mimetype: 'audio/ogg; codecs=opus', ptt: false })
 
-  const tag = id => `@${id.split('@')[0]}`
   /** Runs a mod command after every check: an admin or the owner asked, it's a group, the bot is an admin, and the targets are fair game. */
   const moderate = async ({ needsTargets = true, sparesAdmins = false }, act) => {
     if (!chat.isGroup) return say(LINES.groupsOnly)
@@ -75,6 +64,7 @@ export async function runCommand({ command: { name, word = name, args }, request
   const change = (action, line) => async (member, who) => await chat.changeMember(member, action) === '200' ? line(who) : LINES.refused(who)
 
   const commands = {
+    ...funCommands({ request, args, chatId, send, say, chat, state, activity, postSticker }),
     kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
       const text = await change('remove', LINES.kicked)(member, who)
       state.clearWarnings(chatId, member)
@@ -134,7 +124,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       const tags = picked.map(tag)
       const who = tags.length > 1 ? `${tags.slice(0, -1).join(', ')} and ${tags.at(-1)}` : tags[0]
       const lines = picked.length > 1 ? LINES.pickedMany : LINES.pickedOne
-      await send({ text: lines[randomInt(lines.length)]({ count: picked.length, what, who }), mentions: picked })
+      await send({ text: oneOf(lines)({ count: picked.length, what, who }), mentions: picked })
     },
     async delete() {
       const count = Math.min(Number(args.match(/^\d+$/)?.[0] ?? 0), MAX_DELETE)

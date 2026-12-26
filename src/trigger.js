@@ -10,13 +10,13 @@ const isViewOnce = (message, inner) =>
  * WhatsApp sends an HD photo or video twice: the normal one, then an HD copy as a message of its own.
  * Answering both would mean two replies to one picture. Photos in an album are linked too, but are different photos.
  */
-function isExtraCopy(message) {
+export function isExtraCopy(message) {
   const link = message?.messageContextInfo?.messageAssociation ?? normalizeMessageContent(message)?.messageContextInfo?.messageAssociation
   return Boolean(message?.associatedChildMessage || link?.associationType) && link?.associationType !== proto.MessageAssociation.AssociationType.MEDIA_ALBUM
 }
 
 /** The text without the bot's own tag in it. */
-const withoutTag = (text, mine) =>
+export const withoutTag = (text, mine) =>
   mine.reduce((rest, id) => rest.replace(`@${id.split('@')[0]}`, ''), text).replace(/\s+/g, ' ').trim()
 
 /** Ids without device numbers, so the same person always compares equal. */

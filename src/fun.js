@@ -1,0 +1,104 @@
+import { createHash, randomInt } from 'node:crypto'
+import { dayOf } from './activity.js'
+import { isQuotable, quotePicture } from './quote.js'
+import { LINES } from './voice.js'
+
+const MAX_REASON = 80
+const LISTED = 5
+
+export const oneOf = list => list[randomInt(list.length)]
+export const pickRandom = (list, count) => {
+  const left = [...list]
+  return Array.from({ length: Math.min(count, left.length) }, () => left.splice(randomInt(left.length), 1)[0])
+}
+export const tag = id => `@${id.split('@')[0]}`
+
+/** The same two people always get the same score, whoever asks and in whatever order. */
+export const shipScore = (a, b) => createHash('sha256').update([a, b].sort().join('+')).digest().readUInt32BE(0) % 101
+
+/** The commands that are just for fun. None of them use the AI. */
+export function funCommands({ request, args, chatId, send, say, chat, state, activity, postSticker }) {
+  const { sender, targets = [], quotedText, quotedAuthor = [], quotedKey, name = '' } = request
+  const nameOf = ids => activity.nameOf(chatId, ids)
+
+  return {
+    async quote() {
+      if (!quotedText) return say(LINES.quoteHow)
+      // Tags arrive as bare numbers, which nobody wants to read or have shown around.
+      const text = quotedText.replace(/@(\d{8,})/g, (_, number) => `@${nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone'}`)
+      if (!isQuotable(text)) return say(LINES.quoteEmpty)
+      const who = quotedKey?.fromMe ? chat.botName : quotedAuthor.some(id => sender.includes(id)) ? name : request.quotedName || nameOf(quotedAuthor)
+      const photo = quotedAuthor.length ? await chat.photoOf(quotedAuthor[0]) : null
+      const draw = photo => quotePicture({ name: who || 'someone', text, photo })
+      let picture
+      try {
+        // A broken profile picture shouldn't cost the whole sticker.
+        picture = await draw(photo).catch(error => photo ? draw(null) : Promise.reject(error))
+      } catch (error) {
+        console.error('Quote failed:', error.message)
+        return say(LINES.quoteCant)
+      }
+      await postSticker(picture)
+    },
+
+    async ship() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      if (targets.length > 2) return say(LINES.shipHow)
+      const group = await chat.group()
+      const real = id => group.find(id) ?? id
+      let pair
+      if (targets.length) pair = [targets.length === 2 ? targets[0] : sender[0], targets.at(-1)].map(real)
+      else if (args) return say(LINES.shipHow)
+      else pair = pickRandom(group.members, 2)
+      if (pair.length < 2) return say(LINES.tooFew)
+      if (pair[0] === pair[1]) return say(LINES.shipSelf)
+      const score = shipScore(...pair)
+      const { lines } = LINES.shipped.find(({ from }) => score >= from)
+      await send({ text: `${tag(pair[0])} + ${tag(pair[1])}\n*${score}%* ${oneOf(lines)}`, mentions: pair })
+    },
+
+    async couple() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const { members } = await chat.group()
+      if (members.length < 2) return say(LINES.tooFew)
+      const today = dayOf(Date.now())
+      const last = state.coupleOf(chatId)
+      if (last?.day === today && last.pair.every(id => members.includes(id))) {
+        // They were already tagged once today. Asking again shouldn't ping them every time.
+        const names = last.pair.map(id => nameOf([id]))
+        return send(names.every(Boolean) ? { text: LINES.coupleStill(...names) } : { text: LINES.coupleStill(...last.pair.map(tag)), mentions: last.pair })
+      }
+      const pair = pickRandom(members, 2)
+      state.setCouple(chatId, { day: today, pair })
+      await send({ text: oneOf(LINES.coupleNew)(...pair.map(tag)), mentions: pair })
+    },
+
+    async top() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const ranking = activity.ranking(chatId, (await chat.group()).people)
+      const active = ranking.filter(({ count }) => count)
+      if (active.length < 2) return say(LINES.topEmpty)
+      const mentions = []
+      const show = ids => nameOf(ids) || (mentions.push(ids[0]), tag(ids[0]))
+      const lines = active.slice(0, LISTED).map(({ ids, count }, index) => `${index + 1}. ${show(ids)} *${count}*`)
+      // With several people equally silent, a random one gets the title.
+      const least = ranking.at(-1).count
+      const rest = ranking.slice(LISTED).filter(({ count }) => count === least)
+      if (rest.length) {
+        const [ghost] = oneOf(rest).ids
+        mentions.push(ghost)
+        lines.push('', LINES.ghost(tag(ghost), least))
+      }
+      const since = activity.since(chatId)
+      const when = since && new Date(`${since}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase()
+      await send({ text: [LINES.topTitle(when), ...lines].join('\n'), mentions })
+    },
+
+    async afk() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const reason = args.replace(/\s+/g, ' ').slice(0, MAX_REASON).trim()
+      state.setAfk(chatId, { ids: sender, name: name.replace(/[*_~]/g, '').trim(), reason, since: Date.now() })
+      await say(LINES.afkSet(reason))
+    }
+  }
+}

@@ -92,9 +92,16 @@ const HELP = `*🎨 STICKERS*
 \`/song stolen from each other\` 30 sec of it
 \`/sound vine boom\` meme sounds
 
+*🎲 FUN*
+\`/quote\` reply to a text, get a sticker
+\`/ship @a @b\` love score
+\`/couple\` couple of the day
+\`/top\` who yaps the most
+\`/afk sleeping\` i tell whoever tags you
+\`/pick 3 clowns\` tags 3 random people
+
 *👥 GROUP*
 \`/poll goa or manali? | goa | manali\`
-\`/pick 3 clowns\` tags 3 random people
 \`/delete\` reply to a message
 \`/delete 5\` my last 5 messages
 \`/tagall\` admins only
@@ -153,6 +160,31 @@ export const LINES = {
   noAudio: 'reply to a video or voice note, or give me a video link',
   noSticker: 'reply to a sticker with /image',
   pollHow: 'like this: /poll goa or manali? | goa | manali',
+  quoteHow: 'reply to a text with /quote',
+  quoteEmpty: "that's just emojis. give me words",
+  quoteCant: "i can't write that alphabet. english and hindi only",
+  tooFew: 'there are like two of us here. invite people',
+  shipHow: 'tag one or two people. like /ship @a @b',
+  shipSelf: "self love is nice but that's not what this is for",
+  shipped: [
+    { from: 90, lines: ['ok get a room', 'disgusting. i ship it', 'just make it official already'] },
+    { from: 70, lines: ['suspiciously good. we all noticed', "the rest is just them being shy", 'someone make the first move, this is painful'] },
+    { from: 45, lines: ["could work if neither of them talks", 'good friends. painfully good friends', "it's giving group project"] },
+    { from: 20, lines: ['one of them is only here for the notes', 'even autocorrect says no', "would last till the bill comes"] },
+    { from: 0, lines: ['restraining order numbers', "they've blocked each other in another universe", 'oil and water have more chemistry'] }
+  ],
+  coupleNew: [
+    (a, b) => `couple of the day: ${a} and ${b}. no refunds till midnight`,
+    (a, b) => `today it's ${a} and ${b}. sort it out among yourselves`,
+    (a, b) => `${a} and ${b} are a thing today. act normal`
+  ],
+  coupleStill: (a, b) => `still ${a} and ${b}. new one tomorrow, let them have this`,
+  topTitle: since => `*📊 BIGGEST YAPPERS ${since ? `SINCE ${since}` : 'THIS WEEK'}*`,
+  topEmpty: "not enough gossip yet. i only just started counting, ask later",
+  ghost: (who, count) => `👻 biggest ghost: ${who}, ${count === 1 ? '1 message' : `${count} messages`}`,
+  afkSet: reason => reason ? `ok. i'll tell them: ${reason}` : "ok. i'll tell them you're away",
+  afkAway: (name, reason, time) => `${name || 'they'}${name ? "'s" : "'re"} away${reason ? `: ${reason}` : ''}${time === '0m' ? '' : ` (${time} now)`}`,
+  afkBack: (name, time) => `${name ? `${name} is` : "look who's"} back${time === '0m' ? '. that lasted long' : ` after ${time}. nobody noticed`}`,
   pickHow: 'pick what. like /pick 3 clowns',
   pickMax: max => `max ${max} at once. that's not picking, that's a census`,
   pickNobody: "there's nobody here to pick",
