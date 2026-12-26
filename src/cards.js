@@ -2,8 +2,9 @@ import { randomInt } from 'node:crypto'
 import { HEROES } from './heroes.js'
 import { personOf } from './play.js'
 
-const EVERY_MS = 10 * 60_000
-const SILENT_MS = 90 * 60_000
+/** The next hero comes this long after the last one, different every time so nobody can wait for it. */
+const SOONEST_MS = 10 * 60_000, LATEST_MS = 15 * 60_000
+const SILENT_MS = 45 * 60_000
 const HEAD_START_MS = 20_000
 const OFFER_MS = 10 * 60_000
 const TURN_MS = 60_000
@@ -79,7 +80,10 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     const strongest = owned(player).sort((a, b) => total(b.hero, b.level) - total(a.hero, a.level)).map(({ hero }) => hero.n)
     return [...new Set([...player.squad.filter(n => has(player, n)), ...strongest])].slice(0, SQUAD)
   }
-  const isCurrent = last => Boolean(last) && now() - last.at < EVERY_MS
+  /** When the next one is due. Cards from before the times were random have none written down. */
+  const nextAt = last => last ? last.next ?? last.at + SOONEST_MS : -Infinity
+  /** A card can be claimed until the next one could come. */
+  const isCurrent = last => Boolean(last) && now() < nextAt(last)
 
   function endDuel(chat, winner, loser) {
     duels.delete(chat)
@@ -100,8 +104,8 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     /** Everyone keeps their cards for when it's turned on again. */
     turnOff(chat) { if (data[chat]) { data[chat].on = false; store.save() } },
     talked(chat) { if (data[chat]?.on) talkedAt.set(chat, now()) },
-    /** Groups that should get a card now: ten minutes since the last one, and someone wrote in the last hour and a half. */
-    due: () => Object.keys(data).filter(chat => data[chat].on && now() - (data[chat].last?.at ?? -Infinity) >= EVERY_MS && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS),
+    /** Groups that should get a card now: the time for the next one has come, and someone wrote in the last 45 minutes. */
+    due: () => Object.keys(data).filter(chat => data[chat].on && now() >= nextAt(data[chat].last) && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS),
 
     /** A new hero turns up. Whoever wished for them is returned too. */
     spawn(chat) {
@@ -111,7 +115,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       const tier = HEROES.filter(hero => hero.stars === stars), fresh = tier.filter(({ n }) => !here.shown.includes(n))
       const pool = fresh.length ? fresh : tier, hero = pool[random(pool.length)]
       here.shown = [...here.shown, hero.n].slice(-NOT_AGAIN)
-      here.last = { n: hero.n, at: now(), before: here.last?.by ?? here.last?.before ?? null, by: null }
+      here.last = { n: hero.n, at: now(), next: now() + SOONEST_MS + random(LATEST_MS - SOONEST_MS + 1), before: here.last?.by ?? here.last?.before ?? null, by: null }
       store.save()
       return { hero, wishers: here.players.filter(({ wishes }) => wishes.includes(hero.n)).map(({ ids }) => ids[0]) }
     },

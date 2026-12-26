@@ -28,7 +28,7 @@ function setup() {
   const give = (ids, name, ...names) => {
     for (const each of names) {
       const data = JSON.parse(readFileSync(file, 'utf8')), hero = findHero(each)
-      world.time += 11 * MINUTE
+      world.time += 16 * MINUTE
       cards.spawn('g')
       // The dice choose who shows up, so the test swaps them.
       cards.force('g', hero.n)
@@ -57,15 +57,24 @@ test('every hero is Marvel or DC, with a number of their own, stars and six valu
   for (const stars of Object.keys(TIERS)) assert.ok(HEROES.some(hero => hero.stars === Number(stars)), stars)
   assert.deepEqual(['batman', '#255', 'Spider man', 'doctor d', 'nobody', 'x', '9999'].map(text => findHero(text)?.name), ['Batman', 'Batman', 'Spider-Man', 'Doctor Doom', undefined, undefined, undefined])
 })
-test('a hero every ten minutes, only while people are talking, and only where it is on', () => {
+test('a hero every 10 to 15 minutes, only while people are talking, and only where it is on', () => {
   const { cards, world, make } = setup()
   assert.deepEqual(cards.due(), ['g'])
+  // The wait is never shorter than 10 minutes, never longer than 15, and not always the same.
+  const waits = new Set()
+  for (let i = 0; i < 60; i++) {
+    cards.spawn('g')
+    cards.talked('g')
+    let minutes = 0
+    while (!cards.due().length) { assert.equal(cards.isOpen('g'), true); world.time += MINUTE; minutes++ }
+    assert.ok(minutes >= 10 && minutes <= 15, String(minutes))
+    assert.equal(cards.isOpen('g'), false)
+    waits.add(minutes)
+  }
+  assert.ok(waits.size >= 4, [...waits].join())
   cards.spawn('g')
-  assert.deepEqual(cards.due(), [])
-  world.time += 10 * MINUTE
-  assert.deepEqual(cards.due(), ['g'])
-  // Turned on 10 minutes ago, so 80 more until an hour and a half of silence.
-  world.time += 79 * MINUTE
+  cards.talked('g')
+  world.time += 44 * MINUTE
   assert.deepEqual(cards.due(), ['g'])
   world.time += MINUTE
   assert.deepEqual(cards.due(), [])
@@ -103,14 +112,14 @@ test('the first claim gets it, and the last winner gives the others a head start
   assert.equal(claimCard({ cards, chat: 'g', sender: ['91@s.whatsapp.net'], name: 'Asha' }), '')
   assert.equal(cards.collection('g', A).length, 1)
 
-  world.time += 10 * MINUTE
+  world.time += 15 * MINUTE + 1
   assert.equal(cards.isOpen('g'), false)
   cards.spawn('g')
   world.time += 5000
   assert.equal(claimCard({ cards, chat: 'g', sender: A, name: 'Asha' }), LINES.cardWait(15))
   world.time += 15_000
   assert.ok(cards.claim('g', A, 'Asha').hero)
-  world.time += 10 * MINUTE
+  world.time += 15 * MINUTE + 1
   assert.equal(cards.claim('g', B, 'Bo'), null)
   assert.deepEqual(['claim', ' Claim! ', '/claim', 'CLAIM', 'claim it', 'i claim', ''].map(isClaim), [true, true, true, true, false, false, false])
 })

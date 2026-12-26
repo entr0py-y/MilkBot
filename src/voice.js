@@ -270,7 +270,7 @@ export const LINES = {
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
-  cardStarted: '🃏 hero cards are on. one shows up every 10 minutes while you lot are talking. first to text *claim* gets it. /card help for the rest',
+  cardStarted: '🃏 hero cards are on. one shows up every 10 to 15 minutes while you lot are talking. first to text *claim* gets it. /card help for the rest',
   cardStopped: 'no more heroes here. everyone keeps their cards',
   cardOff: "hero cards aren't on in this group",
   cardNew: (name, stars, tier, verse, wishers) => `🃏 *${name}* showed up\n${stars} ${tier} · ${verse}${wishers.length ? `\n${wishers.join(' ')} you wanted this one` : ''}\n\nfirst to text *claim* gets it`,
