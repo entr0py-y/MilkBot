@@ -145,3 +145,6 @@ export async function stickerPreview(webp) {
   })))
   return sharp({ create: { width: 980, height: 320, channels: 3, background: '#888' } }).composite(layers).jpeg({ quality: 85 }).toBuffer()
 }
+
+/** A sticker back as a normal picture. Animated ones give their first frame. */
+export const toPicture = webp => sharp(webp).png().toBuffer()

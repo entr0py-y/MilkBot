@@ -30,6 +30,10 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 
 `sh phone/bot` starts the bot and restarts it after a crash. It also takes `stop`, `restart`, `status` and `log`. Run the bot in one place only: two copies of the same WhatsApp login disconnect each other.
 
+## Commands
+
+`/sticker`, `/download`, `/audio`, `/song`, `/sound`, `/image`, `/poll`, `/delete`, `/tagall` and `/ping` work without a tag and without AI, for people who may use the bot. `/help` explains them. Deleting other people's messages needs the bot to be a group admin, and the person asking to be the owner or an admin.
+
 ## Weeb mode
 
 `/register weebmode=on` in a group or private chat makes the bot answer goodbyes and things it agrees with using a sticker instead of text. The stickers are in `data/weeb`, which is not in this repo: `stickers.json` maps each name to what it shows and when it fits, like `"sleeping-kitten": "fast asleep in bed. good night"`, next to `sleeping-kitten.webp`. Gemini picks by description. Restart the bot after changing them.

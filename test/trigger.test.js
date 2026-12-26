@@ -128,3 +128,24 @@ test('the HD copy of a photo is skipped, but album photos are separate', () => {
   assert.equal(dm({ imageMessage, messageContextInfo: linked(MEDIA_ALBUM) }).attachments.length, 1)
   assert.equal(dm({ imageMessage, messageContextInfo: { deviceListMetadata: {} } }).attachments.length, 1)
 })
+test('replies to the bot count even after a restart, but not replies to others', () => {
+  const reply = participant => text('nah coffee is better', { stanzaId: 'OLD', participant, quotedMessage: { conversation: 'tea clears' } })
+  const key = { ...other, participant: '777@lid' }
+  for (const me of ['999@lid', '999:5@lid', '911111111111@s.whatsapp.net']) assert.equal(run({ key, message: reply(me) })?.addressed, false, me)
+  assert.equal(run({ key, message: reply('555@lid') }), null)
+  assert.equal(run({ key: other, message: reply('999@lid') }), null)
+  assert.equal(run({ key, message: reply('999@lid'), isGroupOn: false }), null)
+  // Someone using the bot's own account and replying to themselves isn't talking to the bot.
+  assert.equal(run({ message: reply('999@lid') }), null)
+})
+test('commands need no tag, but still need a registered group and an allowed person', () => {
+  const key = { ...other, participant: '777@lid' }, message = { conversation: '/download https://a.b' }
+  assert.deepEqual(run({ key, message }).command, { name: 'download', args: 'https://a.b' })
+  assert.equal(run({ key, message }).addressed, true)
+  assert.equal(run({ key: other, message }), null)
+  assert.equal(run({ key, message, isGroupOn: false }), null)
+  for (const conversation of ['/unknown', '/downloads x', 'use /download', '/']) assert.equal(run({ key, message: { conversation } }), null, conversation)
+  const quoted = participant => text('/delete', { stanzaId: 'Q', participant, quotedMessage: { conversation: 'x' } })
+  assert.deepEqual(run({ key, message: quoted('555@lid') }).quotedKey, { remoteJid: group, id: 'Q', fromMe: false, participant: '555@lid' })
+  assert.equal(run({ key, message: quoted('999@lid') }).quotedKey.fromMe, true)
+})

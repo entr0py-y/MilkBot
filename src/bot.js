@@ -1,5 +1,6 @@
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
+import { runCommand } from './commands.js'
 import { downloadReel } from './reels.js'
 import { claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
@@ -24,11 +25,11 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
   const foundSounds = new Map()
   let soundCount = 0
 
-  return async function handle({ chatId, request, send, download, language = 'english', weeb = false }) {
+  return async function handle({ chatId, request, send, download, chat, language = 'english', weeb = false }) {
     const { prompt, isOwner, quotedText, attachments, addressed = true } = request
 
     const command = prompt.toLowerCase()
-    if (command === 'help' || command === '/help' || (!command && !attachments.length && !quotedText)) return send({ text: HELP })
+    if (command === 'help' || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: HELP })
     if (isOwner && (command === 'everyone on' || command === 'everyone off')) {
       const open = command.endsWith('on')
       state.setOpen(chatId, open)
@@ -106,37 +107,6 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       return audio ? 'Sticker with sound sent.' : 'Sticker sent.'
     }
 
-    // Plain sticker requests never touch the AI: it's faster, free, and the picture stays on this device.
-    const plain = readStickerRequest(prompt)
-    if (plain && (addressed || plain.command) && (plain.caption ? attachments.some(isVisual) : true)) {
-      const visual = findVisual()
-      if (visual) {
-        try {
-          await makeSticker({ source: 'attached', caption: plain.caption, sound: 'none' })
-        } catch (error) {
-          console.error('Sticker failed:', error.message)
-          return send({ text: LINES.failed })
-        }
-        // Later requests like "add vine boom to it" may come without the picture.
-        if (visual.kind !== 'sticker') lastVisuals.set(chatId, { at: Date.now(), attachment: { ...visual, data: await load(visual) } })
-        gemini.note(chatId, `${prompt}\n[You already made the sticker and sent it.]`)
-        return
-      }
-      if (addressed) return send({ text: LINES.noPicture })
-    }
-
-    // A sticker is always answered, but a written reply without a tag may just be friends talking about the bot.
-    if (!addressed && prompt) {
-      const repliedTo = quotedText ? JSON.stringify(quotedText.slice(0, 1000)) : `a ${attachments.at(-1)?.kind ?? 'message'}`
-      const forBot = await gemini.isForBot({ text: prompt, repliedTo }).catch(error => {
-        console.error('Could not tell if a reply was for the bot:', error.message)
-        return false
-      })
-      if (!forBot) return
-    }
-
-    const collection = weebStickers.choices(chatId)
-    const choices = weeb ? collection : []
     let reacted = false
     const actions = {
       async react_with_sticker({ sticker }) {
@@ -174,6 +144,51 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         return 'Poll sent.'
       }
     }
+
+    if (request.command) {
+      try {
+        return await runCommand({
+          command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
+          sendVideo: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchReel
+        })
+      } catch (error) {
+        console.error(`/${request.command.name} failed:`, error.message)
+        // Errors written for people have no technical details in them. Anything else gets a plain answer.
+        return send({ text: /^(?:That|Sound search|The downloader) [^/\\]{5,130}\.$/.test(error.message) ? error.message.replace(/ Ask for .*$/, '').toLowerCase() : LINES.failed })
+      }
+    }
+
+    // Plain sticker requests never touch the AI: it's faster, free, and the picture stays on this device.
+    const plain = readStickerRequest(prompt)
+    if (plain && (addressed || plain.command) && (plain.caption ? attachments.some(isVisual) : true)) {
+      const visual = findVisual()
+      if (visual) {
+        try {
+          await makeSticker({ source: 'attached', caption: plain.caption, sound: 'none' })
+        } catch (error) {
+          console.error('Sticker failed:', error.message)
+          return send({ text: LINES.failed })
+        }
+        // Later requests like "add vine boom to it" may come without the picture.
+        if (visual.kind !== 'sticker') lastVisuals.set(chatId, { at: Date.now(), attachment: { ...visual, data: await load(visual) } })
+        gemini.note(chatId, `${prompt}\n[You already made the sticker and sent it.]`)
+        return
+      }
+      if (addressed) return send({ text: LINES.noPicture })
+    }
+
+    // A sticker is always answered, but a written reply without a tag may just be friends talking about the bot.
+    if (!addressed && prompt) {
+      const repliedTo = quotedText ? JSON.stringify(quotedText.slice(0, 1000)) : `a ${attachments.at(-1)?.kind ?? 'message'}`
+      const forBot = await gemini.isForBot({ text: prompt, repliedTo }).catch(error => {
+        console.error('Could not tell if a reply was for the bot:', error.message)
+        return true
+      })
+      if (!forBot) return
+    }
+
+    const collection = weebStickers.choices(chatId)
+    const choices = weeb ? collection : []
 
     const media = []
     for (const attachment of attachments) {

@@ -1,4 +1,5 @@
 import { jidNormalizedUser, normalizeMessageContent, proto } from 'baileys'
+import { readCommand } from './commands.js'
 
 const MEDIA = { imageMessage: 'image', stickerMessage: 'sticker', videoMessage: 'video', audioMessage: 'audio' }
 
@@ -66,7 +67,10 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
 
   const mentions = userIds(...(context?.mentionedJid ?? []))
   const mentioned = mentions.some(id => mine.includes(id))
-  const repliedToBot = Boolean(context?.stanzaId) && isBotMessage(context.stanzaId)
+  // The author tells whose message it was, so replies still count after a restart, when the sent ids are forgotten.
+  const quotedAuthor = userIds(context?.participant)
+  const repliedToBot = Boolean(context?.stanzaId) &&
+    (isBotMessage(context.stanzaId) || (!key.fromMe && quotedAuthor.some(id => mine.includes(id))))
 
   let prompt = text
   if (mentioned) for (const id of mine) prompt = prompt.replace(`@${id.split('@')[0]}`, '')
@@ -93,14 +97,20 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
 
   // In a private chat every message is for the bot. Reactions, edits and the like have no text or media.
   const calledDirectly = isDirect && Boolean(text || media)
-  if (!calledDirectly && !mentioned && !repliedToBot) return null
+  const command = readCommand(prompt)
+  if (!calledDirectly && !mentioned && !repliedToBot && !command) return null
 
   const quoted = context?.quotedMessage ? readMessage(context.quotedMessage) : null
   return {
     prompt,
     isOwner,
     // An untagged reply in a group may be about the bot, or meant for the others, so it still has to be judged.
-    addressed: calledDirectly || mentioned,
+    addressed: calledDirectly || mentioned || Boolean(command),
+    command,
+    sender,
+    quotedKey: context?.stanzaId && context.quotedMessage
+      ? { remoteJid: chat, id: context.stanzaId, fromMe: quotedAuthor.some(id => mine.includes(id)) || isBotMessage(context.stanzaId), participant: context.participant }
+      : null,
     quotedText: quoted?.text ?? '',
     // The message's own media comes first, then the media it replies to.
     attachments: [media, quoted?.media].filter(Boolean)

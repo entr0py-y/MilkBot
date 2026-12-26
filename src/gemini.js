@@ -150,23 +150,23 @@ export function createGemini(client = new GoogleGenAI({
       return Number(JSON.parse(interaction.output_text).start_seconds)
     },
 
-    /** Whether an untagged reply in a group is meant for the bot, and not just about it. When unsure, it isn't. */
+    /** Whether an untagged reply in a group is meant for the bot, and not just about it. When unsure, it is. */
     async isForBot({ text, repliedTo }) {
       const interaction = await askModel({
         store: false,
-        system_instruction: `You judge messages in a WhatsApp group of Indian friends who write English, Hindi and Hinglish. The group has a bot. Someone replied to one of the bot's messages without tagging it. People often use replies to talk to EACH OTHER about what the bot sent.
+        system_instruction: `You judge messages in a WhatsApp group of Indian friends who write English, Hindi and Hinglish. The group has a bot that chats like a friend. Someone replied to one of the bot's messages without tagging it. Usually a reply is part of the conversation with the bot, so for_bot is normally true.
 
-for_bot is true only when the bot is the one being spoken to:
-- a request or command it can carry out: "make it a sticker", "send another", "ab iska sticker bana", "download this"
-- a question that continues what the bot said: "why", "and capital of chile?", "kaise"
-- talking back to it in second person: "you're wrong", "your taste is worse", "tu pagal hai kya", "shut up", "thanks"
+for_bot is true for anything the bot could naturally answer:
+- requests and questions: "make it a sticker", "send another", "why", "and capital of chile?"
+- answers, opinions and comebacks to what it said: "nah coffee is better", "your taste is worse", "tu pagal hai kya", "me too", "ok but why", "true", "thanks"
+- a reaction to something it SAID: "lmao", "😂😂", "bruh", "damn"
 
-for_bot is false when it is:
-- a comment about the bot in third person: "full discord type bot hai", "this bot is crazy", "kitna fast reply karta hai", "isko kaun laya"
-- a reaction with nothing to answer: "lmao", "😂😂", "nice", "op", "bruh"
-- about the people or things in a photo or video, asked to friends: "ye kaun hai", "ye kaha hai", "Sagar ye tu hai kya"
-- said to another person by name
-If you can't tell, it is false.`,
+for_bot is false only when it is clearly not said to the bot:
+- talking about the bot to the others, in third person: "full discord type bot hai", "this bot is crazy", "kitna fast reply karta hai", "isko kaun laya", "ye sabko roast kar raha hai"
+- said to another person, often by name: "Sagar ye tu hai kya", "bhai dekh ye"
+- asking friends about people or places in a photo or video: "ye kaun hai", "ye kaha hai"
+- only a reaction to a video, photo or sticker it sent: "lmao", "nice", "op"
+If you can't tell, it is true.`,
         input: `The bot had sent: ${repliedTo}\nThe reply: ${JSON.stringify(text.slice(0, 1000))}`,
         response_format: {
           type: 'text', mime_type: 'application/json',
@@ -174,7 +174,7 @@ If you can't tell, it is false.`,
         },
         generation_config: { thinking_level: 'low' }
       }, true)
-      return JSON.parse(interaction.output_text).for_bot === true
+      return JSON.parse(interaction.output_text).for_bot !== false
     },
 
     /** Chooses the sticker that best answers a sticker someone sent. Always returns one of `choices`. */

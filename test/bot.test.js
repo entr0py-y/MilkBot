@@ -19,6 +19,7 @@ import { askNvidia } from '../src/nvidia.js'
 import { readStickerRequest } from '../src/shortcut.js'
 import { claimsHuman, givesAway } from '../src/secrets.js'
 import { LINES, systemPrompt } from '../src/voice.js'
+import { readCommand } from '../src/commands.js'
 import { createState } from '../src/state.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bot-test-'))
@@ -47,7 +48,7 @@ function setup(args, name = 'make_sticker') {
   const sent = []
   const handle = createBot({ gemini: createGemini(client), state: createState(path.join(dir, `${Math.random()}.json`)) })
   const ask = (attachments, prompt = 'sticker with that sound') => handle({
-    chatId: 'g', request: { prompt, isOwner: true, quotedText: '', attachments },
+    chatId: 'g', request: { prompt, isOwner: true, quotedText: '', attachments, command: readCommand(prompt) },
     send: async content => { sent.push(content) }, download: async a => a.data
   })
   return { ask, sent, requests }
@@ -201,7 +202,7 @@ test('a group keeps its language, and old groups default to english', async () =
 test('/help is answered in any chat', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'none' })
   await ask([], '/help')
-  assert.match(sent[0].text, /what i do/)
+  assert.match(sent[0].text, /\/download/)
 })
 test('only the last 4 exchanges are sent back to Gemini', async () => {
   const seen = []
@@ -357,9 +358,9 @@ test('an untagged reply is answered only when it is meant for the bot', async ()
   assert.deepEqual([sent.length, requests.length], [1, 3])
   await say(true)
   assert.deepEqual([sent.length, requests.length], [2, 4])
+  // If the check itself fails, it answers rather than ignoring someone.
   broken = true
-  await say(false)
-  assert.equal(sent.length, 2)
+  await assert.rejects(say(false), /down/)
 })
 test('plain sticker requests are recognised, anything else goes to the AI', () => {
   for (const plain of ['make it a sticker', 'Sticker', 'make this a sticker pls', 'isko sticker bana de', 'bhai iska sticker bana do na', 'convert this photo to sticker', 'ab iska sticker bnade']) {
@@ -460,4 +461,56 @@ test('it never passes for a human when asked', () => {
   for (const reply of ["yeah i'm definitely human. why else would i know your drama", "i'm a real person bro", 'haan main insaan hu']) assert.ok(claimsHuman(reply, 'are you a real person?'), reply)
   for (const reply of ["nah, just a bot hanging out", "i'm not human, cope", "i'm a bot, unlike your human friends who left", ...LINES.bot]) assert.ok(!claimsHuman(reply, 'are you human or a bot'), reply)
   assert.ok(!claimsHuman("i'm only human", 'you made a mistake'))
+})
+/** Runs slash commands against a pretend group. The AI throws if anything asks it. */
+function commandSetup({ admins = [], botIsAdmin = false } = {}) {
+  const sent = [], removed = []
+  const client = { interactions: { create: async () => { throw new Error('the AI was asked') } } }
+  const handle = createBot({
+    gemini: createGemini(client), state: {}, fetchReel: async url => { if (url.includes('long')) throw new Error('That video is longer than 2 minutes. Send a shorter one.'); if (url.includes('odd')) throw new Error('spawn /usr/bin/x ENOENT'); return video },
+    search: async () => [{ kind: 'meme', title: 'Boom', url: 'm' }, { kind: 'song', title: 'Tum Hi Ho (Lofi Remix)', url: 'r' }, { kind: 'song', title: 'Tum Hi Ho', url: 's' }],
+    fetchSound: async ({ url }) => { sent.push({ fetched: url }); return wav }
+  })
+  const chat = {
+    isGroup: true, remove: async key => { removed.push(key.id) }, lastSent: count => ['c', 'b', 'a'].slice(0, count).map(id => ({ id, fromMe: true })),
+    group: async () => ({ isAdmin: ids => ids.some(id => admins.includes(id)), botIsAdmin, members: ['1@lid', '2@lid'] })
+  }
+  const run = async (prompt, request = {}) => { sent.length = 0; await handle({ chatId: 'c', chat, request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['me@lid'], quotedText: '', attachments: [], ...request }, send: async content => { sent.push(content) }, download: async a => a.data }); return sent }
+  return { run, removed }
+}
+test('commands do their job without the AI', async () => {
+  const { run } = commandSetup()
+  assert.ok((await run('/sticker MONDAY', { attachments: [file('image', photo)] }))[0].sticker)
+  assert.ok((await run('/download https://x.com/a/status/1'))[0].video)
+  assert.ok((await run('/dl', { quotedText: 'dekh https://youtube.com/shorts/a peh' }))[0].video)
+  assert.match((await run('/download'))[0].text, /link/)
+  assert.equal((await run('/download https://a.b/long'))[0].text, 'that video is longer than 2 minutes. send a shorter one.')
+  assert.equal((await run('/download https://a.b/odd'))[0].text, LINES.failed)
+  assert.ok((await run('/audio', { attachments: [file('video', video)] }))[0].audio)
+  assert.deepEqual((await run('/song tum hi ho'))[0], { fetched: 's' })
+  assert.deepEqual((await run('/song tum hi ho lofi'))[0], { fetched: 'r' })
+  assert.deepEqual((await run('/sound boom'))[0], { fetched: 'm' })
+  const { sticker } = (await run('/s', { attachments: [file('image', photo)] }))[0]
+  assert.equal((await sharp((await run('/image', { attachments: [file('sticker', sticker)] }))[0].image).metadata()).format, 'png')
+  assert.deepEqual((await run('/poll goa or manali? | goa | manali'))[0].poll.values, ['goa', 'manali'])
+  assert.match((await run('/poll goa'))[0].text, /like this/)
+  assert.ok((await run('/ping'))[0].text)
+})
+test('delete and tagall respect who is an admin', async () => {
+  const mine = { quotedKey: { id: 'bot1', fromMe: true } }, theirs = { quotedKey: { id: 'x1', fromMe: false, participant: '1@lid' } }
+  const plain = commandSetup()
+  await plain.run('/delete', mine)
+  await plain.run('/delete 2')
+  assert.deepEqual(plain.removed, ['bot1', 'c', 'b'])
+  assert.equal((await plain.run('/delete', theirs))[0].text, LINES.deleteNotAllowed)
+  assert.equal((await plain.run('/delete', { ...theirs, isOwner: true }))[0].text, LINES.needAdmin)
+  assert.equal((await plain.run('/tagall'))[0].text, LINES.adminsOnly)
+  assert.equal(plain.removed.length, 3)
+  const strong = commandSetup({ admins: ['me@lid'], botIsAdmin: true })
+  await strong.run('/delete', theirs)
+  assert.deepEqual(strong.removed, ['x1'])
+  assert.deepEqual((await strong.run('/tagall wake up'))[0].mentions, ['1@lid', '2@lid'])
+  const outsider = commandSetup({ botIsAdmin: true })
+  await outsider.run('/delete', theirs)
+  assert.equal(outsider.removed.length, 0)
 })

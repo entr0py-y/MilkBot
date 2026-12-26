@@ -34,6 +34,8 @@ class Recent extends Map {
 const sent = new Recent()
 const seen = new Recent()
 const groups = new Map()
+/** Ids of what the bot sent in each chat since it started, oldest first. */
+const sentIn = new Map()
 const queues = new Map()
 let owner = config.ownerNumber ? [`${config.ownerNumber}@s.whatsapp.net`] : []
 
@@ -131,6 +133,25 @@ async function respond(message, request) {
     sent.set(messageId, undefined)
     const result = await timed('send', sock.sendMessage(jid, content, { messageId, ...(!silenced && { quoted: message }) }))
     sent.set(messageId, result?.message)
+    if (!silenced) sentIn.set(chat, [...(sentIn.get(chat) ?? []), messageId].slice(-50))
+  }
+  // What commands like /delete and /tagall need to know about, and do in, this chat.
+  const chatTools = {
+    isGroup: isGroup(chat),
+    lastSent: count => (sentIn.get(chat) ?? []).slice(-count).reverse().map(id => ({ remoteJid: chat, id, fromMe: true })),
+    async remove(key) {
+      if (isGroup(chat) && !state.isGroupOn(chat)) return
+      await sock.sendMessage(chat, { delete: key })
+      if (sentIn.has(chat)) sentIn.set(chat, sentIn.get(chat).filter(id => id !== key.id))
+    },
+    async group() {
+      // Always fresh, because someone may just have become an admin.
+      const { participants } = await sock.groupMetadata(chat)
+      const ids = person => userIds(person.id, person.lid, person.phoneNumber)
+      const isAdmin = wanted => participants.some(person => person.admin && ids(person).some(id => wanted.includes(id)))
+      const mine = userIds(sock.user.id, sock.user.lid)
+      return { isAdmin, botIsAdmin: isAdmin(mine), members: participants.filter(person => !ids(person).some(id => mine.includes(id))).map(({ id }) => id) }
+    }
   }
   const typing = async status => {
     // No typing indicator while it is still deciding whether to answer at all.
@@ -144,7 +165,7 @@ async function respond(message, request) {
   typing('composing')
   try {
     if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject }, state, send, resolve: allIds, findNumber })
-    else await handle({ chatId: chat, request, send, download, language: isGroup(chat) ? state.languageOf(chat) : 'english', weeb: state.isWeeb(chat) })
+    else await handle({ chatId: chat, request, send, download, chat: chatTools, language: isGroup(chat) ? state.languageOf(chat) : 'english', weeb: state.isWeeb(chat) })
   } catch (error) {
     console.error('Request failed:', error.message)
     const busy = error.status === 429 || error.statusCode === 429
