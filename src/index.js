@@ -21,6 +21,9 @@ import { buildRecap, isRecapTime } from './recap.js'
 import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
 import { createState } from './state.js'
+import { createPortraits } from './cardart.js'
+import { claimCard, dealCard, isClaim, pickStat } from './cardgame.js'
+import { createCards } from './cards.js'
 import { createCoins } from './coins.js'
 import { readCommand } from './commands.js'
 import { openStore } from './store.js'
@@ -55,7 +58,12 @@ const poke = createPoke({
   data: createPokedata(), store: openStore(path.join(DATA_DIR, 'poke.json')), coins, today: () => dayOf(Date.now()),
   announce: (jid, text) => inOrder(jid, () => tell(jid, { text }))
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, photos, poke, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const cards = createCards({
+  store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()),
+  announce: (jid, text) => inOrder(jid, () => tell(jid, { text }))
+})
+const portrait = createPortraits()
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, photos, poke, cards, portrait, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -235,6 +243,16 @@ async function routine() {
 }
 setInterval(routine, 60_000).unref()
 
+/** Sends the next hero in every group that is due for one. */
+function dealCards() {
+  if (!online) return
+  for (const chat of cards.due()) {
+    if (!state.isGroupOn(chat)) continue
+    inOrder(chat, async () => { if (cards.due().includes(chat)) await tell(chat, await dealCard({ cards, portrait, chat })) })
+  }
+}
+setInterval(dealCards, 15_000).unref()
+
 async function respond(message, request) {
   const chat = message.key.remoteJid
   const began = Date.now()
@@ -308,7 +326,7 @@ async function respond(message, request) {
   // Not awaited: the answer shouldn't wait for the typing indicator.
   typing('composing')
   try {
-    if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject, members: membersOf(metadata) }, state, send, resolve: allIds, findNumber })
+    if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject, members: membersOf(metadata) }, state, send, resolve: allIds, findNumber, cards })
     else await handle({ chatId: chat, request, send, download, chat: chatTools, language, weeb: state.isWeeb(chat) })
     // It copies the language of its own last messages, so after a switch those have to go.
     if (state.languageOf(chat) !== language) gemini.forget(chat)
@@ -394,6 +412,16 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     })
     return true
   }
+  if (!tooOld) {
+    cards.talked(chat)
+    // Everyone in the group can play this one, registered or not.
+    const line = !media && isClaim(text) && cards.isOpen(chat) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName) })
+      : !media && cards.isInput(chat, sender, text) ? () => pickStat({ cards, chat, sender, text }) : null
+    if (line) {
+      inOrder(chat, async () => { const says = line(); if (says) await tell(chat, { text: says }, { quoted: { key, message } }) })
+      return true
+    }
+  }
   activity.count(chat, sender, cleanName(pushName), sentAt)
 
   const said = withoutTag(text, userIds(sock.user.id, sock.user.lid))
@@ -446,6 +474,7 @@ sock.ev.on('messages.upsert', ({ messages }) => {
       isGroupOn: state.isGroupOn(key.remoteJid),
       isOpen: state.isOpen(key.remoteJid),
       isRegistered: state.isRegistered,
+      isCardOn: cards.isOn(key.remoteJid),
       isBotMessage: id => sent.has(id)
     })
     if (!request) continue

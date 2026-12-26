@@ -14,7 +14,7 @@ const MAX_LISTED = 30
  * `group` is the group it was sent in, if any.
  * `resolve(jid)` returns every id of a person, `findNumber(digits)` their id, or nothing if not on WhatsApp.
  */
-export async function runAdmin({ request, chatId, group, state, send, resolve, findNumber }) {
+export async function runAdmin({ request, chatId, group, state, send, resolve, findNumber, cards }) {
   const { admin, number } = request
   if (admin === 'registered') {
     const users = state.users()
@@ -27,6 +27,20 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
     ].join('\n')
     // Not as real tags: that would notify everyone on the list.
     return send({ text })
+  }
+
+  if (request.card) {
+    if (!group) return send({ text: LINES.groupsOnly })
+    if (request.card === 'off') {
+      const wasOn = cards.isOn(group.jid)
+      cards.turnOff(group.jid)
+      return send({ text: wasOn ? LINES.cardStopped : LINES.cardOff })
+    }
+    // Cards can only be sent where the bot may talk at all.
+    const isNew = !state.isGroupOn(group.jid)
+    if (isNew) state.addGroup(group.jid, group.name)
+    cards.turnOn(group.jid)
+    return send({ text: `${isNew ? `${LINES.groupOn('english')}\n` : ''}${LINES.cardStarted}` })
   }
 
   if (request.everyone) {
@@ -64,6 +78,7 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
       return send({ text: lines.join('\n') })
     }
     state.removeGroup(group.jid)
+    cards?.turnOff(group.jid)
     return send({ text: LINES.groupOff(group.name) })
   }
 

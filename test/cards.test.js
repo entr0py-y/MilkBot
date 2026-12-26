@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import sharp from 'sharp'
+import { runAdmin } from '../src/admin.js'
+import { createPortraits, heroPicture } from '../src/cardart.js'
+import { cardCommands, claimCard, dealCard, isClaim, pickStat, TOO_SLOW } from '../src/cardgame.js'
+import { createCards, findHero, heroOf, statsAt, TIERS } from '../src/cards.js'
+import { createCoins } from '../src/coins.js'
+import { HEROES } from '../src/heroes.js'
+import { createState } from '../src/state.js'
+import { openStore } from '../src/store.js'
+import { evaluate } from '../src/trigger.js'
+import { LINES } from '../src/voice.js'
+
+const dir = mkdtempSync(path.join(tmpdir(), 'cards-test-'))
+after(() => rmSync(dir, { recursive: true, force: true }))
+const MINUTE = 60_000, A = ['a@lid', '91@s.whatsapp.net'], B = ['b@lid'], C = ['c@lid']
+
+function setup() {
+  const file = path.join(dir, `${Math.random()}.json`), world = { time: 1e9 }, timers = [], said = [], coins = createCoins(`${file}.coins`)
+  const make = () => createCards({ store: openStore(file), coins, now: () => world.time, today: () => 'today', later: act => { timers.push(act); return {} }, announce: (_, text) => said.push(text) })
+  const cards = make()
+  cards.turnOn('g')
+  /** Hands someone a certain hero, the honest way. */
+  const give = (ids, name, ...names) => {
+    for (const each of names) {
+      const data = JSON.parse(readFileSync(file, 'utf8')), hero = findHero(each)
+      world.time += 11 * MINUTE
+      cards.spawn('g')
+      // The dice choose who shows up, so the test swaps them.
+      cards.force('g', hero.n)
+      world.time += 21_000
+      assert.ok(cards.claim('g', ids, name).hero === hero, `${each} for ${name} ${Object.keys(data).length}`)
+    }
+  }
+  const sent = []
+  const run = async (args = '', { who = A, targets = [], name = who === A ? 'Asha' : who === B ? 'Bo' : 'Cy' } = {}) => {
+    sent.length = 0
+    const send = async content => { sent.push(content) }
+    await cardCommands({ request: { sender: who, targets, name }, args, chatId: 'g', send, say: text => send({ text }), cards, coins, portrait: async () => null, chat: { isGroup: true, group: async () => ({ people: [A, B, C] }) } }).cards()
+    return sent[0]?.text ?? sent[0]
+  }
+  return { cards, coins, world, timers, said, make, give, run, file }
+}
+const n = name => findHero(name).n
+
+test('every hero is Marvel or DC, with a number of their own, stars and six values', () => {
+  assert.equal(new Set(HEROES.map(({ n }) => n)).size, HEROES.length)
+  assert.equal(new Set(HEROES.map(({ name }) => name)).size, HEROES.length)
+  assert.equal(Object.values(TIERS).reduce((sum, { chance }) => sum + chance, 0), 1000)
+  for (const { name, verse, stars, stats, picture } of HEROES) {
+    assert.ok(['Marvel', 'DC'].includes(verse) && TIERS[stars] && stats.length === 6 && stats.every(value => value >= 1 && value <= 100) && picture.startsWith('https://'), name)
+  }
+  for (const stars of Object.keys(TIERS)) assert.ok(HEROES.some(hero => hero.stars === Number(stars)), stars)
+  assert.deepEqual(['batman', '#255', 'Spider man', 'doctor d', 'nobody', 'x', '9999'].map(text => findHero(text)?.name), ['Batman', 'Batman', 'Spider-Man', 'Doctor Doom', undefined, undefined, undefined])
+})
+test('a hero every ten minutes, only while people are talking, and only where it is on', () => {
+  const { cards, world, make } = setup()
+  assert.deepEqual(cards.due(), ['g'])
+  cards.spawn('g')
+  assert.deepEqual(cards.due(), [])
+  world.time += 10 * MINUTE
+  assert.deepEqual(cards.due(), ['g'])
+  // Turned on 10 minutes ago, so 80 more until an hour and a half of silence.
+  world.time += 79 * MINUTE
+  assert.deepEqual(cards.due(), ['g'])
+  world.time += MINUTE
+  assert.deepEqual(cards.due(), [])
+  cards.talked('g')
+  cards.talked('other')
+  assert.deepEqual(cards.due(), ['g'])
+  // After a restart it waits for someone to write.
+  const next = make()
+  assert.deepEqual([next.isOn('g'), next.due()], [true, []])
+  next.talked('g')
+  assert.deepEqual(next.due(), ['g'])
+  next.turnOff('g')
+  assert.deepEqual(next.due(), [])
+})
+test('rare ones are rare, and nobody comes back right away', () => {
+  const { cards, world } = setup(), count = {}, last = []
+  for (let i = 0; i < 4000; i++) {
+    world.time += 10 * MINUTE
+    const { hero } = cards.spawn('g')
+    count[hero.stars] = (count[hero.stars] ?? 0) + 1
+    if (hero.stars <= 4) { assert.ok(!last.slice(-20).includes(hero.n)); last.push(hero.n) }
+  }
+  for (const [stars, { chance }] of Object.entries(TIERS)) assert.ok(Math.abs(count[stars] / 4 - chance) < 35, `${stars}: ${count[stars]}`)
+  assert.ok(count[1] > count[4] && count[4] > count[5] && count[5] > count[6])
+})
+test('the first claim gets it, and the last winner gives the others a head start', () => {
+  const { cards, world } = setup()
+  assert.equal(cards.claim('g', A, 'Asha'), null)
+  const { hero } = cards.spawn('g')
+  assert.equal(cards.isOpen('g'), true)
+  assert.match(claimCard({ cards, chat: 'g', sender: A, name: '*Asha*' }), new RegExp(`^Asha got \\*${hero.name}\\*.*#${hero.n}`))
+  assert.equal(claimCard({ cards, chat: 'g', sender: B, name: 'Bo' }), LINES.cardLate('Asha'))
+  // Being slow is only mentioned once, and claiming twice does nothing.
+  assert.equal(claimCard({ cards, chat: 'g', sender: C, name: 'Cy' }), '')
+  assert.equal(claimCard({ cards, chat: 'g', sender: ['91@s.whatsapp.net'], name: 'Asha' }), '')
+  assert.equal(cards.collection('g', A).length, 1)
+
+  world.time += 10 * MINUTE
+  assert.equal(cards.isOpen('g'), false)
+  cards.spawn('g')
+  world.time += 5000
+  assert.equal(claimCard({ cards, chat: 'g', sender: A, name: 'Asha' }), LINES.cardWait(15))
+  world.time += 15_000
+  assert.ok(cards.claim('g', A, 'Asha').hero)
+  world.time += 10 * MINUTE
+  assert.equal(cards.claim('g', B, 'Bo'), null)
+  assert.deepEqual(['claim', ' Claim! ', '/claim', 'CLAIM', 'claim it', 'i claim', ''].map(isClaim), [true, true, true, true, false, false, false])
+})
+test('collection, wishes, album and ranking', async () => {
+  const { cards, give, run, world, make } = setup()
+  assert.equal(await run(), LINES.cardNone)
+  give(A, 'Asha', 'Batman', 'Blob', 'Blob')
+  give(B, 'Bo', 'Raven')
+  assert.match(await run(), /YOUR CARDS\* \(2 of 259\)\n#255 \*Batman\* ★★★★★★\n#3 \*Blob\* ★ x2$/)
+  assert.match(await run('list dc'), /\(1 of/)
+  assert.match(await run('list 1 star'), /Blob/)
+  assert.match(await run('', { targets: B }), /THEIR CARDS[\s\S]*Raven/)
+  assert.match(await run('album'), /Marvel ░* 1\/\d+\nDC ░* 1\/\d+/)
+  assert.match(await run('top'), /1\. Asha: \*37\* points, 2 heroes\n2\. Bo: \*16\*/)
+  assert.equal(await run('wish batman', { who: B }), LINES.cardWish('Batman'))
+  world.time += 11 * MINUTE
+  cards.spawn('g')
+  assert.deepEqual(cards.wishes('g', B), [n('Batman')])
+  for (const name of ['joker', 'thor']) await run(`wish ${name}`, { who: B })
+  assert.match(await run('wish hulk', { who: B }), /3 wishes/)
+  assert.equal(await run('wish joker', { who: B }), LINES.cardUnwish('Joker'))
+  assert.match(await run('wish', { who: B }), /Batman, Thor/)
+  assert.match((await run('batman')).caption, /#255 \*Batman\*[\s\S]*you have this one\nin here: Asha/)
+  assert.match((await run('hulk')).caption, /don't have[\s\S]*nobody here/)
+  assert.equal(await run('dance party'), LINES.cardWho)
+  assert.equal(make().collection('g', ['91@s.whatsapp.net']).length, 2)
+})
+test('selling, levels and the market move cards and coins correctly', async () => {
+  const { cards, coins, give, run } = setup(), blob = n('Blob')
+  give(A, 'Asha', 'Blob', 'Blob', 'Blob', 'Batman')
+  assert.equal(await run('sell blob'), LINES.cardSold('Blob', 5, 105, 2))
+  assert.equal(await run('sell joker'), LINES.cardNotYours)
+  assert.equal(await run(`up ${blob}`), LINES.cardUp('Blob', 2, 25))
+  assert.deepEqual([cards.card('g', A, blob), coins.balance('g', A)], [{ count: 1, level: 2 }, 80])
+  assert.deepEqual(statsAt(heroOf(blob), 2), heroOf(blob).stats.map(value => value + 4))
+  assert.match(await run('up blob'), /second copy/)
+  assert.match(await run('up'), /which one/)
+  give(A, 'Asha', 'Blob', 'Batman')
+  assert.match(await run('up batman'), /costs 150/)
+
+  assert.equal(await run(`market batman 60`), LINES.cardListed('Batman', 60, 1))
+  assert.equal(cards.card('g', A, n('Batman')).count, 1)
+  assert.match(await run('market', { who: B }), /\*1\.\* Batman ★★★★★★ \*60\* 🪙 from Asha/)
+  assert.equal(await run('buy 1', { who: B }), LINES.cardBought('Batman', 60, 'Asha'))
+  assert.deepEqual([coins.balance('g', A), coins.balance('g', B), cards.card('g', B, n('Batman')).count], [140, 40, 1])
+  assert.equal(await run('buy 1', { who: C }), LINES.cardBuyGone)
+  await run('market blob 500')
+  assert.equal(await run('buy 2', { who: B }), LINES.cardBuyPoor(500, 40))
+  assert.equal(await run('buy 2'), LINES.cardTookBack('Blob'))
+  assert.equal(coins.balance('g', A), 140)
+  for (const args of ['market blob', 'market blob 0', 'market blob 9999999', 'market nobody 5']) assert.equal(await run(args), LINES.cardMarketHow, args)
+})
+test('a trade needs both cards at the moment of the yes', async () => {
+  const { cards, give, run, world } = setup()
+  give(A, 'Asha', 'Batman', 'Blob')
+  give(B, 'Bo', 'Raven')
+  const [bat, blob, raven] = ['Batman', 'Blob', 'Raven'].map(n)
+  assert.equal(await run('trade'), LINES.cardTradeHow)
+  assert.equal(await run(`trade @a ${bat} ${raven}`, { targets: A }), LINES.cardSelf)
+  assert.equal(await run(`trade @b ${raven} ${bat}`, { targets: B }), LINES.cardNotYours)
+  assert.equal(await run(`trade @b ${bat} ${blob}`, { targets: B }), LINES.cardNotTheirs(blob))
+  assert.match(await run(`trade @b ${blob} ${raven}`, { targets: B }), /@b, Asha offers[\s\S]*you get: #3 \*Blob\*[\s\S]*you give: #\d+ \*Raven\*/)
+  assert.equal(await run('accept', { who: C }), LINES.cardNoOffer)
+  assert.equal(await run('accept', { who: B }), LINES.cardTraded('Asha', 'Raven', 'Bo', 'Blob'))
+  assert.ok(cards.card('g', A, raven) && cards.card('g', B, blob) && !cards.card('g', A, blob))
+  await run(`trade @b ${raven} ${blob}`, { targets: B })
+  await run('sell raven')
+  assert.equal(await run('accept', { who: B }), LINES.cardGone)
+  await run(`trade @b ${bat} ${blob}`, { targets: B })
+  assert.equal(await run('decline', { who: B }), LINES.cardNo)
+  await run(`trade @b ${bat} ${blob}`, { targets: B })
+  world.time += 11 * MINUTE
+  assert.equal(await run('accept', { who: B }), LINES.cardNoOffer)
+  assert.ok(cards.card('g', A, bat))
+})
+test('a fight is best of three, pays the winner, and going quiet loses', async () => {
+  const { cards, coins, give, run, timers, said } = setup()
+  give(A, 'Asha', 'Batman', 'Hulk', 'Flash')
+  assert.equal(await run('battle @b', { targets: B }), LINES.cardTheyFew)
+  give(B, 'Bo', 'Blob', 'Dazzler', 'Klaw', 'Tigra')
+  assert.equal(await run(`squad ${n('Blob')} ${n('Klaw')}`, { who: B }), LINES.cardSquadHow)
+  assert.match(await run(`squad ${n('Blob')} ${n('Klaw')} ${n('Tigra')}`, { who: B }), /1\. #3 \*Blob\*\D+2\. #8 \*Klaw\*/)
+  assert.match(await run(`squad ${n('Batman')} ${n('Hulk')} ${n('Flash')}`), /Batman[\s\S]*Hulk[\s\S]*Flash/)
+  await run('battle @b', { targets: B })
+  assert.match(await run('accept', { who: B }), /ROUND 1 OF 3\* \(0-0\)\nAsha's \*Batman\*.* vs Bo's \*Blob\*[\s\S]*\*Bo\*, pick[\s\S]*\*1\* brains 10/)
+  assert.deepEqual([cards.isInput('g', B, '1'), cards.isInput('g', A, '1'), cards.isInput('g', B, '7'), cards.isInput('g', B, 'one')], [true, false, false, false])
+  const pick = (sender, text) => pickStat({ cards, chat: 'g', sender, text })
+  assert.match(pick(B, '2'), /\*strength\*: Batman \d+, Blob 83\. \*Bo\* takes it[\s\S]*ROUND 2 OF 3\* \(0-1\)[\s\S]*\*Asha\*, pick/)
+  assert.equal(pick(B, '1'), '')
+  assert.match(pick(A, '2'), /\*Asha\* takes it[\s\S]*ROUND 3/)
+  assert.match(pick(B, '3'), /🏆 \*Asha\* beat Bo 2-1, \+30/)
+  assert.deepEqual([coins.balance('g', A), cards.isBusy('g')], [130, false])
+
+  timers.length = 0
+  await run('battle @b', { targets: B })
+  await run('accept', { who: B })
+  pick(B, '2')
+  timers[0]()
+  assert.equal(said.length, 0)
+  timers[1]()
+  assert.match(said[0], /Asha fell asleep.*\*Bo\* beat Asha/)
+  await run('battle @b', { targets: B })
+  cards.accept('g', B, TOO_SLOW)
+  assert.match(await run('quit'), /\*Bo\* beat Asha/)
+  assert.equal(await run('quit'), LINES.cardNoFight)
+})
+test('/r card turns it on for one group, only for the owner, and lets everyone there play', async () => {
+  const me = { id: '999@s.whatsapp.net' }, owner = ['1@lid']
+  const read = (text, { from = '1@lid', isCardOn = false, isGroupOn = true } = {}) => evaluate({ key: { remoteJid: 'g@g.us', participant: from }, message: { conversation: text }, me, owner, isGroupOn, isOpen: false, isRegistered: () => false, isBotMessage: () => false, isCardOn })
+  for (const text of ['/r card', '/r cards', '/register card game', '/R Card on']) assert.deepEqual([read(text).admin, read(text).card], ['register', 'on'], text)
+  for (const text of ['/r card off', '/unregister card']) assert.equal(read(text).card, 'off', text)
+  assert.equal(read('/r hinglish').language, 'hinglish')
+  assert.equal(read('/r card', { from: '2@lid' }), null)
+  assert.ok(!('card' in read('/register')))
+  // Strangers may use /card where it's on. Everything else stays closed to them.
+  assert.equal(read('/card', { from: '2@lid' }), null)
+  assert.equal(read('/card trade', { from: '2@lid', isCardOn: true }).command.name, 'cards')
+  assert.equal(read('/daily', { from: '2@lid', isCardOn: true }), null)
+  assert.equal(read('/card', { from: '2@lid', isCardOn: true, isGroupOn: false }), null)
+
+  const { cards } = setup(), state = createState(path.join(dir, 'admin.json')), sent = []
+  const admin = (request, group = { jid: 'new@g.us', name: 'New' }) => runAdmin({ request: { targets: [], number: '', ...request }, chatId: group?.jid, group, state, cards, send: async ({ text }) => { sent.push(text) } })
+  await admin({ admin: 'register', card: 'on' })
+  assert.deepEqual([state.isGroupOn('new@g.us'), cards.isOn('new@g.us'), cards.isOn('another@g.us'), cards.due().includes('new@g.us')], [true, true, false, true])
+  await admin({ admin: 'register', card: 'off' })
+  assert.deepEqual([sent.at(-1), cards.isOn('new@g.us'), state.isGroupOn('new@g.us')], [LINES.cardStopped, false, true])
+  await admin({ admin: 'register', card: 'on' }, null)
+  assert.equal(sent.at(-1), LINES.groupsOnly)
+})
+test('every tier has its card, with and without a face', async () => {
+  const face = await sharp({ create: { width: 604, height: 600, channels: 3, background: '#2a9d8f' } }).jpeg().toBuffer()
+  for (const stars of [1, 2, 3, 4, 5, 6]) for (const picture of [face, null]) {
+    const { width, height, format } = await sharp(await heroPicture(HEROES.find(hero => hero.stars === stars), picture, stars > 5 ? 2 : 1)).metadata()
+    assert.deepEqual([width, height, format], [640, 940, 'jpeg'])
+  }
+  const { cards } = setup(), dealt = await dealCard({ cards, portrait: async () => null, chat: 'g' })
+  assert.ok(dealt.image && /showed up[\s\S]*claim/.test(dealt.caption))
+})
+test('pictures come from known places only, once, and small', async () => {
+  let asked = 0
+  const big = await sharp({ create: { width: 900, height: 2400, channels: 3, background: '#123456' } }).png().toBuffer()
+  const portrait = createPortraits({ dir: path.join(dir, 'faces'), get: async () => { asked++; return new Response(big) } })
+  const first = await portrait(findHero('Batman'))
+  await portrait(findHero('Batman'))
+  assert.deepEqual([asked, (await sharp(first).metadata()).width], [1, 604])
+  assert.equal(await portrait({ n: 9000, picture: 'https://evil.example/x.jpg' }), null)
+  assert.equal(asked, 1)
+  const broken = createPortraits({ dir: path.join(dir, 'none'), get: async () => new Response('', { status: 404 }) })
+  assert.equal(await broken(findHero('Hulk')), null)
+})
+test('the help fits a phone', () => {
+  for (const line of LINES.cardHelp.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+})

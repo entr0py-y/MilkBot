@@ -41,6 +41,9 @@ export function readMessage(message) {
  * For /unregister they say what to undo, so "weebmode" is enough, and "language" means whichever is set.
  */
 function readOptions(text, undo) {
+  // The card game is its own switch, like "/register card" or "/register card off".
+  const card = /^(?:the )?cards?(?: ?(?:game|mode))?(?:\s*[=:]?\s*(on|off))?$/i.exec(text.trim())
+  if (card) return { card: undo || card[1]?.toLowerCase() === 'off' ? 'off' : 'on' }
   if (undo) {
     const weeb = /\bweeb\s*mode\b(?:\s*[=:]?\s*(?:on|off)\b)?/i, language = /\b(hinglish|english|language)\b/i
     if (text.replace(weeb, '').replace(language, '').replace(/[\s,]+/g, '')) return null
@@ -60,7 +63,7 @@ function readOptions(text, undo) {
  * `isRegistered(ids)` tells whether the owner let this person use the bot, `isOpen` whether this
  * group lets everyone use it, and `isBotMessage(id)` whether the bot sent a message.
  */
-export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage }) {
+export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage, isCardOn = false }) {
   if (isExtraCopy(message)) return null
   const { text, media, context } = readMessage(message)
   const chat = key.remoteJid ?? ''
@@ -72,7 +75,9 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
 
   const sender = isGroup ? userIds(key.participant, key.participantAlt) : userIds(chat, key.remoteJidAlt)
   const isOwner = Boolean(key.fromMe) || sender.some(id => owner.includes(id))
-  const allowed = isOwner || (isGroup && isOpen) || isRegistered(sender)
+  // Where the card game is on, everyone in the group can play it, but nothing else.
+  const cardCommand = isGroup && isGroupOn && isCardOn && readCommand(withoutTag(text, mine))?.name === 'cards'
+  const allowed = isOwner || (isGroup && isOpen) || isRegistered(sender) || cardCommand
   // Whether someone is an admin is only looked up for a mod command, and later. Everything else from them is ignored.
   const adminCommand = isGroup && isGroupOn && FOR_ADMINS.has(readCommand(withoutTag(text, mine))?.name)
   if (!allowed && !adminCommand) return null
@@ -89,7 +94,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
 
   const prompt = mentioned ? withoutTag(text, mine) : text.replace(/\s+/g, ' ').trim()
 
-  const [, admin, rest = ''] = prompt.match(/^\/(register|unregister|registered)(?:\s+(.*))?$/i) ?? []
+  const [, admin, rest = ''] = prompt.match(/^\/(register|unregister|registered|r)(?:\s+(.*))?$/i) ?? []
   if (admin && isOwner) {
     const people = mentions.filter(id => !mine.includes(id))
     const quotedPerson = userIds(context?.quotedMessage && context.participant).filter(id => !mine.includes(id))
@@ -99,11 +104,12 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     const options = people.length || everyone || !rest ? null : readOptions(rest, /^unregister$/i.test(admin))
     const number = people.length || options ? '' : rest.replace(/\D/g, '')
     return {
-      admin: admin.toLowerCase(),
+      admin: admin.toLowerCase() === 'r' ? 'register' : admin.toLowerCase(),
       targets,
       number,
       language: options?.language,
       weeb: options?.weeb,
+      ...(options?.card && { card: options.card }),
       everyone,
       // On its own in a group (optionally with a language or weeb mode), the command is about the group.
       wholeGroup: isGroup && !targets.length && (!rest || Boolean(options))

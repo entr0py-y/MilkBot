@@ -5,7 +5,7 @@ import { DATA_DIR } from './config.js'
 
 const KEEP = 7
 // Never the WhatsApp login, the keys or what people said. Those can be set up again, and shouldn't travel.
-const PARTS = { state: 'state.json', coins: 'coins.json', poke: 'poke.json' }
+const PARTS = { state: 'state.json', coins: 'coins.json', poke: 'poke.json', cards: 'cards.json' }
 
 /** A copy of the settings and coins per day, for a week. */
 export function createBackup({ data = DATA_DIR, now = Date.now } = {}) {

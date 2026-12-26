@@ -1,0 +1,290 @@
+import { randomInt } from 'node:crypto'
+import { HEROES } from './heroes.js'
+import { personOf } from './play.js'
+
+const EVERY_MS = 10 * 60_000
+const SILENT_MS = 90 * 60_000
+const HEAD_START_MS = 20_000
+const OFFER_MS = 10 * 60_000
+const TURN_MS = 60_000
+const NOT_AGAIN = 40
+const LEVEL_BONUS = 4
+export const MAX_LEVEL = 5
+export const DUEL_PRIZE = 30
+const SQUAD = 3, MAX_WISHES = 3, MAX_LISTINGS = 5, MAX_PRICE = 100_000
+
+/** What the stars mean. `chance` is out of 1000 per card, `price` what the bot pays for a copy. The more famous, the rarer. */
+export const TIERS = {
+  1: { name: 'common', chance: 300, price: 5 },
+  2: { name: 'uncommon', chance: 280, price: 10 },
+  3: { name: 'rare', chance: 220, price: 20 },
+  4: { name: 'epic', chance: 130, price: 50 },
+  5: { name: 'legendary', chance: 55, price: 120 },
+  6: { name: 'mythic', chance: 15, price: 300 }
+}
+export const STATS = ['brains', 'strength', 'speed', 'toughness', 'power', 'fighting']
+export const VERSES = [...new Set(HEROES.map(({ verse }) => verse))]
+
+const byNumber = new Map(HEROES.map(hero => [hero.n, hero]))
+export const heroOf = number => byNumber.get(number)
+export const starsOf = hero => '★'.repeat(hero.stars)
+export const statsAt = (hero, level = 1) => hero.stats.map(value => value + (level - 1) * LEVEL_BONUS)
+const total = (hero, level) => statsAt(hero, level).reduce((sum, value) => sum + value, 0)
+const simple = text => text.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')
+
+/** Finds a hero by number or name. The exact name wins over one that only starts with it. */
+export function findHero(text) {
+  const number = /^#?(\d{1,4})$/.exec(text.trim())?.[1]
+  if (number) return heroOf(Number(number)) ?? null
+  const wanted = simple(text)
+  if (wanted.length < 2) return null
+  return HEROES.find(({ name }) => simple(name) === wanted) ?? HEROES.find(({ name }) => simple(name).startsWith(wanted)) ?? HEROES.find(({ name }) => simple(name).includes(wanted)) ?? null
+}
+export const upgradeCost = (hero, level) => 25 * hero.stars * level
+
+/**
+ * Heroes that show up in a group, and who owns them. Every group is its own world.
+ * `later(act, ms)` runs a timer, and `announce(chat, text)` says something nobody asked for right now.
+ */
+export function createCards({ store, coins, random = randomInt, now = Date.now, today = () => '', later = setTimeout, announce = () => {} }) {
+  const { data } = store
+  /** When someone last wrote in each group. Not saved: after a restart, cards wait for the first message. */
+  const talkedAt = new Map()
+  const offers = new Map(), invites = new Map(), duels = new Map()
+
+  const world = chat => data[chat] ??= { on: false, last: null, shown: [], players: [], market: [], listing: 1 }
+  const playerOf = (chat, ids) => data[chat]?.players.find(player => player.ids.some(id => ids.includes(id)))
+  function open(chat, ids, name) {
+    let player = playerOf(chat, ids)
+    if (!player) world(chat).players.push(player = { ids: [], name: '', cards: {}, squad: [], wishes: [] })
+    player.ids = [...new Set([...player.ids, ...ids])]
+    if (name) player.name = name
+    return player
+  }
+  const has = (player, n) => player?.cards[n]
+  const give = (player, n) => {
+    const card = player.cards[n] ??= { count: 0, level: 1 }
+    card.count++
+    return card
+  }
+  /** Takes one copy away. The last one takes its level with it. */
+  const take = (player, n) => {
+    if (--player.cards[n].count > 0) return
+    delete player.cards[n]
+    player.squad = player.squad.filter(other => other !== n)
+  }
+  const owned = player => Object.entries(player?.cards ?? {}).map(([n, { count, level }]) => ({ hero: heroOf(Number(n)), count, level })).filter(({ hero }) => hero)
+  /** The three they chose, filled up with their strongest. */
+  const squadOf = player => {
+    const strongest = owned(player).sort((a, b) => total(b.hero, b.level) - total(a.hero, a.level)).map(({ hero }) => hero.n)
+    return [...new Set([...player.squad.filter(n => has(player, n)), ...strongest])].slice(0, SQUAD)
+  }
+  const isCurrent = last => Boolean(last) && now() - last.at < EVERY_MS
+
+  function endDuel(chat, winner, loser) {
+    duels.delete(chat)
+    return { winner: winner.name, loser: loser.name, paid: coins.earn(chat, winner.ids, DUEL_PRIZE, today()).paid }
+  }
+  function watch(chat, duel, say) {
+    const count = ++duel.count
+    later(() => {
+      if (duels.get(chat) !== duel || duel.count !== count) return
+      const loser = duel.players[duel.picker], winner = duel.players[1 - duel.picker]
+      announce(chat, say.tooSlow(loser.name, endDuel(chat, winner, loser)))
+    }, TURN_MS)?.unref?.()
+  }
+
+  return {
+    isOn: chat => Boolean(data[chat]?.on),
+    turnOn(chat) { world(chat).on = true; talkedAt.set(chat, now()); store.save() },
+    /** Everyone keeps their cards for when it's turned on again. */
+    turnOff(chat) { if (data[chat]) { data[chat].on = false; store.save() } },
+    talked(chat) { if (data[chat]?.on) talkedAt.set(chat, now()) },
+    /** Groups that should get a card now: ten minutes since the last one, and someone wrote in the last hour and a half. */
+    due: () => Object.keys(data).filter(chat => data[chat].on && now() - (data[chat].last?.at ?? -Infinity) >= EVERY_MS && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS),
+
+    /** A new hero turns up. Whoever wished for them is returned too. */
+    spawn(chat) {
+      const here = world(chat)
+      let roll = random(1000)
+      const stars = Number(Object.keys(TIERS).find(tier => (roll -= TIERS[tier].chance) < 0))
+      const tier = HEROES.filter(hero => hero.stars === stars), fresh = tier.filter(({ n }) => !here.shown.includes(n))
+      const pool = fresh.length ? fresh : tier, hero = pool[random(pool.length)]
+      here.shown = [...here.shown, hero.n].slice(-NOT_AGAIN)
+      here.last = { n: hero.n, at: now(), before: here.last?.by ?? here.last?.before ?? null, by: null }
+      store.save()
+      return { hero, wishers: here.players.filter(({ wishes }) => wishes.includes(hero.n)).map(({ ids }) => ids[0]) }
+    },
+    /**
+     * Someone wants the card. Returns null when there is none, { wait } for whoever got the last one, who starts a bit later,
+     * { late } with the name of who was faster, or the { hero, card, isNew } they now own.
+     */
+    claim(chat, ids, name) {
+      const last = data[chat]?.last
+      if (!data[chat]?.on || !isCurrent(last)) return null
+      if (last.by) {
+        // Said once per card. Five people being told they were slow is just noise.
+        if (last.told || ids.includes(last.by)) return null
+        last.told = true
+        return { late: playerOf(chat, [last.by])?.name ?? '' }
+      }
+      const early = last.at + HEAD_START_MS - now()
+      if (early > 0 && ids.includes(last.before)) return { wait: Math.ceil(early / 1000) }
+      const player = open(chat, ids, name), isNew = !has(player, last.n), hero = heroOf(last.n)
+      last.by = personOf(ids)
+      const card = give(player, last.n)
+      if (isNew) player.wishes = player.wishes.filter(n => n !== last.n)
+      store.save()
+      return { hero, card, isNew }
+    },
+    /** Swaps who is showing right now. For tests. */
+    force(chat, n) { data[chat].last.n = n },
+    /** Whether claiming would mean anything right now. */
+    isOpen: chat => Boolean(data[chat]?.on) && isCurrent(data[chat].last),
+
+    card: (chat, ids, n) => has(playerOf(chat, ids), n) ?? null,
+    owners: (chat, n) => (data[chat]?.players ?? []).filter(player => has(player, n)).map(({ name }) => name),
+    /** Best first. */
+    collection: (chat, ids) => owned(playerOf(chat, ids)).sort((a, b) => b.hero.stars - a.hero.stars || b.level - a.level || a.hero.name.localeCompare(b.hero.name)),
+    ranking: chat => (data[chat]?.players ?? []).map(player => {
+      const cards = owned(player)
+      return { name: player.name, ids: player.ids, unique: cards.length, score: cards.reduce((sum, { hero, level }) => sum + hero.stars ** 2 + (level - 1) * hero.stars, 0) }
+    }).filter(({ unique }) => unique).sort((a, b) => b.score - a.score),
+
+    sell(chat, ids, n) {
+      const player = playerOf(chat, ids)
+      if (!has(player, n)) return null
+      take(player, n)
+      store.save()
+      const { price } = TIERS[heroOf(n).stars]
+      return { price, balance: coins.add(chat, ids, price), left: has(player, n)?.count ?? 0 }
+    },
+    /** A spare copy and some coins make a card better. Returns { error } or { level, cost }. */
+    upgrade(chat, ids, n) {
+      const card = has(playerOf(chat, ids), n)
+      if (!card) return { error: 'missing' }
+      if (card.level >= MAX_LEVEL) return { error: 'max' }
+      if (card.count < 2) return { error: 'spare' }
+      const cost = upgradeCost(heroOf(n), card.level)
+      if (coins.balance(chat, ids) < cost) return { error: 'coins', cost }
+      coins.add(chat, ids, -cost)
+      card.count--
+      card.level++
+      store.save()
+      return { level: card.level, cost }
+    },
+    /** Asks to be told when a hero shows up, or takes that back. */
+    wish(chat, ids, name, n) {
+      const player = open(chat, ids, name)
+      if (player.wishes.includes(n)) player.wishes = player.wishes.filter(other => other !== n)
+      else if (player.wishes.length >= MAX_WISHES) return { error: 'full', wishes: player.wishes }
+      else player.wishes.push(n)
+      store.save()
+      return { on: player.wishes.includes(n), wishes: player.wishes }
+    },
+    wishes: (chat, ids) => playerOf(chat, ids)?.wishes ?? [],
+
+    offer(chat, from, to, give, want) { offers.set(`${chat} ${personOf(to)}`, { from, to, give, want, at: now() }) },
+    /** Settles the offer made to someone. `done` tells whether the cards really changed hands. */
+    settle(chat, ids, yes) {
+      const key = ids.map(id => `${chat} ${id}`).find(key => offers.has(key)), offer = offers.get(key)
+      offers.delete(key)
+      if (!offer || now() - offer.at > OFFER_MS) return null
+      const from = playerOf(chat, offer.from), to = playerOf(chat, offer.to)
+      // Either card may have been sold or traded since.
+      if (!yes || !has(from, offer.give) || !has(to, offer.want)) return { ...offer, done: false }
+      take(from, offer.give)
+      take(to, offer.want)
+      give(from, offer.want)
+      give(to, offer.give)
+      store.save()
+      return { ...offer, done: true, names: [from.name, to.name] }
+    },
+
+    market: chat => data[chat]?.market ?? [],
+    /** Puts a copy up for sale. It leaves the collection until it's sold or taken back. */
+    list(chat, ids, n, price) {
+      const player = playerOf(chat, ids), here = world(chat)
+      if (!has(player, n)) return { error: 'missing' }
+      if (!(price >= 1 && price <= MAX_PRICE)) return { error: 'price' }
+      if (here.market.filter(({ seller }) => player.ids.includes(seller)).length >= MAX_LISTINGS) return { error: 'full' }
+      take(player, n)
+      const listing = { id: here.listing++, n, price, seller: personOf(player.ids), name: player.name }
+      here.market.push(listing)
+      store.save()
+      return listing
+    },
+    /** Buys a listing, or takes back one's own. */
+    buy(chat, ids, name, id) {
+      const here = world(chat), listing = here.market.find(each => each.id === id)
+      if (!listing) return { error: 'missing' }
+      const own = ids.includes(listing.seller) || playerOf(chat, ids)?.ids.includes(listing.seller)
+      if (!own && coins.balance(chat, ids) < listing.price) return { error: 'coins', price: listing.price }
+      if (!own) {
+        coins.add(chat, ids, -listing.price)
+        coins.add(chat, [listing.seller], listing.price)
+      }
+      here.market = here.market.filter(each => each !== listing)
+      give(open(chat, ids, name), listing.n)
+      store.save()
+      return { ...listing, own }
+    },
+
+    /** Chooses the three that fight. Returns the squad, or null when one of them isn't theirs. */
+    setSquad(chat, ids, numbers) {
+      const player = playerOf(chat, ids), squad = [...new Set(numbers)]
+      if (squad.length !== SQUAD || !squad.every(n => has(player, n))) return null
+      player.squad = squad
+      store.save()
+      return squad
+    },
+    squad: (chat, ids) => { const player = playerOf(chat, ids); return player ? squadOf(player).map(n => ({ hero: heroOf(n), level: has(player, n).level })) : [] },
+
+    isBusy: chat => duels.has(chat),
+    invite(chat, from, to) { invites.set(`${chat} ${personOf(to)}`, { from, at: now() }) },
+    /** Begins the fight someone was asked for, or returns null. `say.tooSlow` words what happens when a player goes quiet. */
+    accept(chat, ids, say) {
+      const key = ids.map(id => `${chat} ${id}`).find(key => invites.has(key)), invite = invites.get(key)
+      invites.delete(key)
+      if (!invite || now() - invite.at > OFFER_MS || duels.has(chat)) return null
+      const players = [invite.from, ids].map(each => ({ ids: each, name: playerOf(chat, each)?.name ?? '', squad: this.squad(chat, each), won: 0 }))
+      if (players.some(({ squad }) => squad.length < SQUAD)) return null
+      // Whoever was challenged picks first, and in the last round too. The challenger chose the fight, after all.
+      const duel = { players, round: 0, picker: 1, count: 0, say }
+      duels.set(chat, duel)
+      watch(chat, duel, say)
+      return duel
+    },
+    duel: chat => duels.get(chat) ?? null,
+    isInput(chat, ids, text) {
+      const duel = duels.get(chat)
+      return Boolean(duel) && /^\s*[1-6]\s*$/.test(text) && duel.players[duel.picker].ids.some(id => ids.includes(id))
+    },
+    /**
+     * Compares one number of both cards, like in top trumps. Returns the round, with `over` once it's decided.
+     * After three rounds without a winner, the stronger squad takes it.
+     */
+    pick(chat, ids, text) {
+      if (!this.isInput(chat, ids, text)) return null
+      const duel = duels.get(chat), stat = Number(text.trim()) - 1, { players, round } = duel
+      const cards = players.map(({ squad }) => squad[round]), values = cards.map(({ hero, level }) => statsAt(hero, level)[stat])
+      const winner = values[0] === values[1] ? null : values[0] > values[1] ? 0 : 1
+      if (winner !== null) players[winner].won++
+      duel.round++
+      duel.picker = 1 - duel.picker
+      const result = { stat, cards, values, winner: winner === null ? null : players[winner].name, players, over: null }
+      const [a, b] = players
+      if (a.won === 2 || b.won === 2 || duel.round === SQUAD) {
+        const strength = ({ squad }) => squad.reduce((sum, { hero, level }) => sum + total(hero, level), 0)
+        const first = a.won !== b.won ? a.won > b.won : strength(a) >= strength(b)
+        result.byStrength = a.won === b.won
+        result.over = first ? endDuel(chat, a, b) : endDuel(chat, b, a)
+      } else watch(chat, duel, duel.say)
+      return result
+    },
+    giveUp(chat, ids) {
+      const duel = duels.get(chat), loser = duel?.players.find(player => player.ids.some(id => ids.includes(id)))
+      return loser ? endDuel(chat, duel.players.find(player => player !== loser), loser) : null
+    }
+  }
+}

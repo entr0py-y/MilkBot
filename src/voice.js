@@ -105,6 +105,11 @@ const HELP = `*🎨 STICKERS*
 \`/afk sleeping\` i tell whoever tags you
 \`/pick 3 clowns\` tags 3 random people
 
+*🃏 HERO CARDS*
+\`/card\` your cards
+\`/card help\` trades, fights, market
+> text claim when a hero shows up
+
 *🎮 POKE*
 \`/poke\` your own journey, text the numbers
 \`/poke team\` picture of your team
@@ -155,6 +160,7 @@ const OWNER_HELP = `*👑 SETUP (only you)*
 \`/register\` i talk in this group
 \`/register hinglish\` or \`english\`
 \`/register weebmode=on\` or \`off\`
+\`/r card\` hero cards here, \`/r card off\`
 \`/register @someone\` lets them in
 \`/register @all\` lets this group in
 \`/unregister\` i go quiet here
@@ -264,6 +270,97 @@ export const LINES = {
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
+  cardStarted: '🃏 hero cards are on. one shows up every 10 minutes while you lot are talking. first to text *claim* gets it. /card help for the rest',
+  cardStopped: 'no more heroes here. everyone keeps their cards',
+  cardOff: "hero cards aren't on in this group",
+  cardNew: (name, stars, tier, verse, wishers) => `🃏 *${name}* showed up\n${stars} ${tier} · ${verse}${wishers.length ? `\n${wishers.join(' ')} you wanted this one` : ''}\n\nfirst to text *claim* gets it`,
+  cardGot: (who, name, stars, n) => `${who} got *${name}* ${stars}. that's #${n}`,
+  cardAgain: (who, name, count, n) => `${who} has ${count} of *${name}* now. /card up ${n} makes it stronger`,
+  cardWait: seconds => `you got the last one. give the others ${seconds}s`,
+  cardLate: name => `too slow, ${name || 'someone'} has it`,
+  cardNothing: 'nothing to claim right now',
+  cardHelp: `*🃏 HERO CARDS*
+text *claim* when one shows up
+\`/card\` yours, \`/card @someone\` theirs
+\`/card list marvel\` or \`5 stars\` or \`2\`
+\`/card batman\` a closer look
+\`/card album\` how much you have
+\`/card top\` best collectors
+\`/card wish batman\` tags you if they come
+
+*🔁 TRADE & SELL*
+\`/card trade @someone 12 34\` 12 for 34
+\`/card market\` what's for sale
+\`/card market 12 200\` sell for 200
+\`/card buy 3\` buy number 3 from it
+\`/card sell 12\` quick sale to me
+\`/card up 12\` spare copy + coins = stronger
+
+*⚔️ FIGHT*
+\`/card squad 12 34 56\` your three
+\`/card battle @someone\` best of 3
+\`/card accept\` or \`/card decline\`
+> pick a number your hero is better at
+
+*★ STARS*
+> ★ 30%  ★★ 28%  ★★★ 22%
+> ★★★★ 13%  5★ 5.5%  6★ 1.5%
+> whoever got the last card waits 20s`,
+  cardYours: 'YOUR CARDS',
+  cardTheirs: 'THEIR CARDS',
+  cardNone: 'no cards. text *claim* when a hero shows up',
+  cardPage: (at, pages) => `page ${at} of ${pages}. /card list ${at < pages ? at + 1 : 1}`,
+  cardAlbum: '*🃏 YOUR ALBUM*',
+  cardTop: '*🃏 BEST COLLECTORS*',
+  cardNobody: 'nobody has a card yet',
+  cardWho: "don't know that hero. /card list shows yours with their numbers",
+  cardHave: count => count > 1 ? `you have ${count}` : 'you have this one',
+  cardHaveNot: "you don't have this one",
+  cardOwners: (names, more) => `in here: ${names}${more ? ` and ${more} more` : ''}`,
+  cardUnowned: 'nobody here has it yet',
+  cardNotYours: "you don't have that card. /card list shows the numbers",
+  cardNotTheirs: n => `they don't have #${n}`,
+  cardSold: (name, price, balance, left) => `sold ${name} for ${price} 🪙, you have *${balance}*${left ? `. ${left} left` : ''}`,
+  cardUpHow: 'which one? like /card up 12',
+  cardUp: (name, level, cost) => `⬆️ *${name}* is level ${level} now, -${cost} 🪙`,
+  cardUpNo: {
+    missing: () => "you don't have that card. /card list shows the numbers",
+    max: (name, _, most) => `${name} is at level ${most}, that's the top`,
+    spare: name => `you need a second copy of ${name} for that`,
+    coins: (name, cost) => `that costs ${cost} 🪙. you're short`
+  },
+  cardWish: name => `ok, i'll tag you if ${name} shows up`,
+  cardUnwish: name => `${name} is off your list`,
+  cardWishes: names => names ? `you're waiting for ${names}` : 'you wish for nobody. like /card wish batman, 3 at most',
+  cardWishFull: names => `3 wishes, like a genie. you have ${names}. /card wish one of them again to drop it`,
+  cardTradeHow: 'like /card trade @someone 12 34. you give 12, you get 34',
+  cardSelf: 'with yourself? get a friend',
+  cardOffer: (who, from, give, want) => `${who}, ${from} offers you a trade\nyou get: ${give}\nyou give: ${want}\n\n/card accept or /card decline. 10 minutes`,
+  cardTraded: (a, first, b, second) => `🔁 done. ${a} got *${first}*, ${b} got *${second}*`,
+  cardGone: 'one of those cards is gone already. deal is off',
+  cardNo: 'rejected. brutal',
+  cardNoOffer: 'nobody is waiting for you',
+  cardMarket: '*🃏 MARKET*',
+  cardBuyHow: '/card buy and the number. your own comes back to you',
+  cardMarketEmpty: 'nothing for sale. /card market 12 200 sells your #12 for 200',
+  cardMarketHow: 'like /card market 12 200. that sells your #12 for 200 coins',
+  cardMarketFull: '5 things for sale at once is enough. /card buy takes one back',
+  cardListed: (name, price, id) => `*${name}* is on the market for ${price} 🪙. /card buy ${id} gets it`,
+  cardBuyGone: "that number isn't on the market. /card market",
+  cardBuyPoor: (price, have) => `that's ${price} 🪙, you have ${have}`,
+  cardBought: (name, price, seller) => `*${name}* is yours, ${price} 🪙 went to ${seller}`,
+  cardTookBack: name => `took *${name}* off the market`,
+  cardSquad: '*⚔️ YOUR THREE*',
+  cardSquadHow: 'three different cards you own, by number. like /card squad 12 34 56',
+  cardBattleHow: 'fight who? like /card battle @someone',
+  cardBusy: 'two people are already fighting here. wait your turn',
+  cardFew: 'you need 3 different heroes to fight',
+  cardTheyFew: "they don't have 3 heroes yet. pick on someone else",
+  cardInvite: (who, from) => `⚔️ ${who}, ${from}'s heroes want to fight yours. /card accept if you dare. 10 minutes`,
+  cardByStrength: 'still even, so the stronger three win it',
+  cardWon: (winner, loser, score, paid) => `🏆 *${winner}* beat ${loser}${score ? ` ${score}` : ''}${paid ? `, +${paid} 🪙` : ''}`,
+  cardAsleep: name => `${name} fell asleep.`,
+  cardNoFight: "you're not in a fight",
   pokeWelcome: 'your journey starts. who do you pick?',
   pokeHelp: `*🎮 POKE*
 \`/poke\` start, or go on where you left off
