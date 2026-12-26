@@ -66,6 +66,20 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
       data.users = [...without(ids), ids]
       save()
     },
+    /** Registers several people with one write. Returns how many of them are new. */
+    registerAll(people) {
+      const before = data.users.length
+      for (const ids of people) data.users = [...without(ids), ids]
+      save()
+      return data.users.length - before
+    },
+    /** Returns how many of these people were registered. */
+    unregisterAll(people) {
+      const before = data.users.length
+      data.users = without(people.flat())
+      save()
+      return before - data.users.length
+    },
     /** Returns whether the person was registered. */
     unregister(ids) {
       const before = data.users.length

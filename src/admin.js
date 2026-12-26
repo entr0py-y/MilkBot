@@ -3,6 +3,12 @@ import { LINES } from './voice.js'
 
 const label = ids => `@${(ids.find(id => id.endsWith('@s.whatsapp.net')) ?? ids[0]).split('@')[0]}`
 
+const plainLabel = ids => {
+  const phone = ids.find(id => id.endsWith('@s.whatsapp.net'))
+  return phone ? `+${phone.split('@')[0]}` : LINES.hiddenNumber
+}
+const MAX_LISTED = 30
+
 /**
  * Handles /register, /unregister and /registered, for people and whole groups. The caller has already checked that the owner sent it.
  * `group` is the group it was sent in, if any.
@@ -13,11 +19,21 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
   if (admin === 'registered') {
     const users = state.users()
     const groups = state.groups()
+    // The list has phone numbers in it, so a group only gets the count.
+    if (group) return send({ text: LINES.registeredCount(users.length, groups.length) })
     const text = [
-      LINES.guests, ...(users.length ? users.map(label) : [LINES.nobody]), '',
+      LINES.guests, ...(users.length ? users.slice(0, MAX_LISTED).map(plainLabel) : [LINES.nobody]), ...(users.length > MAX_LISTED ? [LINES.andMore(users.length - MAX_LISTED)] : []), '',
       LINES.groups, ...(groups.length ? groups.map(({ jid, name, language }) => `${name} (${language ?? 'english'}${state.isWeeb(jid) ? ', weeb' : ''})`) : [LINES.noGroups])
     ].join('\n')
-    return send({ text, mentions: users.map(ids => ids[0]) })
+    // Not as real tags: that would notify everyone on the list.
+    return send({ text })
+  }
+
+  if (request.everyone) {
+    if (!group) return send({ text: LINES.groupsOnly })
+    if (admin === 'unregister') return send({ text: LINES.allUnregistered(state.unregisterAll(group.members)) })
+    const added = state.registerAll(group.members)
+    return send({ text: LINES.allRegistered(group.members.length, added, state.isGroupOn(group.jid)) })
   }
 
   if (request.wholeGroup) {

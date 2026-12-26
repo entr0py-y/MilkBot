@@ -65,7 +65,7 @@ test('registered people still have to tag the bot in groups', () => {
 })
 test('only the owner can register people', () => {
   const message = text('/register @555', { mentionedJid: ['555@lid'] })
-  assert.deepEqual(run({ key: { ...other, participant: '222@lid' }, message, owner }), { admin: 'register', targets: ['555@lid'], number: '', language: undefined, weeb: undefined, wholeGroup: false })
+  assert.deepEqual(run({ key: { ...other, participant: '222@lid' }, message, owner }), { admin: 'register', targets: ['555@lid'], number: '', language: undefined, weeb: undefined, everyone: false, wholeGroup: false })
   assert.equal(run({ key: { ...other, participant: '777@lid' }, message, owner }), null)
   assert.equal(run({ key: { ...other, participant: '777@lid' }, message: text('@999 /register @555', { mentionedJid: ['999@lid', '555@lid'] }), owner }).admin, undefined)
 })
@@ -77,7 +77,7 @@ test('register works by reply and by number, not by plain name', () => {
   const reply = text('/register', { participant: '555@lid', quotedMessage: { conversation: 'x' } })
   assert.deepEqual(run({ key, message: reply, owner }).targets, ['555@lid'])
   assert.equal(run({ key, message: text('/register +91 98765 43210'), owner }).number, '919876543210')
-  assert.deepEqual(run({ key, message: text('/register @rahul'), owner }), { admin: 'register', targets: [], number: '', language: undefined, weeb: undefined, wholeGroup: false })
+  assert.deepEqual(run({ key, message: text('/register @rahul'), owner }), { admin: 'register', targets: [], number: '', language: undefined, weeb: undefined, everyone: false, wholeGroup: false })
 })
 test('an unregistered group is ignored, even for the owner and when open to everyone', () => {
   const key = { ...other, participant: '222@lid' }
@@ -165,4 +165,14 @@ test('an unregistered person only gets through with a mod command, marked for an
   assert.equal(get('/mute', { isGroupOn: false }), null)
   assert.equal(get('/mute', { key: { remoteJid: '555@lid', fromMe: false } }), null)
   assert.equal(get('/mute', { key: { ...other, participant: '777@lid' } }).allowed, true)
+})
+test('register @all is understood typed or tagged, from the owner only', () => {
+  const key = { ...other, participant: '222@lid' }
+  for (const message of [{ conversation: '/register @all' }, { conversation: '/register all' }, { conversation: '/unregister @everyone' }, text('/register @all', { nonJidMentions: 1 }), text('/register @tout le monde', { nonJidMentions: 1 })]) {
+    const request = run({ key, message, owner, isGroupOn: false })
+    assert.deepEqual([request.everyone, request.wholeGroup, request.targets], [true, false, []])
+  }
+  assert.equal(run({ key: { ...other, participant: '777@lid' }, message: { conversation: '/register @all' }, owner }), null)
+  assert.equal(run({ key, message: { conversation: '/register' }, owner }).everyone, false)
+  assert.equal(run({ key, message: text('/register @555', { mentionedJid: ['555@lid'] }), owner }).everyone, false)
 })

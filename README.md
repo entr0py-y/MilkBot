@@ -41,7 +41,7 @@ In Termux (from F-Droid): `pkg install nodejs-lts ffmpeg python`, `pip install y
 ## Good to know
 
 - In groups the bot is silent until the owner sends `/register` there. `/unregister` silences it again.
-- The owner is the bot's own account plus `OWNER_NUMBER` in `.env`. Others can use the bot once the owner sends `/register @someone`, or tags the bot with `everyone on` in a group.
+- The owner is the bot's own account plus `OWNER_NUMBER` in `.env`. Others can use the bot once the owner sends `/register @someone` or `/register @all`, or tags the bot with `everyone on` in a group.
 - In a private chat, the owner number and registered people don't need to tag the bot. Everyone else is ignored.
 - Plain sticker requests ("make it a sticker", "write MONDAY on it") are handled on the device, without AI.
 - Other messages that call the bot go to Gemini, with whatever they reply to. With an NVIDIA key, plain text goes to Nemotron on NVIDIA's API first, and Gemini is the backup. View-once media is never sent.

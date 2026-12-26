@@ -109,6 +109,12 @@ async function groupMetadata(jid) {
   return groups.get(jid)
 }
 
+/** Every member as a list of their ids, without the bot itself and its owner. */
+function membersOf({ participants }) {
+  const own = [...userIds(sock.user.id, sock.user.lid), ...owner]
+  return participants.map(({ id, lid, phoneNumber }) => userIds(id, lid, phoneNumber)).filter(ids => ids.length && !ids.some(id => own.includes(id)))
+}
+
 const isGroup = jid => jid.endsWith('@g.us')
 
 async function respond(message, request) {
@@ -176,7 +182,7 @@ async function respond(message, request) {
   // Not awaited: the answer shouldn't wait for the typing indicator.
   typing('composing')
   try {
-    if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject }, state, send, resolve: allIds, findNumber })
+    if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject, members: membersOf(metadata) }, state, send, resolve: allIds, findNumber })
     else await handle({ chatId: chat, request, send, download, chat: chatTools, language: isGroup(chat) ? state.languageOf(chat) : 'english', weeb: state.isWeeb(chat) })
   } catch (error) {
     console.error('Request failed:', error.message)

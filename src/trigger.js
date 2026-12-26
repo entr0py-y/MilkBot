@@ -86,7 +86,9 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     const people = mentions.filter(id => !mine.includes(id))
     const quotedPerson = userIds(context?.quotedMessage && context.participant).filter(id => !mine.includes(id))
     const targets = people.length ? people : rest ? [] : quotedPerson
-    const options = people.length || !rest ? null : readOptions(rest)
+    // WhatsApp's own @all tag, or just typing it
+    const everyone = !people.length && (/^@?(?:all|everyone)$/i.test(rest) || (Boolean(context?.nonJidMentions) && /^@/.test(rest)))
+    const options = people.length || everyone || !rest ? null : readOptions(rest)
     const number = people.length || options ? '' : rest.replace(/\D/g, '')
     return {
       admin: admin.toLowerCase(),
@@ -94,6 +96,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
       number,
       language: options?.language,
       weeb: options?.weeb,
+      everyone,
       // On its own in a group (optionally with a language or weeb mode), the command is about the group.
       wholeGroup: isGroup && !targets.length && (!rest || Boolean(options))
     }

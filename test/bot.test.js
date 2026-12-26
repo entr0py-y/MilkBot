@@ -136,7 +136,7 @@ test('register, list and unregister, remembered after a restart', async () => {
   assert.equal(createState(store).users().length, 1)
   assert.ok(createState(store).isRegistered(['555@lid']) && createState(store).isRegistered(['919876543210@s.whatsapp.net']))
   await admin('registered')
-  assert.match(sent.at(-1), /@919876543210/)
+  assert.match(sent.at(-1), /\+919876543210/)
   await admin('unregister', [], '919876543210')
   assert.equal(createState(store).isRegistered(['555@lid']), false)
   await admin('register', [], '123')
@@ -173,7 +173,7 @@ test('groups are registered, listed, and closed again when unregistered', async 
   const state = createState(path.join(dir, 'groups.json'))
   const sent = []
   const admin = (name, wholeGroup) => runAdmin({
-    request: { admin: name, targets: [], number: '', wholeGroup }, group: { jid: '1@g.us', name: 'The Boys' },
+    request: { admin: name, targets: [], number: '', wholeGroup }, group: name === 'registered' ? null : { jid: '1@g.us', name: 'The Boys' },
     state, send: async content => { sent.push(content.text) }
   })
   assert.equal(state.isGroupOn('1@g.us'), false)
@@ -596,4 +596,26 @@ test('captions are really drawn, without needing any system font', async () => {
     assert.ok(channels[3].mean > 5, `${caption} is blank`)
   }
   assert.throws(() => captionSvg('😂'), /cannot be written/)
+})
+test('register @all registers every member once, and can be undone', async () => {
+  const store = path.join(dir, 'all.json'), sent = []
+  const members = Array.from({ length: 40 }, (_, i) => [`${i}@lid`, `9198765432${String(i).padStart(2, '0')}@s.whatsapp.net`])
+  const admin = (name, group = { jid: '1@g.us', name: 'G', members }) => runAdmin({ request: { admin: name, targets: [], number: '', everyone: name !== 'registered' }, chatId: '1@g.us', group, state: createState(store), send: async content => { sent.push(content) } })
+  createState(store).register(['3@lid'])
+  await admin('register')
+  assert.match(sent.at(-1).text, /40 people, 39 new[\s\S]*send \/register/)
+  assert.equal(createState(store).users().length, 40)
+  assert.ok(createState(store).isRegistered(['919876543207@s.whatsapp.net']))
+  createState(store).addGroup('1@g.us', 'G')
+  await admin('register')
+  assert.match(sent.at(-1).text, /40 people, 0 new$/)
+  await admin('registered')
+  assert.match(sent.at(-1).text, /^40 people and 1 groups/)
+  await admin('registered', null)
+  assert.equal(sent.at(-1).mentions, undefined)
+  assert.match(sent.at(-1).text, /and 10 more/)
+  await admin('unregister')
+  assert.equal(createState(store).users().length, 0)
+  await admin('register', null)
+  assert.equal(sent.at(-1).text, LINES.groupsOnly)
 })

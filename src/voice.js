@@ -92,6 +92,7 @@ const OWNER_HELP = `*👑 SETUP (only you)*
 \`/register hinglish\` or \`english\`
 \`/register weebmode=on\` or \`off\`
 \`/register @someone\` lets them in
+\`/register @all\` lets this group in
 \`/unregister\` undoes it
 \`/registered\` who and where
 
@@ -165,5 +166,10 @@ export const LINES = {
   who: command => `who though. pick them from the @ list, reply to their message with /${command}, or type their number with country code`,
   registered: who => `${who} is in. groups and dms both work`,
   unregistered: who => `${who} is off the list`,
+  allRegistered: (total, added, groupOn) => `everyone here can use me now. ${total} people, ${added} new${groupOn ? '' : `\nbut i'm not on in this group yet. send /register for that`}`,
+  allUnregistered: count => count ? `${count} people off the list` : 'nobody here was on the list',
+  hiddenNumber: 'someone with a hidden number',
+  registeredCount: (people, groups) => `${people} people and ${groups} groups. ask in my dms for the list`,
+  andMore: count => `and ${count} more`,
   wasNotRegistered: who => `${who} wasn't even on the list`
 }
