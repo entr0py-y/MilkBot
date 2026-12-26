@@ -43,7 +43,7 @@ export function createPortraits({ dir = path.join(DATA_DIR, 'heroes'), get = fet
 }
 
 /** A hero as a card: the picture as it is, their name, stars and numbers, and a border that tells how rare they are. */
-export async function heroPicture(hero, face, level = 1) {
+export async function heroPicture(hero, face, level = 1, { nameless = false } = {}) {
   const { light, frame } = LOOKS[hero.stars], { bold, normal } = loadFonts(), panel = '#151c22', seam = EDGE + FACE_H
   const centred = (words, y, size, colour) => paths(words, W / 2 - widthOf(words, size) / 2, y, size, colour)
   const label = (text, x, end) => {
@@ -51,7 +51,7 @@ export async function heroPicture(hero, face, level = 1) {
     return `<rect x="${left}" y="34" width="${width}" height="40" rx="20" fill="#0c1115" opacity="0.88"/>${paths(words, left + 16, 62, 24, light)}`
   }
   const back = svg(`<defs><linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">${frame.map((colour, index) => `<stop offset="${index / (frame.length - 1)}" stop-color="${colour}"/>`).join('')}</linearGradient></defs>
-<rect width="${W}" height="${H}" fill="url(#frame)"/><rect x="${EDGE}" y="${EDGE}" width="${FACE_W}" height="${H - EDGE * 2}" fill="${panel}"/>${face ? '' : centred(initialOf(hero.name), 420, 300, light)}`)
+<rect width="${W}" height="${H}" fill="url(#frame)"/><rect x="${EDGE}" y="${EDGE}" width="${FACE_W}" height="${H - EDGE * 2}" fill="${panel}"/>${face ? '' : centred(nameless ? shapeAll('?', bold) : initialOf(hero.name), 420, 300, light)}`)
 
   const stars = Array.from({ length: hero.stars }, (_, index) => `<path d="${STAR}" transform="translate(${W / 2 + (index - (hero.stars - 1) / 2) * 46} ${seam + 84}) scale(1.85)" fill="${light}"/>`).join('')
   const numbers = statsAt(hero, level).map((value, index) => {
@@ -62,7 +62,7 @@ export async function heroPicture(hero, face, level = 1) {
   // The picture only gets darker at the very bottom, where the name begins.
   const front = svg(`<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${panel}" stop-opacity="0"/><stop offset="0.9" stop-color="${panel}"/></linearGradient></defs>
 <rect x="${EDGE}" y="${seam - 130}" width="${FACE_W}" height="131" fill="url(#fade)"/>${label(hero.verse, 40)}${label(level > 1 ? `LEVEL ${level}` : TIERS[hero.stars].name.toUpperCase(), W - 40, true)}
-${centred(fitName(hero.name, 60, FACE_W - 60), seam + 36, 60, '#fff')}${stars}${numbers}`)
+${centred(nameless ? shapeAll('? ? ?', bold) : fitName(hero.name, 60, FACE_W - 60), seam + 36, 60, '#fff')}${stars}${numbers}`)
 
   return sharp(back).composite([...face ? [{ input: face, left: EDGE, top: EDGE }] : [], { input: front }]).jpeg({ quality: 90 }).toBuffer()
 }

@@ -8,17 +8,20 @@ const PAGE = 15
 const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
 const short = (hero, level = 1) => `#${hero.n} *${hero.name}* ${starsOf(hero)}${level > 1 ? ` lv ${level}` : ''}`
 
-/** What goes under a hero who just turned up. */
+/** A hero who just turned up. Their name is for the others to find, so it's neither on the card nor below it. */
 export async function dealCard({ cards, portrait, chat }) {
   const { hero, wishers } = cards.spawn(chat)
-  const image = await heroPicture(hero, await portrait(hero))
-  return { image, caption: LINES.cardNew(hero.name, starsOf(hero), TIERS[hero.stars].name, hero.verse, wishers.map(tag)), mentions: wishers }
+  const image = await heroPicture(hero, await portrait(hero), 1, { nameless: true })
+  return { image, caption: LINES.cardNew(starsOf(hero), TIERS[hero.stars].name, hero.verse, wishers.map(tag)), mentions: wishers }
 }
 
-/** Answers "claim". Returns what to say, or nothing when it means nothing right now. */
-export function claimCard({ cards, chat, sender, name }) {
-  const got = cards.claim(chat, sender, clean(name))
+/** Answers "/claim" and a name. Returns what to say, or nothing. */
+export function claimCard({ cards, chat, sender, name, guess }) {
+  const got = cards.claim(chat, sender, clean(name), guess)
   if (!got) return ''
+  if (got.none) return LINES.cardNothing
+  if (got.ask) return LINES.cardAsk
+  if (got.wrong !== undefined) return LINES.cardWrong(got.wrong)
   if (got.wait) return LINES.cardWait(got.wait)
   if (got.late !== undefined) return LINES.cardLate(got.late)
   const { hero, card, isNew } = got
@@ -65,7 +68,7 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
 
       const words = {
         help: () => say(LINES.cardHelp),
-        claim: async () => { const line = claimCard({ cards, chat: chatId, sender, name }); return line ? say(line) : say(LINES.cardNothing) },
+        claim: async () => { const line = claimCard({ cards, chat: chatId, sender, name, guess: rest.join(' ') }); if (line) await say(line) },
         list: () => {
           const verse = VERSES.find(each => each.toLowerCase() === rest.filter(part => !/^\d+$/.test(part)).join(' ')), stars = /^([1-6])\s*(?:\*|★|stars?)$/.exec(rest.join(' '))?.[1]
           return showAll(sender, LINES.cardYours, verse ?? (stars ? Number(stars) : null), stars ? 1 : numbers.find(Boolean))
@@ -156,4 +159,5 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
     }
   }
 }
-export const isClaim = text => /^\s*\/?claim[!.\s]*$/i.test(text)
+/** What someone says after "/claim", or null when it's something else. The bare word counts too, to tell them how it's done. */
+export const claimOf = text => /^\s*(?:\/claim\b\s*(.*)|claim[!.\s]*)$/is.exec(text)?.slice(1).map(guess => (guess ?? '').trim())[0] ?? null

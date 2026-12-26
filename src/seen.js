@@ -1,0 +1,23 @@
+const KEEP_MS = 48 * 60 * 60_000
+const MOST = 3000
+
+/**
+ * What was really written, for /quote. A reply carries its own copy of the message it answers, and a changed app can put anything in there.
+ * Only in memory, for registered groups, and gone after two days or a restart.
+ */
+export function createSeen({ now = Date.now } = {}) {
+  const messages = new Map()
+  const fresh = key => { const found = messages.get(key); return found && now() - found.at < KEEP_MS ? found : null }
+  return {
+    add(chat, id, { ids, text, at }) {
+      if (messages.size >= MOST) messages.delete(messages.keys().next().value)
+      messages.set(`${chat} ${id}`, { ids, text, at, edited: false })
+    },
+    /** Only the one who wrote a message can change it. */
+    edit(chat, id, ids, text) {
+      const found = fresh(`${chat} ${id}`)
+      if (found?.ids.some(each => ids.includes(each))) Object.assign(found, { text, edited: true })
+    },
+    find: (chat, id) => fresh(`${chat} ${id}`)
+  }
+}

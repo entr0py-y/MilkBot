@@ -141,6 +141,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       // The AI can read the board and is good at it. For a flag, telling ends the round.
       if (hangman.isSpoiled(chatId, reply)) return LINES.hangNoHelp
       if (flags.isSpoiled(chatId, reply)) flags.giveUp(chatId)
+      if (cards?.isSpoiled(chatId, reply)) return LINES.cardNoHelp
       if (!givesAway(reply, prompt, systemPrompt(language, { weeb: true, moods: true, isGroup: Boolean(chat?.isGroup) }))) return reply
       gemini.forget(chatId)
       return oneOf(LINES.nosy)
@@ -219,6 +220,9 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     // Telling costs the round, or people would ask, type it back and get paid.
     if (flags.isOn(chatId) && asksForAnswer(prompt)) return send({ text: LINES.flagTold(flags.giveUp(chatId)) })
     if (hangman.board(chatId) && (asksForAnswer(prompt) || /\b(?:hangman|solve|(?:what|which|whats|tell|give|konsa|kaunsa|kya)\b.*\b(?:word|letter|hint|shabd))\b/i.test(prompt))) return send({ text: LINES.hangNoHelp })
+
+    // Otherwise the AI could look at the card and win it for them.
+    if (cards?.isUnnamed(chatId) && request.quotedKey?.fromMe && attachments.some(({ kind }) => kind === 'image') && /\b(?:who|whos|name|naam|kaun|kon|kiska|which|identify|character|hero|answer|tell|hint)\b/i.test(prompt.replace(/['’]/g, ''))) return send({ text: LINES.cardNoHelp })
 
     // Plain sticker requests never touch the AI: it's faster, free, and the picture stays on this device.
     const plain = readStickerRequest(prompt)

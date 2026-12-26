@@ -97,7 +97,8 @@ const HELP = `*🎨 STICKERS*
 \`/sound vine boom\` meme sounds
 
 *🎲 FUN*
-\`/quote\` reply to a text, get a sticker
+\`/quote\` reply to a text, get it as a picture
+\`/quote sticker\` or as a sticker
 \`/ship @a @b\` love score
 \`/couple\` couple of the day
 \`/top\` who yaps the most
@@ -108,7 +109,7 @@ const HELP = `*🎨 STICKERS*
 *🃏 HERO CARDS*
 \`/card\` your cards
 \`/card help\` trades, fights, market
-> text claim when a hero shows up
+\`/claim spiderman\` name the hero, get the card
 
 *🎮 POKE*
 \`/poke\` your own journey, text the numbers
@@ -199,13 +200,17 @@ export const LINES = {
   qrLong: "that's an essay, not a qr code. keep it under 800 characters",
   pollHow: 'like this: /poll goa or manali? | goa | manali',
   quoteHow: 'reply to a text with /quote',
-  quoteEmpty: "that's just emojis. give me words",
+  /** Below the picture: whether the bot saw the message itself. */
+  quoteSeen: bot => `matches the original message, checked by ${bot}`,
+  quoteUnseen: bot => `${bot} didn't see the original, so this isn't checked`,
+  quoteChanged: bot => `the reply showed something else. this is the original ${bot} saw`,
+  quoteEmoji: "couldn't get the emojis right now. try again in a bit",
   quoteNo: {
-    sexual: "not making that a sticker. keep the horny stuff out of my quotes",
-    hate: "nah, that's going at who people are. not turning that into a sticker",
-    tragedy: "not quoting that one. some things aren't sticker material",
+    sexual: "not quoting that. keep the horny stuff out of my quotes",
+    hate: "nah, that's going at who people are. not quoting it",
+    tragedy: "not quoting that one. some things aren't for saving",
     threat: "that's just cruel, not funny. not quoting it",
-    private: "that has someone's private info in it. not putting it on a sticker",
+    private: "that has someone's private info in it. not putting it in a picture",
     unsure: "couldn't check that one right now. try again in a bit"
   },
   quoteCant: "i can't write that alphabet. english and hindi only",
@@ -270,17 +275,20 @@ export const LINES = {
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
-  cardStarted: '🃏 hero cards are on. one shows up every 10 to 15 minutes while you lot are talking. first to text *claim* gets it. /card help for the rest',
+  cardStarted: '🃏 hero cards are on. one shows up every 10 to 15 minutes while you lot are talking. first to name them with /claim gets the card, like /claim spiderman. /card help for the rest',
   cardStopped: 'no more heroes here. everyone keeps their cards',
   cardOff: "hero cards aren't on in this group",
-  cardNew: (name, stars, tier, verse, wishers) => `🃏 *${name}* showed up\n${stars} ${tier} · ${verse}${wishers.length ? `\n${wishers.join(' ')} you wanted this one` : ''}\n\nfirst to text *claim* gets it`,
+  cardNew: (stars, tier, verse, wishers) => `🃏 *who's this?*\n${stars} ${tier} · ${verse}${wishers.length ? `\n${wishers.join(' ')} you'll want this one` : ''}\n\n/claim and their name, first one gets it`,
+  cardAsk: 'say who it is. like /claim spiderman',
+  cardWrong: left => left ? `nope, not them. ${left} ${left === 1 ? 'try' : 'tries'} left` : "nope, and that was your last try. wait for the next one",
+  cardNoHelp: "not telling. /claim is for people who know their heroes",
   cardGot: (who, name, stars, n) => `${who} got *${name}* ${stars}. that's #${n}`,
   cardAgain: (who, name, count, n) => `${who} has ${count} of *${name}* now. /card up ${n} makes it stronger`,
   cardWait: seconds => `you got the last one. give the others ${seconds}s`,
   cardLate: name => `too slow, ${name || 'someone'} has it`,
   cardNothing: 'nothing to claim right now',
   cardHelp: `*🃏 HERO CARDS*
-text *claim* when one shows up
+\`/claim spiderman\` name who shows up
 \`/card\` yours, \`/card @someone\` theirs
 \`/card list marvel\` or \`5 stars\` or \`2\`
 \`/card batman\` a closer look
@@ -305,10 +313,11 @@ text *claim* when one shows up
 *★ STARS*
 > ★ 30%  ★★ 28%  ★★★ 22%
 > ★★★★ 13%  5★ 5.5%  6★ 1.5%
+> small typos are fine, 5 wrong tries each
 > whoever got the last card waits 20s`,
   cardYours: 'YOUR CARDS',
   cardTheirs: 'THEIR CARDS',
-  cardNone: 'no cards. text *claim* when a hero shows up',
+  cardNone: 'no cards. name a hero with /claim when one shows up',
   cardPage: (at, pages) => `page ${at} of ${pages}. /card list ${at < pages ? at + 1 : 1}`,
   cardAlbum: '*🃏 YOUR ALBUM*',
   cardTop: '*🃏 BEST COLLECTORS*',

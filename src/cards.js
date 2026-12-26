@@ -12,6 +12,7 @@ const NOT_AGAIN = 40
 const LEVEL_BONUS = 4
 export const MAX_LEVEL = 5
 export const DUEL_PRIZE = 30
+const MAX_WRONG = 5
 const SQUAD = 3, MAX_WISHES = 3, MAX_LISTINGS = 5, MAX_PRICE = 100_000
 
 /** What the stars mean. `chance` is out of 1000 per card, `price` what the bot pays for a copy. The more famous, the rarer. */
@@ -32,6 +33,32 @@ export const starsOf = hero => '★'.repeat(hero.stars)
 export const statsAt = (hero, level = 1) => hero.stats.map(value => value + (level - 1) * LEVEL_BONUS)
 const total = (hero, level) => statsAt(hero, level).reduce((sum, value) => sum + value, 0)
 const simple = text => text.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')
+
+/** A name without what people leave out or write differently: "Dr. Strange" and "doctor strange" are the same. */
+const spoken = text => simple(text.toLowerCase().replace(/\bdr\b\.?/g, 'doctor').replace(/\bmr\b\.?/g, 'mister').replace(/^\s*the\s+/, ''))
+/** How many letters have to be typed, removed or changed to turn one word into the other. */
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]
+}
+const wordsOf = name => name.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length >= 5)
+/**
+ * Whether a guess means this hero. Hyphens, spaces and about one wrong letter in four are fine, and so is a word only they have,
+ * like "widow". Another hero's exact name is always wrong, however close it is.
+ */
+export function isRight(hero, guess) {
+  const said = spoken(guess), name = spoken(hero.name)
+  if (!said) return false
+  if (said === name) return true
+  if (HEROES.some(other => other !== hero && spoken(other.name) === said)) return false
+  if (distance(said, name) <= Math.max(1, Math.floor(name.length / 4))) return true
+  return wordsOf(hero.name).some(word => word === said && !HEROES.some(other => other !== hero && wordsOf(other.name).includes(word)))
+}
 
 /** Finds a hero by number or name. The exact name wins over one that only starts with it. */
 export function findHero(text) {
@@ -120,12 +147,14 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       return { hero, wishers: here.players.filter(({ wishes }) => wishes.includes(hero.n)).map(({ ids }) => ids[0]) }
     },
     /**
-     * Someone wants the card. Returns null when there is none, { wait } for whoever got the last one, who starts a bit later,
-     * { late } with the name of who was faster, or the { hero, card, isNew } they now own.
+     * Someone names the hero. Returns null when there is nothing to say, { none } without a card, { wait } for whoever got the last one,
+     * who starts a bit later, { late } with the name of who was faster, { ask } without a guess, { wrong } with the tries they have left,
+     * or the { hero, card, isNew } they now own.
      */
-    claim(chat, ids, name) {
+    claim(chat, ids, name, guess = '') {
       const last = data[chat]?.last
-      if (!data[chat]?.on || !isCurrent(last)) return null
+      if (!data[chat]?.on) return null
+      if (!isCurrent(last)) return { none: true }
       if (last.by) {
         // Said once per card. Five people being told they were slow is just noise.
         if (last.told || ids.includes(last.by)) return null
@@ -134,13 +163,29 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       }
       const early = last.at + HEAD_START_MS - now()
       if (early > 0 && ids.includes(last.before)) return { wait: Math.ceil(early / 1000) }
-      const player = open(chat, ids, name), isNew = !has(player, last.n), hero = heroOf(last.n)
+      if (!guess.trim()) return { ask: true }
+      const hero = heroOf(last.n), person = personOf(ids), tries = (last.tries ??= {})[person] ?? 0
+      // Reading out the whole list isn't knowing it.
+      if (tries >= MAX_WRONG) return null
+      if (!isRight(hero, guess)) {
+        last.tries[person] = tries + 1
+        store.save()
+        return { wrong: MAX_WRONG - tries - 1 }
+      }
+      const player = open(chat, ids, name), isNew = !has(player, last.n)
       last.by = personOf(ids)
       const card = give(player, last.n)
       if (isNew) player.wishes = player.wishes.filter(n => n !== last.n)
       store.save()
       return { hero, card, isNew }
     },
+    /** Whether a text gives away who is showing. */
+    isSpoiled: (chat, text) => {
+      const last = data[chat]?.on && isCurrent(data[chat].last) && !data[chat].last.by ? data[chat].last : null
+      return Boolean(last) && simple(text).includes(simple(heroOf(last.n).name))
+    },
+    /** Whether there is a card nobody has named yet. */
+    isUnnamed: chat => Boolean(data[chat]?.on) && isCurrent(data[chat].last) && !data[chat].last.by,
     /** Swaps who is showing right now. For tests. */
     force(chat, n) { data[chat].last.n = n },
     /** Whether claiming would mean anything right now. */

@@ -23,28 +23,37 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
   const nameOf = ids => activity.nameOf(chatId, ids)
 
   return {
+    /** A message as a picture. "/quote sticker" makes a sticker of it instead. */
     async quote() {
-      if (!quotedText) return say(LINES.quoteHow)
+      const seen = quotedKey?.id ? chat.seen?.(quotedKey.id) : null, raw = seen?.text || quotedText
+      if (!raw) return say(LINES.quoteHow)
       // Tags arrive as bare numbers, which nobody wants to read or have shown around.
-      const text = quotedText.replace(/@(\d{8,})/g, (_, number) => `@${nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone'}`)
-      if (!isQuotable(text)) return say(LINES.quoteEmpty)
-      const who = quotedKey?.fromMe ? chat.botName : quotedAuthor.some(id => sender.includes(id)) ? name : request.quotedName || nameOf(quotedAuthor)
-      // Without an answer it isn't made: a sticker can't be taken back once people have saved it.
+      const text = raw.replace(/@(\d{8,})/g, (_, number) => `@${nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone'}`)
+      if (!isQuotable(text)) return say(LINES.quoteHow)
+      const author = seen?.ids ?? quotedAuthor, own = quotedKey?.fromMe
+      const who = own ? chat.botName : author.some(id => sender.includes(id)) ? name : request.quotedName || nameOf(author)
+      // Without an answer it isn't made: a picture can't be taken back once people have saved it.
       const [verdict, photo] = await Promise.all([
-        judgeQuote(quotedText).catch(error => { console.error('Could not check a quote:', error.message); return 'unsure' }),
-        quotedAuthor.length ? chat.photoOf(quotedAuthor[0]) : null
+        judgeQuote(raw).catch(error => { console.error('Could not check a quote:', error.message); return 'unsure' }),
+        author.length ? chat.photoOf(author[0]) : null
       ])
       if (verdict !== 'ok') return say(LINES.quoteNo[verdict])
-      const draw = photo => quotePicture({ name: who || 'someone', text, photo })
+
+      const sticker = /^stickers?$/i.test(args), changed = seen && quotedText.trim() !== seen.text.trim()
+      const time = seen ? `${seen.edited ? 'edited  ' : ''}${new Date(seen.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}` : ''
+      const note = own ? '' : (changed ? LINES.quoteChanged : seen ? LINES.quoteSeen : LINES.quoteUnseen)(chat.botName)
+      const draw = photo => quotePicture({ name: who || 'someone', text, photo, time, note, sticker, getEmoji: chat.getEmoji })
       let picture
       try {
-        // A broken profile picture shouldn't cost the whole sticker.
-        picture = await draw(photo).catch(error => photo ? draw(null) : Promise.reject(error))
+        // A broken profile picture shouldn't cost the whole thing.
+        picture = await draw(photo).catch(error => photo && !error.letters && !error.emoji ? draw(null) : Promise.reject(error))
       } catch (error) {
         console.error('Quote failed:', error.message)
-        return say(LINES.quoteCant)
+        return say(error.emoji ? LINES.quoteEmoji : LINES.quoteCant)
       }
-      await postSticker(picture)
+      if (sticker) return postSticker(picture)
+      // Hung onto the real message, so tapping it jumps there and anyone can see for themselves.
+      await (seen ? chat.sendOnto(quotedKey, seen.text, { image: picture }) : send({ image: picture }))
     },
 
     async ship() {

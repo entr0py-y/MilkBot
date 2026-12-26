@@ -33,6 +33,8 @@ import { createBackup, restoreBackup } from '../src/backup.js'
 import { buildRecap, isRecapTime } from '../src/recap.js'
 import { openStore } from '../src/store.js'
 import { createUpdate } from '../src/update.js'
+import { createEmoji, isEmoji } from '../src/emoji.js'
+import { createSeen } from '../src/seen.js'
 import { asksForAnswer, createFlags } from '../src/flags.js'
 import { createHangman } from '../src/hangman.js'
 import { isHinglish } from '../src/language.js'
@@ -835,16 +837,49 @@ function funSetup(over = {}) {
   }
   return { run, state, activity, people, file }
 }
-test('quote turns a message into a sticker, and says so when it cannot', async () => {
-  const asked = []
-  const { run } = funSetup({ photoOf: async id => { asked.push(id); return Buffer.from('not a picture') } })
-  const { sticker } = await run('/quote', { quotedText: 'bro i was asleep 😭 @12345678901', quotedName: 'Rahul', quotedAuthor: ['b@lid'], quotedKey: { fromMe: false } })
+test('quote shows a message the way it was written, and hangs it onto the original', async () => {
+  const asked = [], onto = [], wanted = [], original = { ids: ['b@lid'], text: 'bro i was *asleep* 😭\nसच में @12345678901', at: new Date('2026-12-27T01:12').getTime(), edited: false }
+  const { run } = funSetup({
+    photoOf: async id => { asked.push(id); return Buffer.from('not a picture') }, seen: id => id === 'm1' ? original : null, sendOnto: async (key, text, content) => { onto.push([key.id, text, content]) },
+    getEmoji: async list => { wanted.push(...list); return new Map(list.map(emoji => [emoji, '<circle cx="18" cy="18" r="18" fill="#fc0"/>'])) }
+  })
+  const reply = { quotedText: original.text, quotedName: 'Rahul', quotedAuthor: ['b@lid'], quotedKey: { id: 'm1', fromMe: false } }
   // A broken profile picture is no reason to fail.
-  const { width, height, format } = await sharp(sticker).metadata()
-  assert.deepEqual([width, height, format, asked], [512, 512, 'webp', ['b@lid']])
+  assert.equal(await run('/quote', reply), undefined)
+  const [id, text, { image }] = onto[0], { width, height } = await sharp(image).metadata()
+  assert.deepEqual([id, text, width, height > 300, asked, wanted.includes('😭')], ['m1', original.text, 1080, true, ['b@lid'], true])
+  // A reply with changed words inside gets the real ones, and the bot says when it can't tell.
+  await run('/quote', { ...reply, quotedText: 'i did it' })
+  assert.equal(onto[1][1], original.text)
+  assert.ok((await run('/quote', { ...reply, quotedKey: { id: 'old', fromMe: false } })).image)
+  const { sticker } = await run('/quote sticker', reply), made = await sharp(sticker).metadata()
+  assert.deepEqual([made.width, made.height, made.format], [512, 512, 'webp'])
+  assert.ok((await run('/quote', { ...reply, quotedKey: null, quotedText: '😂😂' })).image)
   assert.deepEqual(await run('/quote'), { text: LINES.quoteHow })
-  assert.deepEqual(await run('/quote', { quotedText: '😂😂' }), { text: LINES.quoteEmpty })
   assert.deepEqual(await run('/quote', { quotedText: 'hello 山田' }), { text: LINES.quoteCant })
+  const { run: offline } = funSetup({ getEmoji: async () => { throw Object.assign(new Error('x'), { emoji: true }) } })
+  assert.deepEqual(await offline('/quote', { quotedText: 'hi 😭' }), { text: LINES.quoteEmoji })
+})
+test('the original of a message is kept for a while, and only its writer can edit it', () => {
+  let time = 0
+  const seen = createSeen({ now: () => time })
+  seen.add('g', 'm', { ids: ['a@lid'], text: 'one', at: 0 })
+  seen.edit('g', 'm', ['b@lid'], 'two')
+  assert.equal(seen.find('g', 'm').text, 'one')
+  seen.edit('g', 'm', ['a@lid'], 'three')
+  assert.deepEqual([seen.find('g', 'm').text, seen.find('g', 'm').edited, seen.find('other', 'm')], ['three', true, null])
+  time = 49 * 3_600_000
+  assert.equal(seen.find('g', 'm'), null)
+})
+test('emojis are found, fetched once, and never quietly left out', async () => {
+  const asked = [], folder = path.join(dir, 'emoji')
+  const load = createEmoji({ dir: folder, get: async url => { asked.push(url.split('/').pop()); return url.includes('1f984') ? new Response('', { status: 404 }) : new Response('<svg viewBox="0 0 36 36"><path d="M0 0"/></svg>') } })
+  assert.deepEqual(['😭', '❤️', '❤', '👨‍👩‍👧', '🇮🇳', '👍🏽', '1️⃣', 'a', '1', '#', '©', 'भा'].map(isEmoji), [true, true, true, true, true, true, true, false, false, false, false, false])
+  const drawings = await load(['😭', '❤️', '😭', '👨‍👩‍👧'])
+  assert.deepEqual([drawings.size, drawings.get('😭'), asked], [3, '<path d="M0 0"/>', ['1f62d.svg', '2764.svg', '1f468-200d-1f469-200d-1f467.svg']])
+  await load(['😭'])
+  assert.equal(asked.length, 3)
+  await assert.rejects(load(['🦄']), error => error.emoji === true)
 })
 test('ship always gives a pair the same score, whichever way round', async () => {
   const { run } = funSetup()
@@ -1385,7 +1420,7 @@ test('qr makes a picture from text, a reply, or says why not', async () => {
 test('quote refuses what should not be a sticker, and says why', async () => {
   const { run } = funSetup({ judgeQuote: async text => { if (text === 'down') throw new Error('limit'); return text } })
   const quote = quotedText => run('/quote', { quotedText, quotedAuthor: ['b@lid'] })
-  assert.ok((await quote('ok')).sticker)
+  assert.ok((await quote('ok')).image)
   for (const verdict of ['sexual', 'hate', 'tragedy', 'threat', 'private']) assert.deepEqual(await quote(verdict), { text: LINES.quoteNo[verdict] })
   assert.equal(new Set(Object.values(LINES.quoteNo)).size, 6)
   // No answer means no sticker.

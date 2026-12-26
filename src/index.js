@@ -20,9 +20,10 @@ import { personOf, playFlag, playGuess } from './play.js'
 import { buildRecap, isRecapTime } from './recap.js'
 import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
+import { createSeen } from './seen.js'
 import { createState } from './state.js'
 import { createPortraits } from './cardart.js'
-import { claimCard, dealCard, isClaim, pickStat } from './cardgame.js'
+import { claimCard, claimOf, dealCard, pickStat } from './cardgame.js'
 import { createCards } from './cards.js'
 import { createCoins } from './coins.js'
 import { readCommand } from './commands.js'
@@ -53,6 +54,7 @@ const hangman = createHangman({ store: openStore(path.join(DATA_DIR, 'hangman.js
 const backup = createBackup()
 const update = createUpdate()
 const photos = createPhotos()
+const seenTexts = createSeen()
 const flags = createFlags()
 const poke = createPoke({
   data: createPokedata(), store: openStore(path.join(DATA_DIR, 'poke.json')), coins, today: () => dayOf(Date.now()),
@@ -294,6 +296,10 @@ async function respond(message, request) {
       return String(result?.status ?? '')
     },
     findNumber,
+    /** What someone really wrote and when, if the bot was there. */
+    seen: id => seenTexts.find(chat, id),
+    /** Sends something as a reply to an earlier message instead of the command. */
+    sendOnto: ({ id, fromMe, participant }, text, content) => tell(chat, content, { quoted: { key: { remoteJid: chat, id, fromMe, participant }, message: { conversation: text } } }),
     botName: cleanName(sock.user.name) || 'me',
     /** Someone's profile picture, or null when they have none, hide it, or WhatsApp is slow about it. */
     async photoOf(id) {
@@ -399,10 +405,17 @@ const noticed = new Recent()
 function notice({ key, message, pushName }, sentAt, tooOld) {
   const chat = key.remoteJid
   if (key.fromMe || !isGroup(chat ?? '') || !state.isGroupOn(chat) || noticed.has(key.id) || isExtraCopy(message)) return false
+  const edit = (message.editedMessage?.message ?? message).protocolMessage
+  if (edit?.editedMessage && edit.key?.id) {
+    const { text: now } = readMessage(edit.editedMessage)
+    if (now) seenTexts.edit(chat, edit.key.id, userIds(key.participant, key.participantAlt), now)
+    return false
+  }
   const { text, media, context } = readMessage(message)
   if (!text && !media) return false
   noticed.set(key.id, true)
   const sender = userIds(key.participant, key.participantAlt)
+  if (text) seenTexts.add(chat, key.id, { ids: sender, text, at: sentAt })
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
   if (!tooOld && !media && mayPlay && poke.isInput(chat, sender, text)) {
     // Playing isn't talking, so it doesn't count for /top.
@@ -415,7 +428,8 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   if (!tooOld) {
     cards.talked(chat)
     // Everyone in the group can play this one, registered or not.
-    const line = !media && isClaim(text) && cards.isOpen(chat) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName) })
+    const guess = media || !cards.isOn(chat) ? null : claimOf(text)
+    const line = guess !== null && (/^\s*\//.test(text) || cards.isUnnamed(chat)) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName), guess })
       : !media && cards.isInput(chat, sender, text) ? () => pickStat({ cards, chat, sender, text }) : null
     if (line) {
       inOrder(chat, async () => { const says = line(); if (says) await tell(chat, { text: says }, { quoted: { key, message } }) })

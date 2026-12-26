@@ -6,8 +6,8 @@ import { after, test } from 'node:test'
 import sharp from 'sharp'
 import { runAdmin } from '../src/admin.js'
 import { createPortraits, heroPicture } from '../src/cardart.js'
-import { cardCommands, claimCard, dealCard, isClaim, pickStat, TOO_SLOW } from '../src/cardgame.js'
-import { createCards, findHero, heroOf, statsAt, TIERS } from '../src/cards.js'
+import { cardCommands, claimCard, claimOf, dealCard, pickStat, TOO_SLOW } from '../src/cardgame.js'
+import { createCards, findHero, heroOf, isRight, statsAt, TIERS } from '../src/cards.js'
 import { createCoins } from '../src/coins.js'
 import { HEROES } from '../src/heroes.js'
 import { createState } from '../src/state.js'
@@ -33,7 +33,7 @@ function setup() {
       // The dice choose who shows up, so the test swaps them.
       cards.force('g', hero.n)
       world.time += 21_000
-      assert.ok(cards.claim('g', ids, name).hero === hero, `${each} for ${name} ${Object.keys(data).length}`)
+      assert.ok(cards.claim('g', ids, name, each).hero === hero, `${each} for ${name} ${Object.keys(data).length}`)
     }
   }
   const sent = []
@@ -100,28 +100,45 @@ test('rare ones are rare, and nobody comes back right away', () => {
   for (const [stars, { chance }] of Object.entries(TIERS)) assert.ok(Math.abs(count[stars] / 4 - chance) < 35, `${stars}: ${count[stars]}`)
   assert.ok(count[1] > count[4] && count[4] > count[5] && count[5] > count[6])
 })
-test('the first claim gets it, and the last winner gives the others a head start', () => {
+test('a guess may be a bit off, but not about somebody else', () => {
+  const right = { 'Spider-Man': ['spiderman', 'Spider Man', 'spidreman', 'spidermen', 'SPIDER-MAN!'], 'Doctor Strange': ['dr strange', 'Dr. Strange', 'doctor strang'], 'Black Widow': ['widow', 'black widdow', 'blackwidow'], Thor: ['thor', 'thorr'], 'Doctor Octopus': ['octopus', 'doctor octopuss', 'dr octopus'], 'Mister Fantastic': ['mr fantastic'], Joker: ['the joker', 'jokar'], Loki: ['lokki'], 'Harley Quinn': ['harly quin'] }
+  const wrong = { 'Spider-Man': ['batman', 'iron man', 'spider', 'spider-woman', 'man', '', '???'], Supergirl: ['superman', 'superboy'], Thor: ['hulk', 'thanos'], 'Batman Beyond': ['batman'], Batman: ['batgirl', 'ant man'], 'Doctor Strange': ['strange'], 'Captain America': ['captain', 'captain marvel'], 'Black Panther': ['black', 'black widow'], 'Green Goblin': ['green lantern', 'green arrow'] }
+  for (const [name, guesses] of Object.entries(right)) for (const guess of guesses) assert.ok(isRight(findHero(name), guess), `${guess} is ${name}`)
+  for (const [name, guesses] of Object.entries(wrong)) for (const guess of guesses) assert.ok(!isRight(findHero(name), guess), `${guess} is not ${name}`)
+  // Everyone can be named exactly, and nobody's exact name wins someone else.
+  for (const hero of HEROES) assert.ok(isRight(hero, hero.name) && !HEROES.some(other => other !== hero && isRight(other, hero.name)), hero.name)
+  assert.deepEqual(['/claim spiderman', ' /Claim  Iron Man ', '/claim', 'claim', 'Claim!', 'claim spiderman', 'i /claim x', 'claims', ''].map(claimOf), ['spiderman', 'Iron Man', '', '', '', null, null, null, null])
+})
+test('the first right name gets it, and the last winner gives the others a head start', () => {
   const { cards, world } = setup()
-  assert.equal(cards.claim('g', A, 'Asha'), null)
-  const { hero } = cards.spawn('g')
-  assert.equal(cards.isOpen('g'), true)
-  assert.match(claimCard({ cards, chat: 'g', sender: A, name: '*Asha*' }), new RegExp(`^Asha got \\*${hero.name}\\*.*#${hero.n}`))
-  assert.equal(claimCard({ cards, chat: 'g', sender: B, name: 'Bo' }), LINES.cardLate('Asha'))
+  const claim = (sender, name, guess) => claimCard({ cards, chat: 'g', sender, name, guess })
+  assert.equal(claim(A, 'Asha', 'hulk'), LINES.cardNothing)
+  cards.spawn('g')
+  cards.force('g', n('Hulk'))
+  assert.deepEqual([cards.isOpen('g'), cards.isUnnamed('g'), cards.isSpoiled('g', "that's the Hulk bro"), cards.isSpoiled('g', 'no idea')], [true, true, true, false])
+  assert.equal(claim(A, 'Asha', ''), LINES.cardAsk)
+  for (const left of [4, 3, 2, 1, 0]) assert.equal(claim(C, 'Cy', 'thor'), LINES.cardWrong(left))
+  // Out of tries, even with the right name.
+  assert.equal(claim(C, 'Cy', 'hulk'), '')
+  assert.match(claim(A, '*Asha*', 'hulc'), /^Asha got \*Hulk\*.*#141/)
+  assert.equal(cards.isUnnamed('g'), false)
+  assert.equal(claim(B, 'Bo', 'hulk'), LINES.cardLate('Asha'))
   // Being slow is only mentioned once, and claiming twice does nothing.
-  assert.equal(claimCard({ cards, chat: 'g', sender: C, name: 'Cy' }), '')
-  assert.equal(claimCard({ cards, chat: 'g', sender: ['91@s.whatsapp.net'], name: 'Asha' }), '')
+  assert.equal(claim(B, 'Bo', 'hulk'), '')
+  assert.equal(claim(['91@s.whatsapp.net'], 'Asha', 'hulk'), '')
   assert.equal(cards.collection('g', A).length, 1)
 
   world.time += 15 * MINUTE + 1
   assert.equal(cards.isOpen('g'), false)
   cards.spawn('g')
+  cards.force('g', n('Thor'))
   world.time += 5000
-  assert.equal(claimCard({ cards, chat: 'g', sender: A, name: 'Asha' }), LINES.cardWait(15))
+  assert.equal(claim(A, 'Asha', 'thor'), LINES.cardWait(15))
+  assert.equal(claim(C, 'Cy', 'hulk'), LINES.cardWrong(4))
   world.time += 15_000
-  assert.ok(cards.claim('g', A, 'Asha').hero)
+  assert.match(claim(A, 'Asha', 'thor'), /Thor/)
   world.time += 15 * MINUTE + 1
-  assert.equal(cards.claim('g', B, 'Bo'), null)
-  assert.deepEqual(['claim', ' Claim! ', '/claim', 'CLAIM', 'claim it', 'i claim', ''].map(isClaim), [true, true, true, true, false, false, false])
+  assert.equal(claim(B, 'Bo', 'thor'), LINES.cardNothing)
 })
 test('collection, wishes, album and ranking', async () => {
   const { cards, give, run, world, make } = setup()
@@ -256,7 +273,9 @@ test('every tier has its card, with and without a face', async () => {
     assert.deepEqual([width, height, format], [640, 940, 'jpeg'])
   }
   const { cards } = setup(), dealt = await dealCard({ cards, portrait: async () => null, chat: 'g' })
-  assert.ok(dealt.image && /showed up[\s\S]*claim/.test(dealt.caption))
+  assert.ok(dealt.image && /who's this\?[\s\S]*\/claim/.test(dealt.caption))
+  // Nothing below the card says who it is.
+  assert.ok(!cards.isSpoiled('g', dealt.caption))
 })
 test('pictures come from known places only, once, and small', async () => {
   let asked = 0
