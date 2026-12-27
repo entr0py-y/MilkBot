@@ -128,6 +128,7 @@ const HELP = `*🎨 STICKERS*
 *🪙 GAMES & COINS*
 \`/hangman\` just text letters to guess
 \`/flag\` name the country first
+\`/whosaid\` guess who wrote an old message
 \`/wyr\` would you rather, as a poll
 \`/daily\` free coins, more on a streak
 \`/bet 50\` or \`all\`
@@ -283,6 +284,15 @@ export const LINES = {
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
+  whoStart: ({ text, options }, prize) => `*WHO SAID IT?*\n\n“${text}”\n\n${options.map(({ letter, name }) => `*${letter}* ${name}`).join('\n')}\n\ntext the letter. one guess each, first right one gets ${prize} 🪙`,
+  whoOn: "one's already up. text a letter",
+  whoHangman: 'finish the hangman first, both use letters',
+  whoEmpty: "not enough old messages yet. i only know what's been said since i was last started, so talk for a while and try later",
+  whoNoHelp: "you're the one who's supposed to guess",
+  whoOver: name => `time's up. *${name}* wrote this and nobody noticed`,
+  whoAllWrong: name => `all wrong. it was *${name}*. do you even read this chat`,
+  whoTold: who => `${who} wrote it and just told everyone. no coins`,
+  whoWon: (name, earned) => `it was *${name}*. ${earned}`,
   cardStarted: '🃏 hero cards are on. one shows up every 10 to 15 minutes while you lot are talking. first to name them with /claim gets the card, like /claim spiderman. /card help for the rest',
   cardStopped: 'no more heroes here. everyone keeps their cards',
   cardOff: "hero cards aren't on in this group",
@@ -508,6 +518,10 @@ export const LINES = {
 > first right answer gets 30
 > 3 wrong countries and you're out of the round
 > asking me for it ends the round, no coins
+
+*🗣️ WHO SAID IT*
+> one guess each, first right one gets 20
+> if you wrote it and say so, nobody gets coins
 
 *☠️ HANGMAN*
 > 10 per letter, +50 for finishing the word

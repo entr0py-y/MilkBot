@@ -1,6 +1,6 @@
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSignalKeyStore, useSqliteAuthState } from 'baileys'
+import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSignalKeyStore, normalizeMessageContent, proto, useSqliteAuthState } from 'baileys'
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import { createActivity, dayOf } from './activity.js'
@@ -17,7 +17,7 @@ import { createLimit } from './limit.js'
 import { createMemory } from './memory.js'
 import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPhotos } from './photos.js'
-import { personOf, playFlag, playGuess } from './play.js'
+import { personOf, playFlag, playGuess, playWho } from './play.js'
 import { buildRecap, isRecapTime } from './recap.js'
 import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
@@ -33,6 +33,7 @@ import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigg
 import { createStones } from './stones.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
+import { createWhoSaid } from './whosaid.js'
 
 const MAX_AGE_SECONDS = 120
 const ACTIVE_MS = 5 * 60_000
@@ -58,6 +59,7 @@ const update = createUpdate()
 const photos = createPhotos()
 const seenTexts = createSeen()
 const flags = createFlags()
+const whoSaid = createWhoSaid()
 /** Counts towards someone's stones. */
 const mark = (...about) => stones.mark(...about)
 const poke = createPoke({
@@ -89,7 +91,7 @@ const stones = createStones({
     inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name, all) }) })
   }
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, photos, poke, cards, portrait, stones, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, photos, poke, cards, portrait, stones, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -335,6 +337,7 @@ async function respond(message, request) {
     async remove(key) {
       if (isGroup(chat) && !state.isGroupOn(chat)) return
       await sock.sendMessage(chat, { delete: key })
+      seenTexts.remove(chat, key.id)
       if (sentIn.has(chat)) sentIn.set(chat, sentIn.get(chat).filter(id => id !== key.id))
     },
     /** Adds, removes, promotes or demotes one person. Returns WhatsApp's status, where 200 means done. */
@@ -346,6 +349,8 @@ async function respond(message, request) {
     findNumber,
     /** What someone really wrote and when, if the bot was there. */
     seen: id => seenTexts.find(chat, id),
+    messages: () => seenTexts.list(chat),
+    reveal: (original, text) => reveal(chat, original, text),
     /** Sends something as a reply to an earlier message instead of the command. */
     sendOnto: ({ id, fromMe, participant }, text, content) => tell(chat, content, { quoted: { key: { remoteJid: chat, id, fromMe, participant }, message: { conversation: text } } }),
     botName: cleanName(sock.user.name) || 'me',
@@ -408,6 +413,10 @@ async function tell(jid, content, options) {
   return sock.sendMessage(jid, content, options).catch(error => { console.error('Could not send a notice:', error.message); return null })
 }
 
+/** Ends a round of /whosaid as a reply to the original message, so everyone can look it up. Unless it's been deleted by now. */
+const reveal = (chat, { id, ids, text }, line) => tell(chat, { text: line }, seenTexts.find(chat, id)?.deleted ? {}
+  : { quoted: { key: { remoteJid: chat, id, fromMe: false, participant: ids[0] }, message: { conversation: text } } })
+
 /** Shows a game screen, as a reply to the player whose turn it was, so several people can play at once. */
 const showScreen = (chat, { text, image }, quoted) => tell(chat, image ? { image, caption: text } : { text }, { quoted })
 
@@ -456,7 +465,10 @@ const noticed = new Recent()
  * while a game is on. Returns whether it was a guess, which is then answered. */
 function notice({ key, message, pushName }, sentAt, tooOld) {
   const chat = key.remoteJid
-  if (key.fromMe || !isGroup(chat ?? '') || !state.isGroupOn(chat) || noticed.has(key.id) || isExtraCopy(message)) return false
+  if (!isGroup(chat ?? '') || !state.isGroupOn(chat)) return false
+  const change = normalizeMessageContent(message)?.protocolMessage
+  if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) seenTexts.remove(chat, change.key.id)
+  if (key.fromMe || noticed.has(key.id) || isExtraCopy(message)) return false
   const edit = (message.editedMessage?.message ?? message).protocolMessage
   if (edit?.editedMessage && edit.key?.id) {
     const { text: now } = readMessage(edit.editedMessage)
@@ -467,7 +479,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   if (!text && !media) return false
   noticed.set(key.id, true)
   const sender = userIds(key.participant, key.participantAlt)
-  if (text) seenTexts.add(chat, key.id, { ids: sender, text, at: sentAt })
+  if (text) seenTexts.add(chat, key.id, { ids: sender, text, at: sentAt, ...(context?.expiration && { keepFor: context.expiration * 1000 }) })
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
   if (!tooOld && !media && mayPlay && poke.isInput(chat, sender, text)) {
     // Playing isn't talking, so it doesn't count for /top.
@@ -504,6 +516,14 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   // Only people who may use the bot can play, like with everything else.
   if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media)
   if (tooOld || media || !mayPlay) return false
+  if (whoSaid.isGuess(chat, sender, said)) {
+    inOrder(chat, async () => {
+      const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+      if (played?.wrong) await tell(chat, { react: { text: '❌', key } })
+      else if (played) await reveal(chat, played.message, played.line)
+    })
+    return true
+  }
   const play = flags.isGuess(chat, said) ? () => playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
     : hangman.isGuess(chat, said) ? () => playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
       : null

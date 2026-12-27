@@ -17,9 +17,10 @@ const LISTED = 5
 const PER_LETTER = 10
 const WORD_BONUS = 50
 export const FLAG_PRIZE = 30
+export const WHO_PRIZE = 20
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, sendPoll, asked, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, sendPoll, asked, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = act => async () => {
@@ -61,6 +62,18 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       // On its own, WhatsApp shows the flag big.
       await send({ text: flags.start(chatId, { hint: letters => later(LINES.flagHint(letters)), end: name => later(LINES.flagOver(name)) }) }, { quote: false })
     },
+
+    whosaid: inGroup(async ({ group }) => {
+      if (whoSaid.isOn(chatId)) return say(LINES.whoOn)
+      // Both are played with letters.
+      if (hangman.board(chatId)) return say(LINES.whoHangman)
+      const riddle = whoSaid.start(chatId, {
+        messages: chat.messages(), people: group.people, nameOf: ids => activity.nameOf(chatId, ids),
+        end: ({ name, message }) => chat.reveal(message, LINES.whoOver(name))
+      })
+      if (!riddle) return say(LINES.whoEmpty)
+      await send({ text: LINES.whoStart(riddle, WHO_PRIZE) })
+    }),
 
     coins: inGroup(async ({ idsOf, me }) => {
       if (!targets.length) return say(LINES.coinsYours(balance(me)))
@@ -162,4 +175,18 @@ export function playFlag({ flags, coins, chatId, sender, name, text, mark = () =
   if (!country) return ''
   mark(chatId, sender, who, 'flags')
   return LINES.flagWon(country, LINES.earned(who, coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))))
+}
+
+/** Plays a guess in /whosaid. Returns what to say and the message it's about, `wrong` for a wrong one, or null when it's over. */
+export function playWho({ whoSaid, coins, chatId, sender, name, text, now = Date.now }) {
+  const played = whoSaid.guess(chatId, sender, text)
+  if (!played) return null
+  if (played.result === 'wrong') return { wrong: true }
+  const who = name.replace(/[*_~]/g, '').trim() || 'someone'
+  const line = {
+    over: () => LINES.whoAllWrong(played.name),
+    told: () => LINES.whoTold(who),
+    won: () => LINES.whoWon(played.name, LINES.earned(who, coins.earn(chatId, sender, WHO_PRIZE, dayOf(now()))))
+  }[played.result]()
+  return { line, message: played.message }
 }
