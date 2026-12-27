@@ -873,6 +873,10 @@ test('mod commands work for admins and the owner, spare admins and the owner, an
   assert.deepEqual(await run('/remove', []), ['', LINES.modWho('remove')])
   for (const typed of ['9876543210', '+91 98765 43210', '919876543210']) assert.deepEqual(await run(`/add ${typed}`, []), ['add 919876543210@s.whatsapp.net', LINES.added[200]('+919876543210')])
   assert.equal((await run('/add +44 7911 123456', []))[0], 'add 447911123456@s.whatsapp.net')
+  // Also works when replying to a message containing a number (ignoring short numbers before it).
+  sent.length = done.length = 0
+  await handle({ chatId: 'g', chat, request: { prompt: '/add', command: readCommand('/add'), isOwner: true, sender: ['admin@lid'], allowed: true, targets: [], quotedText: 'bro 2 mins, add +91 98765 43210 pls', attachments: [] }, send: async content => { sent.push(content.text) }, download: async () => {} })
+  assert.deepEqual([done.join(), sent.join()], ['add 919876543210@s.whatsapp.net', LINES.added[200]('+919876543210')])
   assert.deepEqual(await run('/add', []), ['', LINES.addHow])
   assert.deepEqual(await run('/add 9999999999', []), ['', LINES.notOnWhatsApp])
   status = '403'

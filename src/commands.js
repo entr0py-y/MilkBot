@@ -125,9 +125,11 @@ export async function runCommand({ command: { name, word = name, args }, request
       return LINES.kicked(who)
     }),
     add: () => moderate({ needsTargets: false }, async () => {
-      const typed = (args.match(/\+?\d[\d\s().-]*/)?.[0] ?? '').replace(/\D/g, '').replace(/^0+/, '')
+      const source = args.trim() || quotedText
+      const candidates = [...source.matchAll(/\+?\d[\d\s().-]{6,}/g)].map(([raw]) => raw.replace(/\D/g, '').replace(/^0+/, ''))
+      const raw = candidates.find(digits => digits.length >= 8 && digits.length <= 15) ?? ''
       // A bare 10 digit mobile number is taken as Indian.
-      const number = /^[6-9]\d{9}$/.test(typed) ? `91${typed}` : typed
+      const number = /^[6-9]\d{9}$/.test(raw) ? `91${raw}` : raw
       if (number.length < 8 || number.length > 15) return say(LINES.addHow)
       const person = await chat.findNumber(number)
       if (!person) return say(LINES.notOnWhatsApp)

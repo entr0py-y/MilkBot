@@ -35,8 +35,10 @@ export function readMessage(message) {
     : doc && !isViewOnce(message, doc)
       ? { kind: 'document', mimetype: doc.mimetype ?? '', fileName: doc.fileName ?? '', bytes: Number(doc.fileLength ?? 0), message: content }
       : null
+  const vcard = content.contactMessage?.vcard || content.contactsArrayMessage?.contacts?.[0]?.vcard || ''
+  const vcardPhone = /(?:TEL[^:]*):([^\r\n]+)/i.exec(vcard)?.[1]?.trim() ?? ''
   return {
-    text: content.conversation || content.extendedTextMessage?.text || body?.caption || '',
+    text: content.conversation || content.extendedTextMessage?.text || body?.caption || vcardPhone || '',
     media,
     context: body?.contextInfo ?? null
   }
