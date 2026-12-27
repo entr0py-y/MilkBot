@@ -328,7 +328,7 @@ test('stickers carry the pack and maker name, and look the same', async () => {
   await ask([file('video', video, 'video/mp4')])
   for (const { sticker } of sent) {
     const info = await names(sticker)
-    assert.deepEqual([info['sticker-pack-name'], info['sticker-pack-publisher']], ['silk pi', 'original sin'])
+    assert.deepEqual([info['sticker-pack-name'], info['sticker-pack-publisher']], ['Milk Bot', 'SYLK'])
   }
   assert.ok(isAnimatedWebp(sent[1].sticker))
   const shape = { create: { width: 512, height: 512, channels: 4, background: { r: 200, g: 30, b: 30, alpha: 0.5 } } }

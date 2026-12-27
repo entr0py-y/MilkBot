@@ -25,7 +25,7 @@ import { fetchAnimeGif } from './anime.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 /** The commands that do something with a file. For all others it doesn't matter what they reply to. */
-const USES_FILES = new Set(['sticker', 'image', 'audio', 'flac', 'alac', 'pdf', 'rename', 'compress', 'resize', 'ocr', 'readqr', 'transcribe'])
+const USES_FILES = new Set(['sticker', 'image', 'audio', 'flac', 'alac', 'pdf', 'rename', 'compress', 'resize', 'ocr', 'readqr', 'transcribe', 'steal'])
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
 const STICKER_EVERY_MS = 5000
@@ -256,7 +256,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText: gemini.readText, transcribe: gemini.transcribe, readQr, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText: gemini.readText, transcribe: gemini.transcribe, summarize: gemini.summarize, readQr, fetchReaction, postSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

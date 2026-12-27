@@ -2,7 +2,7 @@
 const MEANS = {
   ban: 'remove', kickout: 'remove', invite: 'add', clear: 'delete', unsend: 'delete', everyone: 'tagall', all: 'tagall', tag: 'tagall',
   hero: 'card', heroes: 'card', collection: 'card', achievements: 'stones', badges: 'stones',
-  money: 'coins', wallet: 'coins', cash: 'coins', gamble: 'bet', steal: 'rob', leaderboard: 'rich', richest: 'rich', reward: 'daily',
+  money: 'coins', wallet: 'coins', cash: 'coins', gamble: 'bet', loot: 'rob', leaderboard: 'rich', richest: 'rich', reward: 'daily',
   music: 'song', gaana: 'song', meme: 'sound', lossless: 'flac', applelossless: 'alac', m4a: 'alac', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
   love: 'ship', couples: 'couple', random: 'pick', vote: 'poll', scan: 'qr', yap: 'top', yappers: 'top', brb: 'afk', busy: 'afk', summary: 'recap',
   wouldyourather: 'wyr', emoji: 'act', charade: 'act', legend: 'lore', save: 'lore', country: 'flag', set: 'language', hindi: 'language', settings: 'info',
@@ -11,7 +11,7 @@ const MEANS = {
 /** The short and other forms of a command, and the one to suggest instead. */
 const BETTER = {
   mp3: 'audio', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', who: 'whosaid', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
-  del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act', kick: 'remove'
+  del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act'
 }
 const FOR_OWNER = new Set(['update', 'backup', 'health', 'newyear', 'register', 'unregister'])
 

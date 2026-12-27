@@ -11,6 +11,7 @@ import { createGemini } from '../src/gemini.js'
 import { gifToMp4 } from '../src/media.js'
 import { compressPdf, makePdf } from '../src/pdf.js'
 import { qrPicture } from '../src/qr.js'
+import { createSeen } from '../src/seen.js'
 import { createState } from '../src/state.js'
 import { formatSize, parseResize, readQrCode, resizeImage } from '../src/tools.js'
 import { LINES } from '../src/voice.js'
@@ -210,7 +211,7 @@ test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 c
   // Falls back to the next provider when the first one fails (e.g. blocked on a phone network).
   const fallback = await fetchAnimeGif('pat', {
     get: async url => {
-      if (url.includes('otakugifs')) throw new TypeError('fetch failed')
+      if (url.includes('otakugifs') || url.includes('gifukai')) throw new TypeError('fetch failed')
       if (url.endsWith('/pat')) return Response.json({ results: [{ url: 'https://nekos.best/api/v2/pat/ok.gif' }] })
       return new Response(fakeGif)
     },
@@ -244,5 +245,93 @@ test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 c
   assert.equal((await run('/pat @b')).caption, '@a patted @b')
   assert.equal((await run('/punch @b')).caption, '@a punched @b')
   assert.equal((await run('/kick @b')).caption, '@a kicked @b')
+  assert.equal((await run('/slap @b')).caption, '@a slapped @b')
+  assert.equal((await run('/bonk @b')).caption, '@a bonked @b')
+  assert.equal((await run('/cuddle @b')).caption, '@a cuddled @b')
+  assert.equal((await run('/bite @b')).caption, '@a bit @b')
+  assert.equal((await run('/cry', { targets: [] })).caption, '@a is crying')
+  assert.equal((await run('/cry @b')).caption, '@a made @b cry')
+  assert.equal((await run('/blush', { targets: [] })).caption, '@a is blushing')
+  assert.equal((await run('/wave', { targets: [] })).caption, '@a waved at everyone')
+  assert.equal((await run('/wave @b')).caption, '@a waved at @b')
   assert.equal((await run('/punch @a', { targets: ['a@lid'] })).text, LINES.animeSelf('punch'))
+})
+
+test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-extra-'))
+  try {
+    const state = createState(path.join(dir, 'state.json'))
+    state.addGroup('g@g.us', 'Group')
+    const seen = createSeen()
+    seen.add('g@g.us', 'm1', { ids: ['b@lid'], text: 'secret message oops', at: Date.now() - 5000 })
+    seen.remove('g@g.us', 'm1')
+    const sticker = await sharp({ create: { width: 64, height: 64, channels: 4, background: { r: 20, g: 200, b: 120, alpha: 1 } } }).webp().toBuffer()
+    const avatar = await sharp({ create: { width: 64, height: 64, channels: 3, background: { r: 250, g: 100, b: 100 } } }).png().toBuffer()
+    const gemini = createGemini({ interactions: { create: async () => ({ output_text: '- point one\n- point two', steps: [] }) } })
+    const sent = []
+    const handle = createBot({
+      gemini, state,
+      activity: { nameOf: () => 'Zafkiel', ranking: () => [{ ids: ['b@lid'], count: 42 }] },
+      coins: { balance: (_c, ids) => ids.includes('b@lid') ? 550 : 100 },
+      cards: { collection: () => [{ n: 1 }, { n: 2 }, { n: 3 }] },
+      stones: { of: () => [{ has: true }, { has: true }, { has: false }] },
+      poke: { summary: () => ({ party: 3, caught: 12 }) }
+    })
+    const run = async (prompt, over = {}) => {
+      sent.length = 0
+      await handle({
+        chatId: 'g@g.us',
+        chat: {
+          isGroup: true,
+          lastDeleted: () => seen.lastDeleted('g@g.us'),
+          photoOf: async () => avatar,
+          group: async () => ({
+            isAdmin: ids => ids.includes('admin@lid'),
+            botIsAdmin: true,
+            people: [['a@lid'], ['b@lid']]
+          })
+        },
+        request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['a@lid'], targets: [], quotedText: '', attachments: [], ...over },
+        send: async content => { sent.push(content) },
+        download: async item => item.data
+      })
+      return sent[0]
+    }
+
+    // /tldr
+    assert.equal((await run('/tldr')).text, LINES.tldrHow)
+    assert.equal((await run('/tldr', { quotedText: 'too short' })).text, LINES.tldrShort)
+    assert.equal((await run('/summarize', { quotedText: 'x'.repeat(80) })).text, '- point one\n- point two')
+
+    // /steal
+    assert.equal((await run('/steal my pack | me')).text, LINES.stealHow)
+    const stolen = await run('/steal Cool Pack | Eren', { attachments: [{ kind: 'sticker', mimetype: 'image/webp', bytes: sticker.length, data: sticker }] })
+    assert.ok(stolen.sticker.includes(Buffer.from('Cool Pack')))
+    assert.ok(stolen.sticker.includes(Buffer.from('Eren')))
+
+    // /snipe
+    const sniped = await run('/snipe')
+    assert.match(sniped.text, /@b deleted .*:\nsecret message oops/)
+    assert.deepEqual(sniped.mentions, ['b@lid'])
+    assert.equal((await run('/snipe', { })).text.includes('secret message oops'), true)
+
+    // /welcome
+    assert.match((await run('/welcome')).text, /off/)
+    assert.equal((await run('/welcome on')).text, LINES.adminsOnly)
+    assert.equal((await run('/welcome yo {user}!', { sender: ['admin@lid'] })).text, LINES.welcomeSaved)
+    assert.deepEqual(state.welcomeOf('g@g.us'), { on: true, text: 'yo {user}!' })
+    assert.equal((await run('/welcome off', { sender: ['admin@lid'] })).text, LINES.welcomeOff)
+    assert.equal(state.welcomeOf('g@g.us').on, false)
+    state.removeGroup('g@g.us')
+    assert.deepEqual(state.welcomeOf('g@g.us'), { on: false, text: '' })
+
+    // /profile
+    const prof = await run('/profile @b', { targets: ['b@lid'] })
+    const meta = await sharp(prof.image).metadata()
+    assert.deepEqual([meta.format, meta.width, meta.height], ['png', 800, 440])
+    assert.equal(prof.caption, "@b's profile")
+    assert.deepEqual(prof.mentions, ['b@lid'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

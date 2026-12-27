@@ -13,7 +13,7 @@ test('a mistyped command gets the closest one, with what was typed behind it', (
     '/pol goa | manali': '/poll goa | manali', '/songs tum hi ho': '/song tum hi ho', '/dowload https://x.co/a': '/download https://x.co/a',
     '/bet50': '/bet 50', '/pick3 clowns': '/pick 3 clowns', '/info?': '/info', '/hangman!': '/hangman', '/ hangman': '/hangman',
     // Not the letters, but the meaning.
-    '/leaderboard': '/rich', '/steal': '/rob', '/ban @123456789': '/remove', '/set hinglish': '/language hinglish', '/commands': '/help',
+    '/leaderboard': '/rich', '/loot': '/rob', '/ban @123456789': '/remove', '/set hinglish': '/language hinglish', '/commands': '/help',
     // Numbers of people who were tagged aren't repeated.
     '/shipp @123456789 @987654321': '/ship'
   })) assert.deepEqual(say(typed), [meant], typed)

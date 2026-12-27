@@ -176,7 +176,23 @@ const sock = makeWASocket({
 
 sock.ev.on('creds.update', saveCreds)
 for (const event of ['groups.update', 'group-participants.update']) {
-  sock.ev.on(event, update => { for (const { id } of [update].flat()) { groups.delete(id); changedAt.set(id, Date.now()) } })
+  sock.ev.on(event, update => {
+    for (const item of [update].flat()) {
+      groups.delete(item.id)
+      changedAt.set(item.id, Date.now())
+      if (event !== 'group-participants.update' || item.action !== 'add' || !state.isGroupOn(item.id)) continue
+      const welcome = state.welcomeOf(item.id)
+      if (!welcome.on) continue
+      const mine = userIds(sock.user?.id, sock.user?.lid)
+      const joined = (item.participants ?? []).map(p => typeof p === 'string' ? p : p?.id).filter(id => id && !mine.includes(id))
+      if (!joined.length) continue
+      const tags = joined.map(id => `@${id.split('@')[0]}`).join(', ')
+      const text = welcome.text
+        ? welcome.text.replace(/\{(?:user|name)\}/gi, tags)
+        : LINES.welcomeDefault(tags)
+      tell(item.id, { text, mentions: joined })
+    }
+  })
 }
 
 /** Until when WhatsApp doesn't let this number start new private chats, and until when the bot leaves it alone after a warning. */
@@ -475,6 +491,7 @@ async function respond(message, request) {
     findNumber,
     /** What someone really wrote and when, if the bot was there. */
     seen: id => seenTexts.find(chat, id),
+    lastDeleted: () => seenTexts.lastDeleted(chat),
     messages: () => seenTexts.list(chat),
     reveal: (original, text) => reveal(chat, original, text),
     dm,

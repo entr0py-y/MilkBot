@@ -21,7 +21,12 @@ export function createSeen({ now = Date.now } = {}) {
     /** Someone deleted it for everyone. */
     remove(chat, id) {
       const found = fresh(`${chat} ${id}`)
-      if (found) found.deleted = true
+      if (found) { found.deleted = true; found.deletedAt = now() }
+    },
+    /** Most recently deleted non-expired message in a chat, for /snipe. */
+    lastDeleted(chat) {
+      const gone = [...messages.values()].filter(({ chat: where, at, until, deleted }) => where === chat && deleted && now() - at < KEEP_MS && now() < until)
+      return gone.sort((a, b) => (b.deletedAt ?? b.at) - (a.deletedAt ?? a.at))[0] ?? null
     },
     find: (chat, id) => fresh(`${chat} ${id}`),
     /** What can still be read in a chat, oldest first. Nothing that was deleted or has disappeared. */

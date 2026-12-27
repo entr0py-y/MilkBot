@@ -123,7 +123,9 @@ const HELP_PAGES = {
 \`/readqr\`
   reads what's inside a qr photo
 \`/transcribe\`
-  turns a voice note or video into text`,
+  turns a voice note or video into text
+\`/tldr\`
+  sums up a long message in bullets`,
 
   media: `*🎬 MEDIA & STICKERS*
 \`/sticker\`
@@ -149,6 +151,18 @@ ${SONG_HELP}
   anime punch gif (weeb mode only)
 \`/kick @someone\`
   anime kick gif (weeb mode only)
+\`/slap @someone\`
+  anime slap gif (weeb mode only)
+\`/bonk @someone\`
+  anime bonk gif (weeb mode only)
+\`/cuddle @someone\`
+  anime cuddle gif (weeb mode only)
+\`/bite @someone\`
+  anime bite gif (weeb mode only)
+\`/cry\`, \`/blush\`, \`/wave\`
+  anime mood gifs (weeb mode only)
+\`/steal pack | author\`
+  re-pack a sticker with your own name
 
 > you can also say "sticker with vine boom"`,
 
@@ -177,6 +191,10 @@ ${SONG_HELP}
   starts a group poll
 \`/info\`
   shows my settings in this chat
+\`/profile @someone\`
+  shows a member's group stat card
+\`/snipe\`
+  shows the last deleted text message
 \`/ping\`
   checks if i'm awake`,
 
@@ -269,6 +287,10 @@ ${SONG_HELP}
   stops freeform ai chat here
 \`/ai on\`
   turns ai chat back on here
+\`/welcome on\` or \`off\`
+  greets new members who join
+\`/welcome hi {user}\`
+  sets a custom welcome message
 > reply to someone instead of tagging
 > make me admin for mod commands`
 }
@@ -908,8 +930,21 @@ export const LINES = {
     hug: 'aww, sending yourself a hug? go outside',
     pat: 'good job patting yourself on the back',
     punch: 'stop hitting yourself',
-    kick: 'impressive flexibility, still weird'
+    kick: 'impressive flexibility, still weird',
+    slap: 'why are you slapping yourself',
+    bonk: 'self-bonk. respect the honesty',
+    cuddle: 'go get a pillow',
+    bite: 'weird flex, stop biting yourself'
   })[action] ?? 'try tagging someone else',
+  tldrHow: 'reply to a long message with /tldr',
+  tldrShort: "that's already short enough to read",
+  stealHow: 'reply to a sticker with /steal pack | name',
+  snipeNone: 'nothing deleted lately to snipe',
+  welcomeDefault: tags => `welcome ${tags}! behave and check /help`,
+  welcomeOn: text => text ? 'welcome messages are on with your text' : 'welcome messages are on',
+  welcomeOff: 'welcome messages are off here',
+  welcomeSaved: 'saved and turned on welcome message',
+  welcomeStatus: ({ on, text }) => on ? `welcome is *on*${text ? `\n> ${text}` : ''}` : 'welcome is *off*. use /welcome on or /welcome hi {user}',
   notTheBoss: "that's my boss. absolutely not",
   modWho: command => `who. tag them or reply to their message with /${command}`,
   tooMany: 'max 5 people at once',

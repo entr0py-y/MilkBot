@@ -587,6 +587,10 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       if (p) { p.open = 0; store.save() }
     },
     hasTeam: (chat, ids) => Boolean(saveOf(chat, ids)?.party.length),
+    summary(chat, ids) {
+      const p = saveOf(chat, ids)
+      return p?.party.length ? { party: p.party.length, caught: p.caught.length } : null
+    },
     /** Deletes a journey. Whatever was going on with a friend ends with it, and what's returned says so. */
     reset(chat, sender) {
       const over = this.giveUp(chat, sender)

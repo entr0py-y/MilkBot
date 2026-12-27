@@ -1,5 +1,8 @@
 import { duration } from './afk.js'
-import { fetchAnimeGif, REACTIONS } from './anime.js'
+import { fetchAnimeGif, REACTIONS, SOLO_REACTIONS } from './anime.js'
+import { config } from './config.js'
+import { labelSticker } from './label.js'
+import { renderProfileCard } from './profile.js'
 import { bombCommands } from './bomb.js'
 import { cardCommands } from './cardgame.js'
 import { loreCommands } from './lore.js'
@@ -18,11 +21,11 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
-export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'recap'])
+export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'welcome', 'recap'])
 /** The ones that do something to people, and don't depend on what the bot said before. */
 export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 const MAX_DELETE = 20
@@ -80,7 +83,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -300,6 +303,72 @@ export async function runCommand({ command: { name, word = name, args }, request
     pat: () => reactAnime('pat'),
     punch: () => reactAnime('punch'),
     kick: () => reactAnime('kick'),
+    slap: () => reactAnime('slap'),
+    bonk: () => reactAnime('bonk'),
+    cuddle: () => reactAnime('cuddle'),
+    bite: () => reactAnime('bite'),
+    cry: () => reactAnime('cry'),
+    blush: () => reactAnime('blush'),
+    wave: () => reactAnime('wave'),
+    /** Summarizes a replied-to or pasted long message into 3-5 bullet points. */
+    async tldr() {
+      const text = (quotedText.trim() || args).trim()
+      if (!text) return say(LINES.tldrHow)
+      if (text.length < 40) return say(LINES.tldrShort)
+      const summary = (await summarize({ text }))?.trim()
+      await say(summary ? summary.slice(0, 4000) : LINES.failed)
+    },
+    /** Re-packs a sticker with a custom pack and author name. */
+    async steal() {
+      const sticker = attachments.find(({ kind }) => kind === 'sticker')
+      if (!sticker) return say(LINES.stealHow)
+      const [rawPack = '', rawMaker] = args.split('|').map(part => part.trim())
+      const pack = (rawPack || config.sticker.pack).slice(0, 40)
+      const maker = (rawMaker !== undefined ? rawMaker : config.sticker.maker).slice(0, 40)
+      await send({ sticker: labelSticker(await load(sticker), { pack, maker }) })
+    },
+    /** Brings back the last deleted text message in this group (from memory only). */
+    async snipe() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const gone = chat.lastDeleted?.()
+      if (!gone?.text) return say(LINES.snipeNone)
+      const author = gone.ids?.[0]
+      const ago = duration(Math.max(0, Math.round((Date.now() - (gone.deletedAt ?? gone.at)) / 1000)))
+      const caption = `${author ? tag(author) : 'someone'} deleted (${ago} ago):\n${gone.text.slice(0, 2000)}`
+      await send({ text: caption, mentions: author ? [author] : [] })
+    },
+    /** Configures per-group welcome message when new members join. */
+    async welcome() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const current = state.welcomeOf(chatId)
+      const raw = args.trim()
+      if (!raw || /^status$/i.test(raw)) return say(LINES.welcomeStatus(current))
+      if (!isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.adminsOnly)
+      if (/^(?:off|disable|no|stop)$/i.test(raw)) { state.setWelcome(chatId, { on: false }); return say(LINES.welcomeOff) }
+      if (/^(?:on|enable|yes|start)$/i.test(raw)) { state.setWelcome(chatId, { on: true }); return say(LINES.welcomeOn(current.text)) }
+      state.setWelcome(chatId, { on: true, text: raw.slice(0, 400) })
+      await say(LINES.welcomeSaved)
+    },
+    /** Renders a single image profile card with a member's group stats. */
+    async profile() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const group = await chat.group()
+      const targetId = targets[0] ?? sender[0]
+      if (!targetId) return say(LINES.failed)
+      const whoIds = group.people?.find(ids => ids.includes(targetId)) ?? [targetId]
+      const name = activity.nameOf?.(chatId, whoIds) || (targetId === sender[0] && request.name) || tag(targetId)
+      const balance = coins.balance?.(chatId, whoIds) ?? 100
+      const board = (group.people ?? []).map(ids => ({ ids, coins: coins.balance?.(chatId, ids) ?? 100 })).sort((a, b) => b.coins - a.coins)
+      const rankIdx = board.findIndex(entry => entry.ids.some(id => whoIds.includes(id)))
+      const cardCount = cards?.collection ? cards.collection(chatId, whoIds).length : 0
+      const stoneList = stones?.of ? stones.of(chatId, whoIds) : []
+      const earnedStones = stoneList.filter(s => s.has).length
+      const messages = activity.ranking?.(chatId, [whoIds])[0]?.count ?? 0
+      const pokemon = poke?.summary?.(chatId, whoIds) ?? null
+      const avatar = chat.photoOf ? await chat.photoOf(targetId).catch(() => null) : null
+      const image = await renderProfileCard({ name, coins: balance, coinRank: rankIdx >= 0 ? rankIdx + 1 : null, cards: cardCount, stones: earnedStones, totalStones: stoneList.length || 36, messages, pokemon, avatar })
+      await send({ image, caption: `${tag(targetId)}'s profile`, mentions: [targetId] })
+    },
     async ai() {
       const wanted = args.replace(/^(?:chat\s+)?(?:to|=)?\s*/i, '').trim().toLowerCase()
       if (!wanted || wanted === 'status') return say(LINES.aiStatus(state.isAiOn(chatId)))
@@ -329,12 +398,19 @@ export async function runCommand({ command: { name, word = name, args }, request
   async function reactAnime(action) {
     if (!mode.weeb) return say(LINES.weebNeeded)
     const target = targets[0]
-    if (!target) return say(LINES.animeWho(action))
-    if (sender.includes(target)) return say(LINES.animeSelf(action))
     const actor = sender[0]
+    const solo = SOLO_REACTIONS[action]
+    if (!target && !solo) return say(LINES.animeWho(action))
+    if (target && sender.includes(target) && !solo) return say(LINES.animeSelf(action))
     const video = await fetchReaction(action)
-    const caption = actor ? `${tag(actor)} ${REACTIONS[action]} ${tag(target)}` : `someone ${REACTIONS[action]} ${tag(target)}`
-    const mentions = [...new Set([actor, target].filter(Boolean))]
+    const isSelf = !target || sender.includes(target)
+    const verb = REACTIONS[action]
+    const caption = isSelf
+      ? `${actor ? tag(actor) : 'someone'} ${solo}`
+      : verb.includes('{target}')
+        ? `${actor ? tag(actor) : 'someone'} ${verb.replace('{target}', tag(target))}`
+        : `${actor ? tag(actor) : 'someone'} ${verb} ${tag(target)}`
+    const mentions = [...new Set([actor, isSelf ? null : target].filter(Boolean))]
     await send({ video, gifPlayback: true, mimetype: 'video/mp4', caption, mentions })
   }
 

@@ -16,7 +16,7 @@ export const config = {
   botNumber: digits(process.env.BOT_NUMBER),
   ownerNumber: digits(process.env.OWNER_NUMBER),
   // Shown when someone taps a sticker, as "pack • maker".
-  sticker: { pack: process.env.STICKER_PACK || 'silk pi', maker: process.env.STICKER_MAKER || 'original sin' },
+  sticker: { pack: process.env.STICKER_PACK || 'Milk Bot', maker: process.env.STICKER_MAKER || 'SYLK' },
   musicCountry: process.env.MUSIC_COUNTRY || 'IN',
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
   // Whether /song, and /flac and /alac with a name, send songs. Until then they say that it's in development.
