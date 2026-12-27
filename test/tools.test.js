@@ -201,14 +201,25 @@ test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 c
   assert.ok(mp4.length > 100 && mp4.includes(Buffer.from('ftyp')))
 
   const fetched = await fetchAnimeGif('hug', {
-    get: async url => url.endsWith('/hug')
-      ? Response.json({ results: [{ url: 'https://nekos.best/api/v2/hug/sample.gif' }] })
+    get: async url => url.includes('api.otakugifs.xyz')
+      ? Response.json({ url: 'https://cdn.otakugifs.xyz/gifs/hug/sample.gif' })
       : new Response(fakeGif),
     convert: buf => buf
   })
   assert.ok(fetched.equals(fakeGif))
+  // Falls back to the next provider when the first one fails (e.g. blocked on a phone network).
+  const fallback = await fetchAnimeGif('pat', {
+    get: async url => {
+      if (url.includes('otakugifs')) throw new TypeError('fetch failed')
+      if (url.endsWith('/pat')) return Response.json({ results: [{ url: 'https://nekos.best/api/v2/pat/ok.gif' }] })
+      return new Response(fakeGif)
+    },
+    convert: buf => buf
+  })
+  assert.ok(fallback.equals(fakeGif))
   await assert.rejects(fetchAnimeGif('kiss', {
-    get: async () => Response.json({ results: [{ url: 'https://evil.example/x.gif' }] })
+    get: async () => Response.json({ url: 'https://evil.example/x.gif' }),
+    sources: [{ name: 'bad', api: () => 'https://api.otakugifs.xyz/gif?reaction=kiss', pick: d => d?.url, hosts: ['cdn.otakugifs.xyz'] }]
   }), /host/)
 
   const sent = []
