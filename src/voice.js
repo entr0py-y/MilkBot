@@ -139,6 +139,12 @@ const HELP_PAGES = {
 \`/sound vine boom\`
   sends a meme sound effect
 ${SONG_HELP}
+\`/kiss @someone\`
+  anime kiss gif (weeb mode only)
+\`/hug @someone\`
+  anime hug gif (weeb mode only)
+\`/pat @someone\`
+  anime pat gif (weeb mode only)
 
 > you can also say "sticker with vine boom"`,
 
@@ -255,6 +261,10 @@ ${SONG_HELP}
   switches chat to hinglish or english
 \`/language off\`
   resets language back to english
+\`/ai off\`
+  stops freeform ai chat here
+\`/ai on\`
+  turns ai chat back on here
 > reply to someone instead of tagging
 > make me admin for mod commands`
 }
@@ -875,13 +885,21 @@ export const LINES = {
   needAdmin: 'make me admin first, then i can delete that',
   adminsOnly: 'admins only',
   groupsOnly: "that's for groups",
-  info: ({ language, weeb, open, isGroup, isAdmin, uptime }) => [
+  info: ({ language, weeb, ai = true, open, isGroup, isAdmin, uptime }) => [
     `*⚙️ ${isGroup ? 'THIS GROUP' : 'THIS CHAT'}*`,
     `language: *${language}*`,
     `weeb mode: *${weeb ? 'on' : 'off'}*`,
+    `ai chat: *${ai ? 'on' : 'off'}*`,
     ...(isGroup ? [`who can use me: *${open ? 'everyone' : 'registered people only'}*`, `am i admin: *${isAdmin ? 'yes' : 'no'}*`] : []),
     `awake for: *${uptime}*`
   ].join('\n'),
+  aiOn: 'ai chat is on here. regrettable decision',
+  aiOff: 'ai chat is off here. commands still work',
+  aiStatus: on => `ai chat is *${on ? 'on' : 'off'}* here`,
+  aiHow: 'use /ai on or /ai off',
+  weebNeeded: 'turn on weeb mode first to use this',
+  animeWho: action => `tag someone or reply to them with /${action}`,
+  animeSelf: action => action === 'kiss' ? "kissing yourself is crazy. go make a friend" : action === 'hug' ? 'aww, sending yourself a hug? go outside' : 'good job patting yourself on the back',
   notTheBoss: "that's my boss. absolutely not",
   modWho: command => `who. tag them or reply to their message with /${command}`,
   tooMany: 'max 5 people at once',

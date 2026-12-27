@@ -38,6 +38,29 @@ async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000) 
   }
 }
 
+/** Converts a GIF into a silent, looping H.264 MP4 that WhatsApp plays inline with gifPlayback. */
+export async function gifToMp4(gif) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
+  try {
+    const source = path.join(dir, 'in.gif')
+    const target = path.join(dir, 'out.mp4')
+    await writeFile(source, gif)
+    await run('ffmpeg', [
+      '-v', 'error', '-nostdin', '-protocol_whitelist', 'file', '-format_whitelist', 'gif',
+      '-i', source, '-t', '8', '-an',
+      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-movflags', '+faststart',
+      target
+    ], { timeout: 30_000 })
+    return await readFile(target)
+  } catch (error) {
+    console.error('ffmpeg gifToMp4:', error.stderr || error.message)
+    throw new Error('That file could not be converted.')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 const captionLayer = caption => sharp(Buffer.from(captionSvg(caption))).png().toBuffer()
 
 async function encode(render, limit) {

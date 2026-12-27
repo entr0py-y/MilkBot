@@ -21,6 +21,7 @@ import { previewOf } from './youtube.js'
 import { help, LINES, systemPrompt } from './voice.js'
 import { createWeebStickers } from './weeb.js'
 import { readQrCode } from './tools.js'
+import { fetchAnimeGif } from './anime.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 /** The commands that do something with a file. For all others it doesn't matter what they reply to. */
@@ -35,7 +36,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, readQr = readQrCode, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, readQr = readQrCode, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -250,12 +251,13 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       }
     }
 
+    const aiOn = state.isAiOn ? state.isAiOn(chatId) : true
     if (request.command) {
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText: gemini.readText, transcribe: gemini.transcribe, readQr, postSticker,
-          mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText: gemini.readText, transcribe: gemini.transcribe, readQr, fetchReaction, postSticker,
+          mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
         console.error(`/${request.command.name} failed:`, error.message)
@@ -314,6 +316,9 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       }
       if (addressed) return send({ text: LINES.noPicture })
     }
+
+    // When AI chat is turned off here, commands, games, and plain sticker requests still work; freeform chatting stops.
+    if (!aiOn) return
 
     // A sticker is always answered, but a written reply without a tag may just be friends talking about the bot.
     // Nemotron does this check, so messages that aren't for the bot cost none of Gemini's limit.

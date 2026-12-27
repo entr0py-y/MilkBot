@@ -7,7 +7,7 @@ import { readSafely, writeSafely } from './store.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  const data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {}, ...readSafely(file) }
+  const data = { groups: [], openGroups: [], weebChats: [], aiOffChats: [], languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {}, ...readSafely(file) }
   const save = () => writeSafely(file, JSON.stringify(data, null, 2))
   /** Someone's ids with the ones that were saved before. A group's list doesn't always have the phone number. */
   const known = ids => [...new Set([...ids, ...data.users.filter(user => user.some(id => ids.includes(id))).flat()])]
@@ -33,6 +33,7 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
     removeGroup(jid) {
       data.groups = data.groups.filter(group => group.jid !== jid)
       data.weebChats = data.weebChats.filter(chat => chat !== jid)
+      data.aiOffChats = data.aiOffChats.filter(chat => chat !== jid)
       data.openGroups = data.openGroups.filter(group => group !== jid)
       delete data.couples[jid]
       delete data.afk[jid]
@@ -71,6 +72,13 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
     setWeeb(jid, on) {
       data.weebChats = data.weebChats.filter(chat => chat !== jid)
       if (on) data.weebChats.push(jid)
+      save()
+    },
+    /** Freeform AI chat is on unless turned off for this chat. Commands and games keep working either way. */
+    isAiOn: jid => !data.aiOffChats.includes(jid),
+    setAi(jid, on) {
+      data.aiOffChats = data.aiOffChats.filter(chat => chat !== jid)
+      if (!on) data.aiOffChats.push(jid)
       save()
     },
     /** Adds a warning for someone in a group and returns how many they have. */

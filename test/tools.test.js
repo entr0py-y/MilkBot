@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import sharp from 'sharp'
+import { fetchAnimeGif } from '../src/anime.js'
 import { createBot } from '../src/bot.js'
 import { readCommand } from '../src/commands.js'
 import { createGemini } from '../src/gemini.js'
+import { gifToMp4 } from '../src/media.js'
 import { compressPdf, makePdf } from '../src/pdf.js'
 import { qrPicture } from '../src/qr.js'
+import { createState } from '../src/state.js'
 import { formatSize, parseResize, readQrCode, resizeImage } from '../src/tools.js'
 import { LINES } from '../src/voice.js'
 
@@ -142,4 +148,87 @@ test('/compress, /resize, /ocr, /readqr, /transcribe commands work end-to-end', 
 
   // backUpdated formatting
   assert.equal(LINES.backUpdated(['Added /rename', 'Added /ocr']), "ok im back. you may continue\n\n*what's new:*\n- Added /rename\n- Added /ocr")
+})
+
+test('/ai on/off toggles freeform AI chat per group while keeping commands working', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-ai-'))
+  try {
+    const file = path.join(dir, 'state.json')
+    const state = createState(file)
+    state.addGroup('g@g.us', 'Group')
+    let aiCalls = 0
+    const gemini = createGemini({ interactions: { create: async () => { aiCalls++; return { output_text: 'yo', steps: [] } } } })
+    const sent = []
+    const handle = createBot({ gemini, state })
+    const run = async (prompt, over = {}) => {
+      sent.length = 0
+      await handle({
+        chatId: 'g@g.us',
+        chat: { isGroup: true, group: async () => ({ isAdmin: ids => ids.includes('admin@lid'), botIsAdmin: true }) },
+        request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['user@lid'], quotedText: '', attachments: [], ...over },
+        send: async content => { sent.push(content) },
+        download: async item => item.data
+      })
+      return sent[0]
+    }
+    assert.equal(state.isAiOn('g@g.us'), true)
+    assert.equal((await run('hello')).text, 'yo')
+    assert.equal(aiCalls, 1)
+    assert.equal((await run('/ai off')).text, LINES.adminsOnly)
+    assert.equal((await run('/ai off', { sender: ['admin@lid'] })).text, LINES.aiOff)
+    assert.equal(createState(file).isAiOn('g@g.us'), false)
+    assert.equal((await run('/ai')).text, LINES.aiStatus(false))
+    assert.match((await run('/info')).text, /ai chat: \*off\*/)
+    // Freeform chat is ignored, slash commands keep working.
+    assert.equal(await run('hello again'), undefined)
+    assert.equal(aiCalls, 1)
+    assert.equal((await run('/ping')).text, LINES.ping)
+    assert.equal((await run('/ai on', { sender: ['admin@lid'] })).text, LINES.aiOn)
+    assert.equal((await run('back?')).text, 'yo')
+    assert.equal(aiCalls, 2)
+    // Removing the group resets the setting.
+    state.setAi('g@g.us', false)
+    state.removeGroup('g@g.us')
+    assert.equal(state.isAiOn('g@g.us'), true)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 conversion', async () => {
+  const fakeGif = await sharp({ create: { width: 16, height: 16, channels: 4, background: { r: 255, g: 120, b: 180, alpha: 1 } } }).gif().toBuffer()
+  const mp4 = await gifToMp4(fakeGif)
+  assert.ok(mp4.length > 100 && mp4.includes(Buffer.from('ftyp')))
+
+  const fetched = await fetchAnimeGif('hug', {
+    get: async url => url.endsWith('/hug')
+      ? Response.json({ results: [{ url: 'https://nekos.best/api/v2/hug/sample.gif' }] })
+      : new Response(fakeGif),
+    convert: buf => buf
+  })
+  assert.ok(fetched.equals(fakeGif))
+  await assert.rejects(fetchAnimeGif('kiss', {
+    get: async () => Response.json({ results: [{ url: 'https://evil.example/x.gif' }] })
+  }), /host/)
+
+  const sent = []
+  const handle = createBot({ gemini: {}, state: { isOpen: () => true }, fetchReaction: async () => mp4 })
+  const run = async (prompt, { weeb = true, targets = ['b@lid'] } = {}) => {
+    sent.length = 0
+    await handle({
+      chatId: 'w@g.us', chat: { isGroup: true }, weeb,
+      request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['a@lid'], targets, quotedText: '', attachments: [] },
+      send: async content => { sent.push(content) },
+      download: async item => item.data
+    })
+    return sent[0]
+  }
+  assert.equal((await run('/kiss @b', { weeb: false })).text, LINES.weebNeeded)
+  assert.equal((await run('/hug', { targets: [] })).text, LINES.animeWho('hug'))
+  assert.equal((await run('/pat @a', { targets: ['a@lid'] })).text, LINES.animeSelf('pat'))
+  const kiss = await run('/kiss @b')
+  assert.deepEqual([kiss.gifPlayback, kiss.mimetype, kiss.caption, kiss.mentions], [true, 'video/mp4', '@a kissed @b', ['a@lid', 'b@lid']])
+  assert.ok(kiss.video.equals(mp4))
+  assert.equal((await run('/hug @b')).caption, '@a hugged @b')
+  assert.equal((await run('/pat @b')).caption, '@a patted @b')
 })

@@ -1,4 +1,5 @@
 import { duration } from './afk.js'
+import { fetchAnimeGif, REACTIONS } from './anime.js'
 import { bombCommands } from './bomb.js'
 import { cardCommands } from './cardgame.js'
 import { loreCommands } from './lore.js'
@@ -17,11 +18,11 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
-export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'recap'])
+export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'recap'])
 /** The ones that do something to people, and don't depend on what the bot said before. */
 export const MODERATION = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 const MAX_DELETE = 20
@@ -79,7 +80,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, readQr = readQrCode, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -293,6 +294,18 @@ export async function runCommand({ command: { name, word = name, args }, request
       state.setLanguage(chatId, language)
       await say(LINES.languageSet[language])
     },
+    /** Sends an anime kiss/hug/pat looping GIF tagging both people (requires weeb mode). */
+    kiss: () => reactAnime('kiss'),
+    hug: () => reactAnime('hug'),
+    pat: () => reactAnime('pat'),
+    async ai() {
+      const wanted = args.replace(/^(?:chat\s+)?(?:to|=)?\s*/i, '').trim().toLowerCase()
+      if (!wanted || wanted === 'status') return say(LINES.aiStatus(state.isAiOn(chatId)))
+      if (chat.isGroup && !isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.adminsOnly)
+      if (/^(?:on|enable|yes|start)$/.test(wanted)) { state.setAi(chatId, true); return say(LINES.aiOn) }
+      if (/^(?:off|disable|no|stop)$/.test(wanted)) { state.setAi(chatId, false); return say(LINES.aiOff) }
+      return say(LINES.aiHow)
+    },
     async info() {
       const group = chat.isGroup ? await chat.group() : null
       await say(LINES.info({ ...mode, isGroup: chat.isGroup, isAdmin: group?.botIsAdmin, uptime: duration(process.uptime()) }))
@@ -309,6 +322,18 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (!isOwner) return say(LINES.ownerOnly)
       return chat.isGroup ? say(await chat.newYear()) : say(LINES.groupsOnly)
     }
+  }
+
+  async function reactAnime(action) {
+    if (!mode.weeb) return say(LINES.weebNeeded)
+    const target = targets[0]
+    if (!target) return say(LINES.animeWho(action))
+    if (sender.includes(target)) return say(LINES.animeSelf(action))
+    const actor = sender[0]
+    const video = await fetchReaction(action)
+    const caption = actor ? `${tag(actor)} ${REACTIONS[action]} ${tag(target)}` : `someone ${REACTIONS[action]} ${tag(target)}`
+    const mentions = [...new Set([actor, target].filter(Boolean))]
+    await send({ video, gifPlayback: true, mimetype: 'video/mp4', caption, mentions })
   }
 
   /** These are about the bot itself, so they stay in the owner's private chat. */
