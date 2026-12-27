@@ -242,4 +242,7 @@ test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 c
   assert.ok(kiss.video.equals(mp4))
   assert.equal((await run('/hug @b')).caption, '@a hugged @b')
   assert.equal((await run('/pat @b')).caption, '@a patted @b')
+  assert.equal((await run('/punch @b')).caption, '@a punched @b')
+  assert.equal((await run('/kick @b')).caption, '@a kicked @b')
+  assert.equal((await run('/punch @a', { targets: ['a@lid'] })).text, LINES.animeSelf('punch'))
 })

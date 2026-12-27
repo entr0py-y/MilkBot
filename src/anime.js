@@ -5,30 +5,34 @@ const TIMEOUT = 8_000
 const HEADERS = { 'User-Agent': 'MilkBot/1.0' }
 
 /** Anime reaction commands and the past-tense verb used in the caption. */
-export const REACTIONS = { kiss: 'kissed', hug: 'hugged', pat: 'patted' }
+export const REACTIONS = { kiss: 'kissed', hug: 'hugged', pat: 'patted', punch: 'punched', kick: 'kicked' }
 
 /** SFW anime GIF providers tried in order so one blocked host on mobile doesn't break the command. */
 const SOURCES = [
   {
     name: 'otakugifs',
+    actions: ['kiss', 'hug', 'pat', 'punch'],
     api: action => `https://api.otakugifs.xyz/gif?reaction=${action}`,
     pick: data => data?.url,
     hosts: ['cdn.otakugifs.xyz']
   },
   {
     name: 'nekos.best',
+    actions: ['kiss', 'hug', 'pat', 'punch', 'kick'],
     api: action => `https://nekos.best/api/v2/${action}`,
     pick: data => data?.results?.[0]?.url,
     hosts: ['nekos.best']
   },
   {
     name: 'nekos.life',
+    actions: ['kiss', 'hug', 'pat'],
     api: action => `https://nekos.life/api/v2/img/${action}`,
     pick: data => data?.url,
     hosts: ['cdn.nekos.life']
   },
   {
     name: 'purrbot',
+    actions: ['kiss', 'hug', 'pat'],
     api: action => `https://api.purrbot.site/v2/img/sfw/${action}/gif`,
     pick: data => data?.link,
     hosts: ['cdn.purrbot.site']
@@ -40,6 +44,7 @@ export async function fetchAnimeGif(action, { get = fetch, convert = gifToMp4, s
   if (!Object.hasOwn(REACTIONS, action)) throw new Error('Unknown anime reaction.')
   let lastError
   for (const source of sources) {
+    if (source.actions && !source.actions.includes(action)) continue
     try {
       const response = await get(source.api(action), { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT) })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)

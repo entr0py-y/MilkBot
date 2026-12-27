@@ -852,18 +852,18 @@ test('mod commands work for admins and the owner, spare admins and the owner, an
     await handle({ chatId: 'g', chat, request: { prompt, command: readCommand(prompt), isOwner, sender, allowed, targets, quotedText: '', attachments: [] }, send: async content => { sent.push(content.text) }, download: async () => {} })
     return [done.join(), sent.join()]
   }
-  for (const name of ['add 9876543210', 'remove', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute']) {
+  for (const name of ['add 9876543210', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute']) {
     assert.deepEqual(await run(`/${name}`, ['a@lid'], false, ['friend@lid']), ['', LINES.adminsOnly], name)
     // Someone who isn't registered and isn't an admin is ignored without a word.
     assert.deepEqual(await run(`/${name}`, ['a@lid'], false, ['stranger@lid'], false), ['', ''], name)
   }
-  assert.equal((await run('/kick', ['a@lid'], false, ['admin@lid'], false))[0], 'remove a@lid')
-  for (const name of ['kick', 'warn', 'demote']) assert.deepEqual(await run(`/${name}`, ['boss@lid'], false), ['', LINES.notTheBoss], name)
-  assert.equal((await run('/kick @a'))[0], 'remove a@lid')
-  assert.deepEqual(await run('/kick', []), ['', LINES.modWho('kick')])
-  assert.equal((await run('/kick', ['admin@lid']))[0], '')
-  assert.equal((await run('/kick', ['stranger@lid']))[0], '')
-  assert.equal((await run('/kick', [1, 2, 3, 4, 5, 6].map(n => `${n}@lid`)))[0], '')
+  assert.equal((await run('/remove', ['a@lid'], false, ['admin@lid'], false))[0], 'remove a@lid')
+  for (const name of ['remove', 'warn', 'demote']) assert.deepEqual(await run(`/${name}`, ['boss@lid'], false), ['', LINES.notTheBoss], name)
+  assert.equal((await run('/remove @a'))[0], 'remove a@lid')
+  assert.deepEqual(await run('/remove', []), ['', LINES.modWho('remove')])
+  assert.equal((await run('/remove', ['admin@lid']))[0], '')
+  assert.equal((await run('/remove', ['stranger@lid']))[0], '')
+  assert.equal((await run('/remove', [1, 2, 3, 4, 5, 6].map(n => `${n}@lid`)))[0], '')
   assert.equal((await run('/demote', ['admin@lid']))[0], 'demote admin@lid')
   assert.deepEqual(await run('/mute', []), ['muted true', LINES.muted])
   for (const count of [1, 2, 3]) assert.deepEqual(await run('/warn'), ['', LINES.warned('@a', count)])
@@ -877,9 +877,9 @@ test('mod commands work for admins and the owner, spare admins and the owner, an
   assert.deepEqual(await run('/add 9999999999', []), ['', LINES.notOnWhatsApp])
   status = '403'
   assert.match((await run('/add 9876543210', []))[1], /group link/)
-  assert.match((await run('/kick'))[1], /won't let me/)
+  assert.match((await run('/remove'))[1], /won't let me/)
   botIsAdmin = false
-  assert.deepEqual(await run('/kick'), ['', LINES.needAdminMod])
+  assert.deepEqual(await run('/remove'), ['', LINES.needAdminMod])
 })
 test('a mod command is about the tags right behind it, or the message it replies to, never about a name in the reason', async () => {
   const done = [], sent = [], people = [['a@lid', '1@s.whatsapp.net'], ['b@lid', '2@s.whatsapp.net'], ['boss@lid']], state = createState(path.join(dir, 'reasons.json'))
@@ -896,15 +896,15 @@ test('a mod command is about the tags right behind it, or the message it replies
     await handle({ chatId: 'g', chat, request: { prompt, command: readCommand(prompt), isOwner: true, sender: ['boss@lid'], targets: tags.length ? tags : reply ? [reply] : [], quotedKey: reply && { id: 'q', participant: reply }, quotedAuthor: reply ? [reply] : [], quotedText: '', attachments: [] }, send: async content => { sent.push(content.text) }, download: async () => {} })
     return done.join()
   }
-  assert.equal(await run('/kick @a stop being rude to @b'), 'remove a@lid')
-  assert.equal(await run('/kick @a, @b and that is it'), 'remove a@lid,remove b@lid')
-  assert.equal(await run('/kick he was rude to @b', 'a@lid'), 'remove a@lid')
-  assert.equal(await run('/kick @b', 'a@lid'), 'remove b@lid')
-  assert.equal(await run('/kick this idiot @b'), 'remove b@lid')
+  assert.equal(await run('/remove @a stop being rude to @b'), 'remove a@lid')
+  assert.equal(await run('/remove @a, @b and that is it'), 'remove a@lid,remove b@lid')
+  assert.equal(await run('/remove he was rude to @b', 'a@lid'), 'remove a@lid')
+  assert.equal(await run('/remove @b', 'a@lid'), 'remove b@lid')
+  assert.equal(await run('/remove this idiot @b'), 'remove b@lid')
   // A tag nobody has, or the bot's own, must not hit whoever wrote the message.
-  assert.equal(await run('/kick @bot', 'a@lid'), '')
-  assert.deepEqual(sent, [LINES.modWho('kick')])
-  assert.equal(await run('/kick', 'boss@lid'), '')
+  assert.equal(await run('/remove @bot', 'a@lid'), '')
+  assert.deepEqual(sent, [LINES.modWho('remove')])
+  assert.equal(await run('/remove', 'boss@lid'), '')
   assert.deepEqual(sent, [LINES.notTheBoss])
   // A warning belongs to the person, whichever id the next message shows.
   await run('/warn @a')

@@ -145,6 +145,10 @@ ${SONG_HELP}
   anime hug gif (weeb mode only)
 \`/pat @someone\`
   anime pat gif (weeb mode only)
+\`/punch @someone\`
+  anime punch gif (weeb mode only)
+\`/kick @someone\`
+  anime kick gif (weeb mode only)
 
 > you can also say "sticker with vine boom"`,
 
@@ -899,7 +903,13 @@ export const LINES = {
   aiHow: 'use /ai on or /ai off',
   weebNeeded: 'turn on weeb mode first to use this',
   animeWho: action => `tag someone or reply to them with /${action}`,
-  animeSelf: action => action === 'kiss' ? "kissing yourself is crazy. go make a friend" : action === 'hug' ? 'aww, sending yourself a hug? go outside' : 'good job patting yourself on the back',
+  animeSelf: action => ({
+    kiss: "kissing yourself is crazy. go make a friend",
+    hug: 'aww, sending yourself a hug? go outside',
+    pat: 'good job patting yourself on the back',
+    punch: 'stop hitting yourself',
+    kick: 'impressive flexibility, still weird'
+  })[action] ?? 'try tagging someone else',
   notTheBoss: "that's my boss. absolutely not",
   modWho: command => `who. tag them or reply to their message with /${command}`,
   tooMany: 'max 5 people at once',

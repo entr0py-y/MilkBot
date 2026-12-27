@@ -18,13 +18,13 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', ping: 'ping', info: 'info', help: 'help',
-  kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', ping: 'ping', info: 'info', help: 'help',
+  remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
-export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'recap'])
+export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'recap'])
 /** The ones that do something to people, and don't depend on what the bot said before. */
-export const MODERATION = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
+export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
@@ -116,7 +116,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     ...bombCommands({ request, args, chatId, say, chat, bomb, act }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
-    kick: () => moderate({ sparesAdmins: true }, async (member, who, ids) => {
+    remove: () => moderate({ sparesAdmins: true }, async (member, who, ids) => {
       if (await chat.changeMember(member, 'remove') !== '200') return LINES.refused(who)
       state.clearWarnings(chatId, ids)
       return LINES.kicked(who)
@@ -294,10 +294,12 @@ export async function runCommand({ command: { name, word = name, args }, request
       state.setLanguage(chatId, language)
       await say(LINES.languageSet[language])
     },
-    /** Sends an anime kiss/hug/pat looping GIF tagging both people (requires weeb mode). */
+    /** Sends an anime reaction looping GIF tagging both people (requires weeb mode). */
     kiss: () => reactAnime('kiss'),
     hug: () => reactAnime('hug'),
     pat: () => reactAnime('pat'),
+    punch: () => reactAnime('punch'),
+    kick: () => reactAnime('kick'),
     async ai() {
       const wanted = args.replace(/^(?:chat\s+)?(?:to|=)?\s*/i, '').trim().toLowerCase()
       if (!wanted || wanted === 'status') return say(LINES.aiStatus(state.isAiOn(chatId)))
