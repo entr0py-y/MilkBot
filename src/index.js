@@ -67,7 +67,11 @@ const bomb = createBomb({
   say: (jid, content) => inOrder(`bomb ${jid}`, () => tell(jid, content)),
   pay: (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid
 })
-const fuse = createFuse({ say: (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text })), ask: request => gemini.nameOne(request) })
+const fuse = createFuse({
+  say: async (jid, text) => (await tell(jid, { text }))?.key.id,
+  react: (jid, key, text) => tell(jid, { react: { text, key } }),
+  ask: request => gemini.nameOne(request)
+})
 /** Counts towards someone's stones. */
 const mark = (...about) => stones.mark(...about)
 const poke = createPoke({
@@ -362,7 +366,7 @@ async function respond(message, request) {
     /** Sends something as a reply to an earlier message instead of the command. */
     sendOnto: ({ id, fromMe, participant }, text, content) => tell(chat, content, { quoted: { key: { remoteJid: chat, id, fromMe, participant }, message: { conversation: text } } }),
     botName: cleanName(sock.user.name) || 'me',
-    me: { me: userIds(sock.user.id, sock.user.lid), name: cleanName(sock.user.name) },
+    me: userIds(sock.user.id, sock.user.lid),
     /** Someone's profile picture, or null when they have none, hide it, or WhatsApp is slow about it. */
     async photoOf(id) {
       try {
@@ -478,10 +482,15 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   const change = normalizeMessageContent(message)?.protocolMessage
   if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) seenTexts.remove(chat, change.key.id)
   if (key.fromMe || noticed.has(key.id) || isExtraCopy(message)) return false
-  const edit = (message.editedMessage?.message ?? message).protocolMessage
-  if (edit?.editedMessage && edit.key?.id) {
-    const { text: now } = readMessage(edit.editedMessage)
-    if (now) seenTexts.edit(chat, edit.key.id, userIds(key.participant, key.participantAlt), now)
+  if (change?.editedMessage && change.key?.id) {
+    const { text: now } = readMessage(change.editedMessage)
+    if (now) seenTexts.edit(chat, change.key.id, userIds(key.participant, key.participantAlt), now)
+    if (now) fuse.edited(chat, change.key.id, now)
+    return false
+  }
+  const reaction = normalizeMessageContent(message)?.reactionMessage
+  if (reaction?.key?.id) {
+    fuse.reacted(chat, userIds(key.participant, key.participantAlt), reaction.key.id, reaction.text ?? '')
     return false
   }
   const { text, media, context } = readMessage(message)
@@ -490,7 +499,10 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   const sender = userIds(key.participant, key.participantAlt)
   if (text) seenTexts.add(chat, key.id, { ids: sender, text, at: sentAt, ...(context?.expiration && { keepFor: context.expiration * 1000 }) })
   // The bot that runs #fuse gets its answers from here, and never a reply from the AI. Two bots chatting would go on forever.
-  if (!tooOld && text && !sender.some(id => owner.includes(id)) && fuse.saw(chat, { sender, text, mentions: userIds(...(context?.mentionedJid ?? [])) })) return true
+  if (!tooOld && text && fuse.saw(chat, {
+    sender, text, mentions: userIds(...(context?.mentionedJid ?? [])), isOwner: sender.some(id => owner.includes(id)),
+    key: { remoteJid: chat, id: key.id, fromMe: false, participant: key.participant }
+  })) return true
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
   if (!tooOld && !media && mayPlay && poke.isInput(chat, sender, text)) {
     // Playing isn't talking, so it doesn't count for /top.
@@ -503,8 +515,8 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   }
   if (!tooOld && !media && mayPlay && bomb.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))) {
     wroteAt.set(chat, Date.now())
-    const reaction = bomb.play(chat, sender, cleanName(pushName), withoutTag(text, userIds(sock.user.id, sock.user.lid)))
-    if (reaction) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: reaction, key } }))
+    const emoji = bomb.play(chat, sender, cleanName(pushName), withoutTag(text, userIds(sock.user.id, sock.user.lid)))
+    if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } }))
     return true
   }
   if (!tooOld) {

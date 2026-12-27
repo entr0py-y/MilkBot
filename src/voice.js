@@ -307,7 +307,7 @@ export const LINES = {
 > the fuse gets shorter every round
 > 5 🪙 per answer, 50 for winning, 20 for beating me`,
   fuseOwner: 'i only play that one with my owner. /bomb me is right there though',
-  fuseOn: "i'm already in",
+  fuseRunning: "that one already started. if i'm in it, i'll play. if not, start a new one and tell me while it's still open",
   fuseNone: "i'm not even playing",
   fuseStopped: "fine, i'm out",
   fuseNobody: "i sent #fuse and nothing happened. either that bot isn't here or it's ignoring me",

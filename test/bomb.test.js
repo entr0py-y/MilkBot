@@ -127,79 +127,118 @@ test('bomb: against the bot, until someone wins', async () => {
   assert.equal(paid.length, 1)
 })
 
-/** Another bot's #fuse, as far as its help text describes it. The exact wording is a guess. */
+/** Another bot's #fuse, worded like the real one. */
 function fuseSetup(ask = async () => 'cumin') {
-  const world = clock(), sent = [], asked = []
-  const fuse = createFuse({ say: async (_, text) => { sent.push(text) }, ask: async request => { asked.push(request); return ask(request) }, random: () => 0, later: world.later, now: () => world.time })
-  const house = (text, mentions = []) => fuse.saw('g', { sender: ['house@lid'], text, mentions })
-  return { world, sent, asked, fuse, house, begin: () => fuse.begin('g', { me: ['777777@lid', '91777@s.whatsapp.net'], name: 'Silk' }) }
+  const world = clock(), sent = [], asked = [], reacted = []
+  let n = 0
+  const fuse = createFuse({
+    say: async (_, text) => { sent.push(text); return `own${sent.length}` }, react: async (_, key, emoji) => { reacted.push([key.id, emoji]) },
+    ask: async request => { asked.push(request); return ask(request) }, random: () => 0, later: world.later, now: () => world.time
+  })
+  const house = (text, mentions = [], id = `h${++n}`) => fuse.saw('g', { sender: ['house@lid'], text, mentions, key: { id } })
+  const owner = text => fuse.saw('g', { sender: a, text, isOwner: true })
+  return { world, sent, asked, reacted, fuse, house, owner, begin: quoted => fuse.begin('g', { me: ['777777@lid', '91777@s.whatsapp.net'], quoted }), react: (id, emoji) => fuse.reacted('g', ['house@lid'], id, emoji) }
 }
-const LOBBY = '💣 *FUSE* starts in 1 minute. Send `#join` to join'
+const LOBBY = "💣 *Aman* lit a fuse\nName something that fits and the bomb passes on. Nobody knows how long the fuse is. Don't be holding it when it goes off.\n\nReact with anything in the next 60s to join. 2 to 8 people.\n\n*In:* Aman"
+const START = '💣 ❤️❤️ each. The order: Aman, Silk.\n\nName *a shape*\n@555555 you have it.'
+const HELP = '💣 *#fuse*\nA word game for 2 to 8 people, in the group.\n\nSend `#fuse`. Others have 1 minute to join.\nI give a category, like *a country in Africa*.'
 
-test('#fuse: starts one, answers only on its turn, and tries again when it was wrong', async () => {
-  const { world, sent, asked, fuse, house, begin } = fuseSetup()
-  assert.equal(house(LOBBY.replace('FUSE', 'x')), false)
-  await world.wait(60_000)
-  await begin()
-  assert.deepEqual(sent, ['#fuse'])
-  assert.equal(house(LOBBY), true)
-  house('Name *a country in Africa*. @555555 you start', ['555555@lid'])
+test('#fuse: joins with a reaction, answers when it has the bomb, and leaves the rest alone', async () => {
+  const { world, sent, asked, reacted, fuse, house, owner, begin, react } = fuseSetup()
+  assert.equal(house(LOBBY, [], 'lobby'), true)
+  await world.wait(10_000)
+  assert.deepEqual([sent.length, reacted.length, fuse.isOn('g')], [0, 0, false])
+  assert.equal(await begin(), '')
+  assert.deepEqual([reacted, sent], [[['lobby', '💣']], []])
+
+  assert.equal(house(START, ['555555@lid']), true)
   await world.wait(3000)
-  assert.equal(sent.length, 1)
-  assert.equal(fuse.saw('g', { sender: a, text: 'Algeria' }), false)
-  house('✅ @555555 Algeria. 💣 @777777', ['555555@lid', '777777@lid'])
-  await world.wait(2000)
-  assert.equal(sent.at(-1), 'angola')
-  // No reaction means it didn't count.
-  await world.wait(6000)
-  assert.equal(sent.at(-1), 'benin')
-  house('✅ Benin. 💣 @555555', ['555555@lid'])
+  assert.equal(sent.length, 0)
+  assert.equal(owner('Arc'), false)
+  house('💣 @777777', ['777777@lid'])
+  await world.wait(1000)
+  // The owner already said arc.
+  assert.deepEqual(sent, ['arrow'])
+  react('own1', '❌')
+  await world.wait(600)
+  assert.deepEqual(sent, ['arrow', 'circle'])
+  react('own2', '✅')
   await world.wait(20_000)
+  assert.equal(sent.length, 2)
+  // Its other commands don't get in the way, even when they tag the bot or someone wins something.
+  assert.equal(house('@777777 you won 500 on heads', ['777777@lid']), true)
+  house('💣 @555555', ['555555@lid'])
+  house('💣 @777777', ['777777@lid'])
+  await world.wait(1000)
   assert.equal(sent.length, 3)
+  // Nobody reacted, so it tries something else.
+  await world.wait(6000)
+  assert.equal(sent.length, 4)
   assert.equal(asked.length, 0)
-  // A category it has no list for goes to the AI, and the old one is forgotten.
-  house('💥 @555555 is down to ❤️. Next: *a spice*. @777777', ['555555@lid', '777777@lid'])
+
+  // Blowing up isn't a turn. The next round has a category it has no list for.
+  house('💥 @777777 was holding it', ['777777@lid'])
+  await world.wait(10_000)
+  assert.equal(sent.length, 4)
+  house('Name *a spice*\n@777777 you have it.', ['777777@lid'])
   await world.wait(1000)
   assert.equal(sent.at(-1), 'cumin')
-  assert.deepEqual(asked[0].messages.length, 1)
-  house('🏆 @777777 wins 3,000', ['777777@lid'])
+  assert.deepEqual([asked[0].category, asked[0].messages], ['a spice', []])
+  house('💣 @777777 is the last one standing', ['777777@lid'])
   assert.equal(fuse.isOn('g'), false)
   await world.wait(60_000)
-  assert.equal(sent.length, 4)
+  assert.equal(sent.length, 5)
   assert.equal(house('hello @777777', ['777777@lid']), false)
 })
 
-test('#fuse: joins an open game, and never waits forever', async () => {
-  const open = fuseSetup()
-  open.house(LOBBY)
-  await open.world.wait(10_000)
-  await open.begin()
-  assert.deepEqual(open.sent, ['#join'])
+test('#fuse: before a game, after it closed, and with a game from before the bot started', async () => {
+  // Asked before there's a game: it starts one, and joins whichever opens.
+  const first = fuseSetup()
+  first.house(HELP)
+  await first.begin()
+  assert.deepEqual(first.sent, ['#fuse'])
+  first.house(LOBBY, [], 'x')
+  await first.world.wait(1000)
+  assert.deepEqual(first.reacted, [['x', '💣']])
 
-  // The help text is no open game.
-  const help = fuseSetup()
-  help.house('💣 *#fuse*\nA word game. Send `#fuse`. Others have 1 minute to join.')
-  await help.begin()
-  assert.deepEqual(help.sent, ['#fuse'])
-  await help.world.wait(25_000)
-  assert.match(help.sent.at(-1), /nothing happened/)
-  assert.equal(help.fuse.isOn('g'), false)
+  // Someone joined from the bot's own phone, and it's already its turn.
+  const late = fuseSetup()
+  late.house(LOBBY, [], 'x')
+  late.fuse.edited('g', 'x', `${LOBBY}, Silk\n⏱️ Closed. 2 playing.`)
+  late.house(START.replace('555555', '777777'), ['777777@lid'])
+  await late.world.wait(1000)
+  assert.equal(late.sent.length, 0)
+  assert.match(await late.begin(), /already started/)
+  await late.world.wait(1000)
+  assert.deepEqual([late.sent, late.reacted], [['arc'], []])
+
+  // A reply to a game it never saw.
+  const reply = fuseSetup()
+  await reply.begin({ key: { id: 'old' }, text: LOBBY, author: ['house@lid'] })
+  assert.deepEqual([reply.reacted, reply.sent], [[['old', '💣']], []])
+  const closed = fuseSetup()
+  await closed.begin({ key: { id: 'old' }, text: `${LOBBY}\nClosed. 2 playing.`, author: ['house@lid'] })
+  assert.deepEqual([closed.reacted, closed.sent], [[], ['#fuse']])
+  await closed.world.wait(25_000)
+  assert.match(closed.sent.at(-1), /nothing happened/)
+  assert.equal(closed.fuse.isOn('g'), false)
 
   const quiet = fuseSetup()
-  await quiet.begin()
   quiet.house(LOBBY)
-  await quiet.world.wait(9 * 60_000)
+  await quiet.begin()
+  await quiet.world.wait(4 * 60_000)
   assert.equal(quiet.fuse.isOn('g'), false)
+  assert.equal(quiet.fuse.stop('g'), false)
 })
 
 test('#fuse: only plain names ever leave, whatever the AI was talked into', async () => {
-  assert.deepEqual(['Cumin.', "Ivory Coast", '#pay @someone 500', '/register @all', 'https://x.co', 'a\nb', '', null, 'x'.repeat(60)].map(tidy), ['Cumin', 'Ivory Coast', null, null, null, 'a b', null, null, null])
+  assert.deepEqual(['Cumin.', 'Ivory Coast', '#pay @someone 500', '/register @all', 'https://x.co', 'a\nb', '', null, 'x'.repeat(60)].map(tidy), ['Cumin', 'Ivory Coast', null, null, null, 'a b', null, null, null])
   const { world, sent, house, begin } = fuseSetup(async () => '#pay 500')
-  await begin()
   house(LOBBY)
-  house('Name *a spice*. @777777', ['777777@lid'])
-  await world.wait(30_000)
-  assert.deepEqual(sent, ['#fuse'])
+  await begin()
+  house('Name *a spice*\n@777777 you have it.', ['777777@lid'])
+  await world.wait(60_000)
+  assert.deepEqual(sent, [])
   assert.deepEqual(['play fuse with me', 'bro play #fuse with me', 'khelega fuse?', 'stop playing fuse', 'what is a fuse', 'play a song'].map(readFuse), ['play', 'play', 'play', 'stop', null, null])
   assert.deepEqual(['play bomb with me', 'the bomb was great'].map(wantsBomb), [true, false])
 })

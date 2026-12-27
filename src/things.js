@@ -37,6 +37,9 @@ american football, archery, arm wrestling, athletics, badminton, baseball, baske
 a colour
 amber, aqua, aquamarine, azure, beige, black, blue, bronze, brown, burgundy, charcoal, copper, coral, cream, crimson, cyan, emerald, fuchsia, gold/golden, gray/grey, green, indigo, ivory, jade, khaki, lavender, lemon, lilac, lime, magenta, maroon, mauve, mint, mustard, navy/navy blue, ochre, off white, olive, orange, peach, periwinkle, pink, plum, purple, red, rose, ruby, rust, saffron, salmon, sand, sapphire, scarlet, sepia, silver, sky blue, tan, teal, terracotta, turquoise, ultramarine, vermilion, violet, white, wine, yellow
 
+a shape
+arc, arrow, circle, cone, crescent, cross/plus, cube, cuboid/rectangular prism, curve, cylinder, decagon, diamond, dodecagon, dodecahedron, ellipse, heart, hemisphere, heptagon/septagon, hexagon, icosahedron, kite, line, nonagon, octagon, octahedron, oval, parallelogram, pentagon, pentagram, polygon, prism, pyramid, quadrilateral, rectangle, rhombus, ring, semicircle/half circle, sphere/ball, spiral, square, star, tetrahedron, torus/donut, trapezium/trapezoid, triangle
+
 a car brand
 acura, alfa romeo, alpine, aston martin, audi, bentley, bmw, bugatti, buick, byd, cadillac, chevrolet/chevy, chrysler, citroen, cupra, dacia, daewoo, datsun, dodge, ferrari, fiat, fisker, force, ford, genesis, geely, gmc, haval, hindustan motors, honda, hummer, hyundai, infiniti, isuzu, jaguar, jeep, jaguar land rover/jlr, kia, koenigsegg, lada, lamborghini/lambo, lancia, land rover/range rover, lexus, lincoln, lotus, lucid, mahindra, maruti suzuki/maruti/suzuki, maserati, maybach, mazda, mclaren, mercedes benz/mercedes/merc, mg/morris garages, mini/mini cooper, mitsubishi, nio, nissan, oldsmobile, opel, pagani, peugeot, polestar, pontiac, porsche, premier, ram, renault, rimac, rivian, rolls royce, rover, saab, seat, skoda, smart, ssangyong, subaru, tata/tata motors, tesla, toyota, vauxhall, vinfast, volkswagen/vw, volvo, xiaomi, xpeng
 

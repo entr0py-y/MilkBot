@@ -224,7 +224,11 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       // Another bot runs that one, so only the owner decides whether the two should talk.
       if (wants && !isOwner) return send({ text: LINES.fuseOwner })
       if (wants === 'stop') return send({ text: fuse.stop(chatId) ? LINES.fuseStopped : LINES.fuseNone })
-      if (wants) return fuse.isOn(chatId) ? send({ text: LINES.fuseOn }) : fuse.begin(chatId, chat.me)
+      if (wants) {
+        const { quotedKey, quotedAuthor } = request
+        const says = await fuse.begin(chatId, { me: chat.me, quoted: quotedKey && !quotedKey.fromMe ? { key: quotedKey, author: quotedAuthor, text: chat.seen(quotedKey.id)?.text ?? quotedText } : null })
+        return says ? send({ text: says }) : undefined
+      }
     }
     if (addressed && chat?.isGroup && bomb && wantsBomb(prompt)) return bomb.isOn(chatId) ? send({ text: bomb.isLobby(chatId) ? LINES.bombJoin : LINES.bombOn }) : bomb.open(chatId, request.sender, name, { alone: true })
 
