@@ -7,6 +7,7 @@ import { pokeCommands } from './poke.js'
 import { playCommands, personOf } from './play.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { toOpus, toPicture } from './media.js'
+import { isVariant } from './songs.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
@@ -21,7 +22,6 @@ const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
 const LINK = /https?:\/\/[^\s<>"]+/i
-const VARIANT = /remix|cover|lo-?fi|slowed|reverb|sped|karaoke|8-?bit|instrumental|piano|nightcore/i
 
 /** Reads "/sticker MONDAY" into { name, args }. Null when it isn't one of these commands. */
 export function readCommand(prompt) {
@@ -36,7 +36,7 @@ export function readCommand(prompt) {
 /** The best match without asking the AI: the first result, but originals before remixes nobody asked for. */
 const best = (results, kind, query) => {
   const fitting = results.filter(result => result.kind === kind)
-  return (VARIANT.test(query) ? null : fitting.find(({ title }) => !VARIANT.test(title))) ?? fitting[0]
+  return fitting.find(({ isRight }) => isRight) ?? fitting.find(({ title }) => !isVariant(title, query)) ?? fitting[0]
 }
 
 /** Reads "3 man" into { count: 3, what: 'man' }. Without a number it's one person, and "a clown" is just "clown". */
@@ -46,7 +46,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, bomb, asked, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, bomb, asked, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -218,11 +218,13 @@ export async function runCommand({ command: { name, word = name, args }, request
 
   async function findAndSend(kind) {
     if (!args) return say(LINES.findHow(kind))
-    const found = best(await search(args), kind, args)
-    if (!found) return say(LINES.notFound)
-    await sendAudio(await fetchSound(found), 60)
+    const results = await search(args, kind), found = best(results, kind, args)
+    if (found) await sendAudio(await fetchSound(found), 60)
     // Apple only gives away 30 seconds, so the whole song is one tap away instead.
-    if (found.search) await send({ text: LINES.fullSong(`https://www.youtube.com/results?${new URLSearchParams({ search_query: found.search })}`) }, { quote: false })
+    const { video, title, search: words } = found ?? results.find(result => result.kind === 'video') ?? {}
+    if (video) return sendVideo(video, { quote: !found })
+    if (words) return send({ text: LINES.fullSong(title, `https://www.youtube.com/results?${new URLSearchParams({ search_query: words })}`) }, { quote: false })
+    if (!found) await say(LINES.notFound)
   }
 
   return commands[name]()

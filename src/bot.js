@@ -13,6 +13,7 @@ import { createPhotos } from './photos.js'
 import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
 import { downloadSound, searchSounds } from './sounds.js'
+import { previewOf } from './youtube.js'
 import { help, LINES, systemPrompt } from './voice.js'
 import { createWeebStickers } from './weeb.js'
 
@@ -25,7 +26,7 @@ const STICKER_EVERY_MS = 5000
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -82,6 +83,9 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       if (!found) throw new Error('Unknown sound_id. Call find_sound first and use an id from its results.')
       return { found, audio: await fetchSound(found) }
     }
+
+    /** The whole song, as a link with the video's own picture. */
+    const sendVideo = async (video, options) => send({ text: LINES.fullSong(video.name, video.link), linkPreview: await preview(video) }, options)
 
     /** A sticker only fits 10 seconds, so for songs Gemini listens for the part worth keeping. */
     const pickPart = async ({ found, audio }, { start, seconds, part }) => {
@@ -176,16 +180,20 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         const results = await search(query)
         if (!results.length) return 'Nothing found. Try once more with a shorter or differently spelled query.'
         return results.map(result => {
+          if (result.kind === 'video') return `There is no clip of this song, but you can give them the link to the whole one: ${result.title} ${result.video.link}`
           const id = `sound${++soundCount}`
           foundSounds.set(id, result)
           if (foundSounds.size > REMEMBER_SOUNDS) foundSounds.delete(foundSounds.keys().next().value)
-          return `${id} (${result.kind}): ${result.title}`
+          return `${id} (${result.kind}${result.isRight ? ', the one they mean' : ''}): ${result.title}`
         }).join('\n')
       },
       async send_sound({ sound_id, sound_start: start, sound_seconds: seconds }) {
-        const audio = await toOpus((await loadSound(sound_id)).audio, { start, seconds, max: 180 })
+        const { found, audio: loaded } = await loadSound(sound_id)
+        const audio = await toOpus(loaded, { start, seconds, max: 180 })
         await send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: false })
-        return 'Sound sent.'
+        if (!found.video) return 'Sound sent.'
+        await sendVideo(found.video, { quote: false })
+        return 'Sound sent, and a link to the whole song.'
       },
       async send_reel({ url }) {
         const items = await fetchPost(url)
@@ -210,7 +218,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, whoSaid, bomb, asked, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, bomb, asked, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

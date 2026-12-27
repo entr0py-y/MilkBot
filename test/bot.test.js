@@ -13,7 +13,8 @@ import { labelSticker } from '../src/label.js'
 import { createWeebStickers } from '../src/weeb.js'
 import { createGemini, readQuoteWords } from '../src/gemini.js'
 import { videoUrl } from '../src/posts.js'
-import { downloadSound } from '../src/sounds.js'
+import { isVariant } from '../src/songs.js'
+import { downloadSound, searchSounds } from '../src/sounds.js'
 import { config } from '../src/config.js'
 import { askNvidia } from '../src/nvidia.js'
 import { readStickerRequest } from '../src/shortcut.js'
@@ -556,6 +557,72 @@ test('commands do their job without the AI', async () => {
   assert.deepEqual((await run('/poll goa or manali? | goa | manali'))[0].poll.values, ['goa', 'manali'])
   assert.match((await run('/poll goa'))[0].text, /like this/)
   assert.ok((await run('/ping'))[0].text)
+})
+test('/song finds the song people mean, and never sends a different one', async () => {
+  const clip = (track, artist, { url = track, album = '', seconds = 240 } = {}) => ({ kind: 'song', title: `${track} by ${artist}`, track, artist, album, seconds, url, search: `${track} ${artist}` })
+  const music = (title, artist, { plays = 1e6, seconds = 240, album = title } = {}) => ({ id: 'mmmmmmmmmmm', title, artist, album, seconds, plays, length: '4:00', link: 'https://youtu.be/mmmmmmmmmmm' })
+  const video = (title, by, { trust = 0, seconds = 240, views = 1e6 } = {}) => ({ id: 'vvvvvvvvvvv', title, by, seconds, trust, views, length: '4:00', link: 'https://youtu.be/vvvvvvvvvvv' })
+  const down = async () => { throw new Error('down') }
+  const find = async (query, clips, songs, videos) => (await searchSounds(query, 'song', { apple: async () => clips, music: songs ? async () => songs : down, videos: videos ? async () => videos : down }))[0]
+  const names = async (...about) => { const first = await find(...about); return [first?.isRight ? first.title : null, first?.video?.name ?? null] }
+
+  // Apple puts a remix and someone else's cover first.
+  const lights = [clip('Blinding Lights (Remix)', 'The Weeknd & ROSALÍA'), clip('Blinding Lights', 'Loi'), clip('Blinding Lights', 'The Weeknd')]
+  const right = ['Blinding Lights by The Weeknd', 'Blinding Lights by The Weeknd']
+  assert.deepEqual(await names('blinding lights', lights, [music('Blinding Lights', 'The Weeknd')], []), right)
+  // A line of the lyrics, which YouTube agrees with. Nonsense gets nothing, though YouTube Music always answers something.
+  assert.deepEqual(await names('ooh im drowning in the night', lights, [music('Blinding Lights', 'The Weeknd')], [video('The Weeknd - Blinding Lights', 'The Weeknd')]), right)
+  assert.equal(await find('asdkjh qwe', [], [music('Dame Tu Cosita', 'El Chombo')], [video('something else', 'x')]), undefined)
+  assert.equal(await find('😭', lights, [music('Blinding Lights', 'The Weeknd')], []), undefined)
+
+  // Short names, initials, and artists nobody else is called.
+  for (const [track, artist, written] of [['With or Without You', 'U2', 'U2'], ['Slow Dancing', 'V', 'V'], ['Tadap Tadap', 'KK & Dominique', 'K.K. & Dominique']]) {
+    assert.equal((await find(track, [clip(track, 'Some Cover Band'), clip(track, artist)], [music(track, written)], []))?.artist, artist)
+  }
+  // No clip of the right one is better than a wrong one: a cover, or a singer whose name is in the title.
+  assert.deepEqual(await names('husn', [clip('Husn', 'Surjit Khan')], [music('Husn', 'Anuv Jain')], []), [null, 'Husn by Anuv Jain'])
+  assert.deepEqual(await names('love me like you do', [clip('Love Me Like You Do', 'Love Songs')], null, [video('Ellie Goulding - Love Me Like You Do', 'Ellie Goulding')]), [null, 'Ellie Goulding - Love Me Like You Do'])
+  // From the same film, by whoever is credited.
+  assert.equal((await find('tum hi ho', [clip('Tum Hi Ho', 'Mithoon', { album: 'Aashiqui 2 (Original Motion Picture Soundtrack)' })], [music('Tum Hi Ho', 'Arijit Singh', { album: 'Aashiqui 2' })], [])).isRight, true)
+
+  // Songs with the same name: the one people play. With the artist, the one they asked for.
+  const heeriye = [music('Heeriye', 'Deep Money', { plays: 4e8 }), music('Heeriye', 'Jasleen Royal', { plays: 7e8 })]
+  assert.equal((await names('heeriye', [], heeriye, []))[1], 'Heeriye by Jasleen Royal')
+  assert.equal((await names('heeriye deep money', [], heeriye, []))[1], 'Heeriye by Deep Money')
+  // Not in this country's catalogue: a nobody with the same name, next to a video with a billion views.
+  assert.equal((await names('pasoori', [], [music('Pasoori', 'Dev', { plays: 367 })], [video('Pasoori | Ali Sethi x Shae Gill', 'Coke Studio', { views: 1e9 })]))[1], 'Pasoori | Ali Sethi x Shae Gill')
+  // News, trailers, whole films and shorts aren't songs.
+  const film = [video('Dhurandhar Official Trailer', 'x', { trust: 3 }), video('Dhurandhar news today', 'x'), video('Dhurandhar full film', 'x', { seconds: 9999 }), video('Dhurandhar', 'x', { seconds: 20 })]
+  assert.equal(await find('dhurandhar', [], [], film), undefined)
+
+  // Versions only when they're asked for, and then the clip is that version too.
+  const both = [video('Jhol', 'Maanu', { views: 1e9 }), video('Jhol (Slowed + Reverb) Maanu', 'x')], jhol = [clip('Jhol', 'Maanu'), clip('Jhol (Slowed)', 'Maanu')]
+  assert.deepEqual(await names('jhol', jhol, [], both), ['Jhol by Maanu', 'Jhol'])
+  assert.deepEqual(await names('jhol slowed', jhol, [], both), ['Jhol (Slowed) by Maanu', 'Jhol (Slowed + Reverb) Maanu'])
+  assert.deepEqual(await names('jhol slowed', jhol.slice(0, 1), [music('Jhol', 'Maanu')], both), [null, 'Jhol (Slowed + Reverb) Maanu'])
+  assert.deepEqual([['Piano Man', 'x'], ['Cover Me Up', 'x'], ['Hello (Piano)', 'hello'], ['Hello - Live', 'hello'], ['Hello Slowed', 'hello'], ['Hello Slowed', 'hello slowed']].map(about => isVariant(...about)), [false, false, true, true, true, false])
+
+  // One of the two being down still works, and with both down it's up to Apple, like before.
+  assert.deepEqual(await names('blinding lights', lights, null, [video('The Weeknd - Blinding Lights (Official Video)', 'The Weeknd', { trust: 3 })]), ['Blinding Lights by The Weeknd', 'The Weeknd - Blinding Lights (Official Video)'])
+  assert.deepEqual(await names('blinding lights', lights, [music('Blinding Lights', 'The Weeknd')], null), right)
+  assert.equal((await searchSounds('x', 'song', { apple: async () => lights, music: down, videos: down })).length, 3)
+})
+test('/sound takes the closest name, and only short effects from YouTube', async () => {
+  const meme = title => ({ kind: 'meme', title, url: title }), titles = async (query, found, videos = []) => (await searchSounds(query, 'meme', { instants: async () => found.map(meme), videos: async () => videos })).map(({ title }) => title)
+  assert.equal((await titles('taco bell bong', ['Death Bong', 'LOUD Taco Bell Bong']))[0], 'LOUD Taco Bell Bong')
+  assert.equal((await titles('vineboom sound', ['Sound of police', 'Vine Boom']))[0], 'Vine Boom')
+  const videos = [['Goofy boom sound effect', 3], ['Goofy boom full song', 200], ['something else', 3]].map(([title, seconds]) => ({ title, seconds, link: 'https://youtu.be/vvvvvvvvvvv' }))
+  assert.deepEqual(await titles('goofy boom', [], videos), ['Goofy boom sound effect'])
+  assert.deepEqual(await titles('goofy boom', ['unrelated'], []), ['unrelated'])
+})
+test('/song sends the clip and then the whole song as a link', async () => {
+  const video = { name: 'A *by* B', link: 'https://youtu.be/abcdefghijk' }
+  for (const [results, kinds] of [[[{ kind: 'song', title: 'A by B', url: 's', isRight: true, video }], ['audio', 'text']], [[{ kind: 'video', title: 'A *by* B', video }], ['text']], [[], ['text']]]) {
+    const sent = [], handle = createBot({ gemini: {}, state: { isOpen: () => false }, search: async () => results, fetchSound: async () => wav, preview: async () => ({ title: 'A' }) })
+    await handle({ chatId: 'c', chat: { isGroup: true }, request: { prompt: '/song a', command: readCommand('/song a'), isOwner: false, sender: ['me@lid'], quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
+    assert.deepEqual(sent.map(content => content.audio ? 'audio' : 'text'), kinds)
+    assert.equal(sent.at(-1).text, results.length ? '*A by B*\nwhole song: https://youtu.be/abcdefghijk' : LINES.notFound)
+  }
 })
 test('pick tags the right number of different random members', async () => {
   const sent = [], members = ['a@lid', 'b@lid', 'c@lid', 'd@lid']

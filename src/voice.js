@@ -93,7 +93,7 @@ const HELP = `*🎨 STICKERS*
 \`/pdf\` your last photos as one pdf
 \`/pdf physics notes\` with a name
 \`/qr\` any link or text to a qr code
-\`/song stolen from each other\` 30 sec of it
+\`/song blinding lights\` clip + full song link
 \`/sound vine boom\` meme sounds
 
 *🎲 FUN*
@@ -490,7 +490,7 @@ export const LINES = {
   pokeResetSure: 'that deletes your whole journey here. /poke reset yes if you mean it',
   pokeReset: 'gone. /poke starts a new one',
   pokeOffline: "can't load the game right now. try /poke again in a bit",
-  fullSong: link => `whole song: ${link}`,
+  fullSong: (title, link) => `*${title.replace(/[*_~`]/g, '')}*\nwhole song: ${link}`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
   coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,
   coinsNobody: "they're not in this group",
