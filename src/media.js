@@ -18,16 +18,16 @@ const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
 // Media comes from other people, so ffmpeg may only open plain media files, never playlists or URLs.
 const SAFE_INPUT = [
   '-protocol_whitelist', 'file',
-  '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,matroska,webm'
+  '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,matroska,webm,flac,aiff'
 ]
 
-async function ffmpeg(input, args, extension, inputArgs = []) {
+async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
   try {
     const source = path.join(dir, 'in')
     const target = path.join(dir, `out.${extension}`)
     await writeFile(source, input)
-    await run('ffmpeg', ['-v', 'error', '-nostdin', ...SAFE_INPUT, ...inputArgs, '-i', source, ...args, target], { timeout: 60_000 })
+    await run('ffmpeg', ['-v', 'error', '-nostdin', ...SAFE_INPUT, ...inputArgs, '-i', source, ...args, target], { timeout })
     return await readFile(target)
   } catch (error) {
     // The raw error holds local paths, and tool errors are passed on to Gemini.
@@ -103,6 +103,29 @@ export async function toOpus(audio, { start = 0, seconds, max = MAX_SOUND_SECOND
   if (opus.length < 1500) throw new Error('There is no sound at that point. Use an earlier sound_start.')
   return opus
 }
+
+/** How many bits every sample of a sound really has. An MP3 or a voice note doesn't have any to lose, so 16 do, and 24 would only double the size. */
+async function bitsOf(audio) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
+  try {
+    const source = path.join(dir, 'in')
+    await writeFile(source, audio)
+    const { stdout } = await run('ffprobe', ['-v', 'error', ...SAFE_INPUT, '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,bits_per_sample,bits_per_raw_sample', '-of', 'default=noprint_wrappers=1', source], { timeout: 20_000 })
+    return /codec_name=(?:flac|alac|pcm_)/.test(stdout) && /bits_per_(?:raw_)?sample=(?:20|24|32)/.test(stdout) ? 24 : 16
+  } catch {
+    return 16
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** Lossless FLAC keeping tags, dropping any embedded video or cover art. */
+export const toFlac = async audio =>
+  ffmpeg(audio, ['-vn', '-map_metadata', '0', '-c:a', 'flac', '-sample_fmt', await bitsOf(audio) === 24 ? 's32' : 's16', '-compression_level', '5'], 'flac', [], 120_000)
+
+/** Apple Lossless (ALAC) in an .m4a container, keeping tags and dropping video or cover art. */
+export const toAlac = async audio =>
+  ffmpeg(audio, ['-vn', '-map_metadata', '0', '-c:a', 'alac', '-sample_fmt', await bitsOf(audio) === 24 ? 's32p' : 's16p', '-movflags', '+faststart'], 'm4a', [], 120_000)
 
 /** A still JPEG the model can look at. Animated stickers give their first frame. */
 export const toModelImage = image =>

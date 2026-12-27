@@ -3,7 +3,7 @@ const MEANS = {
   ban: 'remove', kickout: 'remove', invite: 'add', clear: 'delete', unsend: 'delete', everyone: 'tagall', all: 'tagall', tag: 'tagall',
   hero: 'card', heroes: 'card', collection: 'card', achievements: 'stones', badges: 'stones',
   money: 'coins', wallet: 'coins', cash: 'coins', gamble: 'bet', steal: 'rob', leaderboard: 'rich', richest: 'rich', reward: 'daily',
-  music: 'song', gaana: 'song', meme: 'sound', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
+  music: 'song', gaana: 'song', meme: 'sound', lossless: 'flac', applelossless: 'alac', m4a: 'alac', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
   love: 'ship', couples: 'couple', random: 'pick', vote: 'poll', scan: 'qr', yap: 'top', yappers: 'top', brb: 'afk', busy: 'afk', summary: 'recap',
   wouldyourather: 'wyr', emoji: 'act', charade: 'act', legend: 'lore', save: 'lore', country: 'flag', set: 'language', hindi: 'language', settings: 'info',
   menu: 'help', commands: 'help', command: 'help', cmd: 'help', cmds: 'help', start: 'help', bot: 'help', games: 'help', game: 'help'

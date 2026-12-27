@@ -95,6 +95,8 @@ const HELP = `*🎨 STICKERS*
 \`/qr\` any link or text to a qr code
 \`/song blinding lights\` clip + full song link
 \`/sound vine boom\` meme sounds
+\`/flac hallelujah\` whole song if free to share
+\`/alac\` same in alac. or reply to any audio
 
 *🎲 FUN*
 \`/quote\` reply to a text, get it as a picture
@@ -663,6 +665,13 @@ export const LINES = {
   ],
   findHow: kind => kind === 'song' ? 'which one. like /song stolen from each other' : 'which one. like /sound vine boom',
   notFound: "couldn't find that one",
+  flacHow: format => `like /${format} hallelujah. whole songs, but only ones that are free to share: concerts, netlabels and classical. or reply to an audio file and i turn it into ${format}`,
+  flacNotFound: "couldn't find that one among the songs that are free to share. try just its name, or a style like ambient piano",
+  flacComing: ({ title, artist, bytes }) => `got *${title.replace(/[*_~`]/g, '')}*${artist ? ` by ${artist}` : ''}, ${Math.max(1, Math.round(bytes / 1e6))} mb. give me a minute`,
+  flacBusy: "still working on the last one. it's a phone, not a server",
+  converted: format => `converted to ${format}`,
+  flacCaption: ({ title, artist, album, license, sourceUrl }, format) => [`*${title.replace(/[*_~`]/g, '')}*${artist ? ` by ${artist}` : ''}`, album && album !== title ? album : '', `${format.toUpperCase()}${license ? ` · ${license}` : ''}`, sourceUrl].filter(Boolean).join('\n'),
+  audioTooBig: "that file's over 50 mb. send a smaller one",
   deleteHow: 'reply to the message with /delete, or /delete 5 for my last 5',
   nothingToDelete: 'nothing of mine to delete here',
   deleteOnlyMine: 'i can only delete my own messages here',

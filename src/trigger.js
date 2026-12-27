@@ -1,5 +1,6 @@
 import { jidNormalizedUser, normalizeMessageContent, proto } from 'baileys'
 import { FOR_ADMINS, readCommand, readUnknown } from './commands.js'
+import { isAudioDocument } from './lossless.js'
 
 const MEDIA = { imageMessage: 'image', stickerMessage: 'sticker', videoMessage: 'video', audioMessage: 'audio' }
 
@@ -26,12 +27,16 @@ export const userIds = (...jids) => [...new Set(jids.filter(Boolean).map(jidNorm
 export function readMessage(message) {
   const content = normalizeMessageContent(message) ?? {}
   const key = Object.keys(MEDIA).find(name => content[name])
-  const body = key ? content[key] : content.extendedTextMessage
+  const doc = !key && content.documentMessage && isAudioDocument(content.documentMessage) ? content.documentMessage : null
+  const body = key ? content[key] : doc ?? content.extendedTextMessage
+  const media = key && !isViewOnce(message, body)
+    ? { kind: MEDIA[key], mimetype: body.mimetype ?? '', bytes: Number(body.fileLength ?? 0), message: content }
+    : doc && !isViewOnce(message, doc)
+      ? { kind: 'document', mimetype: doc.mimetype ?? '', fileName: doc.fileName ?? '', bytes: Number(doc.fileLength ?? 0), message: content }
+      : null
   return {
     text: content.conversation || content.extendedTextMessage?.text || body?.caption || '',
-    media: key && !isViewOnce(message, body)
-      ? { kind: MEDIA[key], mimetype: body.mimetype ?? '', bytes: Number(body.fileLength ?? 0), message: content }
-      : null,
+    media,
     context: body?.contextInfo ?? null
   }
 }

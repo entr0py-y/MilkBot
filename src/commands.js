@@ -7,13 +7,14 @@ import { makePdf } from './pdf.js'
 import { pokeCommands } from './poke.js'
 import { playCommands, personOf } from './play.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
-import { toOpus, toPicture } from './media.js'
+import { audioMimeOf, cleanFileName } from './lossless.js'
+import { toAlac, toFlac, toOpus, toPicture } from './media.js'
 import { isVariant } from './songs.js'
 import { suggest } from './suggest.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
-  s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
+  s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
   wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', newyear: 'newyear', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
@@ -59,6 +60,9 @@ export function suggestionsFor({ word, args }, isOwner) {
   return (word ? suggest(word, KNOWN, isOwner) : []).map(name => `/${name}${rest && name !== 'help' ? ` ${rest}` : ''}`)
 }
 
+/** What to say about an error. The ones written for people have no technical details in them, and anything else gets a plain answer. */
+export const inWords = ({ message }) => /^(?:That|Sound search|The downloader) [^/\\]{5,130}\.$/.test(message) ? message.replace(/ Ask for .*$/, '').toLowerCase() : LINES.failed
+
 /** The best match without asking the AI: the first result, but originals before remixes nobody asked for. */
 const best = (results, kind, query) => {
   const fitting = results.filter(result => result.kind === kind)
@@ -72,7 +76,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -136,12 +140,14 @@ export async function runCommand({ command: { name, word = name, args }, request
       await sendPost({ url: link })
     },
     async audio() {
-      const heard = attachments.find(({ kind }) => kind === 'audio' || kind === 'video')
+      const heard = attachments.find(({ kind }) => kind === 'audio' || kind === 'video' || kind === 'document')
       if (!heard && !link) return say(LINES.noAudio)
       const data = heard ? await load(heard) : (await fetchPost(link)).find(({ kind }) => kind === 'video')?.data
       if (!data) return say(LINES.noAudio)
       await sendAudio(data, 180)
     },
+    flac: () => sendLossless('flac'),
+    alac: () => sendLossless('alac'),
     /** Photos sent in the last 10 minutes, or the one it replies to. The rest of the message names the file. */
     async pdf() {
       const person = personOf(sender)
@@ -252,6 +258,26 @@ export async function runCommand({ command: { name, word = name, args }, request
     if (video) return sendVideo(video, { quote: !found })
     if (words) return send({ text: LINES.fullSong(title, `https://www.youtube.com/results?${new URLSearchParams({ search_query: words })}`) }, { quote: false })
     if (!found) await say(LINES.notFound)
+  }
+
+  /** A whole song from the Internet Archive, or the audio it replies to, as FLAC or ALAC. */
+  async function sendLossless(format) {
+    const extension = format === 'flac' ? 'flac' : 'm4a', convert = format === 'flac' ? toFlac : toAlac
+    const heard = attachments.find(({ kind }) => kind === 'audio' || kind === 'video' || kind === 'document')
+    if (!heard && !args) return say(LINES.flacHow(format))
+    const post = (document, title, caption) => send({ document, fileName: cleanFileName(title, extension), mimetype: audioMimeOf(extension), caption })
+
+    async function work() {
+      if (heard) return post(await convert(await load(heard)), args || heard.fileName || 'audio', LINES.converted(format))
+      const track = await findFlac(args)
+      if (!track) return say(LINES.flacNotFound)
+      await say(LINES.flacComing(track))
+      const flac = await fetchFlac(track)
+      return post(format === 'flac' ? flac : await convert(flac), track.title, LINES.flacCaption(track, format))
+    }
+    // It takes a while, and the rest of the chat shouldn't have to wait for it.
+    if (!chat.inBackground) return work()
+    if (!chat.inBackground(() => work().catch(error => { console.error(`/${format} failed:`, error.message); return say(inWords(error)) }))) return say(LINES.flacBusy)
   }
 
   return commands[name]()

@@ -2,7 +2,7 @@ import { createActivity } from './activity.js'
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
 import { createCoins } from './coins.js'
-import { FOR_ADMINS, runCommand, suggestionsFor } from './commands.js'
+import { FOR_ADMINS, inWords, runCommand, suggestionsFor } from './commands.js'
 import { asksForAnswer, createFlags } from './flags.js'
 import { isBombMessage, wantsCompany } from './bomb.js'
 import { readFuse, wantsBomb } from './fuse.js'
@@ -12,6 +12,7 @@ import { downloadPost } from './posts.js'
 import { createPhotos } from './photos.js'
 import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
+import { createFinder, downloadFlac, MAX_LOSSLESS_BYTES } from './lossless.js'
 import { downloadSound, searchSounds } from './sounds.js'
 import { previewOf } from './youtube.js'
 import { help, LINES, systemPrompt } from './voice.js'
@@ -26,7 +27,7 @@ const STICKER_EVERY_MS = 5000
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -62,7 +63,8 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     const onlySticker = !prompt && attachments[0]?.kind === 'sticker'
     if (onlySticker && Date.now() - (reactedAt.get(chatId) ?? -Infinity) < STICKER_EVERY_MS) return
 
-    if (attachments.some(({ bytes }) => bytes > MAX_MEDIA_BYTES)) return send({ text: LINES.tooBig })
+    const maxBytes = ['flac', 'alac'].includes(request.command?.name) ? MAX_LOSSLESS_BYTES : MAX_MEDIA_BYTES
+    if (attachments.some(({ bytes }) => bytes > maxBytes)) return send({ text: maxBytes > MAX_MEDIA_BYTES ? LINES.audioTooBig : LINES.tooBig })
 
     const files = new Map()
     const load = attachment => {
@@ -72,7 +74,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     }
 
     // "Make it a sticker" often comes one message after the picture, so a recent one still counts.
-    const isVisual = ({ kind }) => kind !== 'audio'
+    const isVisual = ({ kind }) => kind === 'image' || kind === 'sticker' || kind === 'video'
     const findVisual = () => {
       const recent = lastVisuals.get(chatId)
       return attachments.find(isVisual) ?? (recent && Date.now() - recent.at < REMEMBER_MEDIA_MS ? recent.attachment : undefined)
@@ -219,13 +221,12 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
         console.error(`/${request.command.name} failed:`, error.message)
-        // Errors written for people have no technical details in them. Anything else gets a plain answer.
-        return send({ text: /^(?:That|Sound search|The downloader) [^/\\]{5,130}\.$/.test(error.message) ? error.message.replace(/ Ask for .*$/, '').toLowerCase() : LINES.failed })
+        return send({ text: inWords(error) })
       }
     }
 
@@ -292,6 +293,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
 
     const media = []
     for (const attachment of attachments) {
+      if (attachment.kind === 'document') continue
       const data = await load(attachment)
       if (attachment === attachments.find(isVisual)) lastVisuals.set(chatId, { at: Date.now(), attachment: { ...attachment, data } })
       if (attachment.kind === 'audio') media.push({ type: 'audio', mime_type: attachment.mimetype.split(';')[0] || 'audio/ogg', data: data.toString('base64') })

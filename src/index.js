@@ -233,6 +233,15 @@ async function groupInfo(chat) {
   return { isAdmin, isBoss, find, members: others.map(({ id }) => id), people: others.map(ids), botIsAdmin: isAdmin(mine) }
 }
 
+let heavy = false
+/** Something that takes a while, next to everything else. One at a time, because it's a phone. Returns whether it could start. */
+function inBackground(work) {
+  if (heavy) return false
+  heavy = true
+  Promise.resolve().then(work).catch(error => console.error('Could not finish something:', error.message)).finally(() => { heavy = false })
+  return true
+}
+
 let updating = false
 /** Gets the newest version and restarts into it. The launcher goes back if it doesn't start. */
 async function updateBot(say) {
@@ -395,6 +404,7 @@ async function respond(message, request) {
       if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
     },
     sendBackup,
+    inBackground,
     /** What the midnight message would look like now. */
     newYear: async () => greeting({ year: new Date().getFullYear() + 1, awards: await awards(chat), hero: cards.isOn(chat), nameOf: ids => activity.nameOf(chat, ids) }).text,
     update: updateBot,

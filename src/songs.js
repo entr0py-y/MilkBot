@@ -19,6 +19,7 @@ const ASIDE = /\(.*?\)|\[.*?\]|\s[-–|]\s.*$/g
 /** "Kesariya (From "Brahmastra")" is just "Kesariya". */
 const short = title => { const name = title.replace(ASIDE, ' ').replace(/[()[\]]/g, ' ').replace(/\s+/g, ' ').trim(); return wordsOf(name).length ? name : title }
 const core = title => wordsOf(short(title))
+export { core as coreOf }
 
 /** Versions nobody means unless they say so. The second kind only counts next to the name, because "Piano Man" and "Cover Me Up" are songs. */
 const VERSION = /remix|slowed|reverb|sped ?up|speed ?up|nightcore|karaoke|lo-?fi\b|mash-?up|\b8d\b|\b8-?bit\b|bass ?boost|hoodtrap|ringtone|\bamv\b|\btribute\b|originally performed|\bcover (?:by|song|version)\b|\b(?:piano|guitar|violin|flute|drum|acoustic|female|male|live) (?:cover|version|performance)\b/gi
