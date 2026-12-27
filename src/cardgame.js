@@ -4,16 +4,18 @@ import { tag } from './fun.js'
 import { HEROES } from './heroes.js'
 import { LINES } from './voice.js'
 
-const PAGE = 15
 /** Cards in one picture of a collection: five rows of five. */
 const ALBUM_PAGE = 25
 const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
 const short = (hero, level = 1) => `#${hero.n} *${hero.name}* ${starsOf(hero)}${level > 1 ? ` lv ${level}` : ''}`
 
 /** A hero who just turned up. Their name is for the others to find, so it's neither on the card nor below it. */
-export async function dealCard({ cards, portrait, chat, stars }) {
-  const { hero, wishers } = cards.spawn(chat, stars)
-  const image = await heroPicture(hero, await portrait(hero), 1, { nameless: true })
+export async function dealCard({ cards, portrait, chat, stars, people }) {
+  let dealt = cards.spawn(chat, stars), face = await portrait(dealt.hero)
+  // Without a picture nobody could say who it is, so someone else gets a turn.
+  for (let tries = 0; !face && tries < 2; tries++) { dealt = cards.spawn(chat, stars); face = await portrait(dealt.hero) }
+  const { hero } = dealt, wishers = dealt.wishers.filter(id => !people || people.some(ids => ids.includes(id)))
+  const image = await heroPicture(hero, face, 1, { nameless: true })
   return { image, caption: LINES.cardNew(starsOf(hero), TIERS[hero.stars].name, hero.verse, wishers.map(tag)), mentions: wishers }
 }
 
@@ -40,9 +42,9 @@ function duelScreen({ players, round, picker }) {
 export function pickStat({ cards, chat, sender, text }) {
   const result = cards.pick(chat, sender, text)
   if (!result) return ''
-  const { stat, cards: both, values, winner, over, byStrength, players: [a, b] } = result
+  const { stat, cards: both, values, winner, over, byStrength, byLuck, players: [a, b] } = result
   const line = `*${STATS[stat]}*: ${both[0].hero.name} ${values[0]}, ${both[1].hero.name} ${values[1]}. ${winner ? `*${winner}* takes it` : 'a tie'}`
-  return over ? [line, '', ...(byStrength ? [LINES.cardByStrength] : []), LINES.cardWon(over.winner, over.loser, `${a.won}-${b.won}`, over.paid)].join('\n') : `${line}\n\n${duelScreen(cards.duel(chat))}`
+  return over ? [line, '', ...(byLuck ? [LINES.cardByLuck] : byStrength ? [LINES.cardByStrength] : []), LINES.cardWon(over.winner, over.loser, `${Math.max(a.won, b.won)}-${Math.min(a.won, b.won)}`, over.paid)].join('\n') : `${line}\n\n${duelScreen(cards.duel(chat))}`
 }
 export const TOO_SLOW = { tooSlow: (loser, { winner, paid }) => `${LINES.cardAsleep(loser)} ${LINES.cardWon(winner, loser, '', paid)}` }
 
@@ -56,18 +58,19 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
       if (!cards.isOn(chatId)) return say(LINES.cardOff)
       const plain = args.replace(/@\S+/g, ' ').replace(/\s+/g, ' ').trim(), [first = '', ...rest] = plain.toLowerCase().split(' ')
       const numbers = rest.map(part => /^#?\d{1,6}$/.test(part) ? Number(part.replace('#', '')) : NaN)
-      const wanted = findHero(plain.split(' ').slice(1).join(' '))
+      // Half a name is enough to look at someone, but not to sell them.
+      const wanted = findHero(plain.split(' ').slice(1).join(' '), ['sell', 'up'].includes(first))
       const people = async () => (await chat.group()).people
       const someone = async () => targets.length ? (await people()).find(ids => ids.includes(targets[0])) : null
       const mine = n => cards.card(chatId, sender, n)
 
       const withFaces = list => Promise.all(list.map(async each => ({ ...each, face: await portrait(each.hero) })))
-      const showAll = async (ids, title, filter, page = 1) => {
+      const showAll = async (ids, title, filter, page = 1, what = '') => {
         const all = cards.collection(chatId, ids).filter(({ hero }) => !filter || hero.stars === filter || hero.verse === filter)
         if (!all.length) return say(LINES.cardNone)
         const pages = Math.ceil(all.length / ALBUM_PAGE), at = Math.min(Math.max(1, page), pages)
         const image = await collage(await withFaces(all.slice((at - 1) * ALBUM_PAGE, at * ALBUM_PAGE)), { columns: Math.min(5, Math.ceil(Math.sqrt(Math.min(all.length, ALBUM_PAGE)))), tile: 260 })
-        return send({ image, caption: [`*🃏 ${title}* (${all.length} of ${HEROES.length})`, ...(pages > 1 ? [LINES.cardPage(at, pages)] : [])].join('\n') })
+        return send({ image, caption: [`*🃏 ${title}* (${all.length} of ${HEROES.length})`, ...(pages > 1 ? [LINES.cardPage(at, pages, what, ids !== sender)] : [])].join('\n') })
       }
       /** Up to six cards someone is proud of, in one picture. */
       const showDeck = async (ids, whose, isOwn) => {
@@ -80,9 +83,10 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
       const words = {
         help: () => say(LINES.cardHelp),
         claim: async () => { const line = claimCard({ cards, chat: chatId, sender, name, guess: rest.join(' ') }); if (line) await say(line) },
-        list: () => {
-          const verse = VERSES.find(each => each.toLowerCase() === rest.filter(part => !/^\d+$/.test(part)).join(' ')), stars = /^([1-6])\s*(?:\*|★|stars?)$/.exec(rest.join(' '))?.[1]
-          return showAll(sender, LINES.cardYours, verse ?? (stars ? Number(stars) : null), stars ? 1 : numbers.find(Boolean))
+        list: async () => {
+          const verse = VERSES.find(each => each.toLowerCase() === rest.filter(part => !/^\d+$/.test(part)).join(' ')), [, stars, page] = /^([1-6])\s*(?:\*|★|stars?)(?:\s+(\d+))?$/.exec(rest.join(' ')) ?? []
+          const other = await someone(), theirs = other && !other.some(id => sender.includes(id))
+          return showAll(theirs ? other : sender, theirs ? LINES.cardTheirs : LINES.cardYours, verse ?? (stars ? Number(stars) : null), stars ? Number(page ?? 1) : numbers.find(Boolean), verse ? verse.toLowerCase() : stars ? `${stars} stars` : '')
         },
         pack: async () => {
           const pack = cards.openPack(chatId, sender, clean(name))
@@ -92,13 +96,14 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
         },
         deck: async () => {
           const other = await someone(), mineNow = cards.hasDeck(chatId, sender) ? cards.deck(chatId, sender).map(({ hero }) => hero.n) : []
-          if (other && !other.some(id => sender.includes(id))) return showDeck(other, cards.nameOf(chatId, other), false)
           const wish = plain.split(' ').slice(1).join(' '), [, act, what] = /^(add|remove|clear|reset)\b\s*(.*)$/i.exec(wish) ?? []
+          // With cards behind it, it's about their own deck, whoever's message it replies to.
+          if (!wish && other && !other.some(id => sender.includes(id))) return showDeck(other, cards.nameOf(chatId, other), false)
           if (!wish) return showDeck(sender, clean(name), true)
           if (/^(?:clear|reset)$/i.test(act)) { cards.setDeck(chatId, sender, []); return say(LINES.deckCleared) }
           // Numbers can stand next to each other, names need commas because many have two words.
           const list = what ?? wish, parts = /^[#\d\s,]+$/.test(list) ? list.split(/[\s,]+/).filter(Boolean) : list.split(',').map(part => part.trim()).filter(Boolean)
-          const heroes = parts.map(findHero), unknown = parts[heroes.findIndex(hero => !hero)]
+          const heroes = parts.map(part => findHero(part)), unknown = parts[heroes.findIndex(hero => !hero)]
           if (!parts.length) return say(LINES.deckHow)
           if (unknown !== undefined) return say(LINES.deckWho(unknown))
           const chosen = heroes.map(({ n }) => n), lower = act?.toLowerCase()
@@ -117,7 +122,7 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
         },
         top: () => {
           const ranking = cards.ranking(chatId).slice(0, 5)
-          return say(ranking.length ? [LINES.cardTop, ...ranking.map((player, index) => `${index + 1}. ${player.name}: *${player.score}* points, ${player.unique} heroes`)].join('\n') : LINES.cardNobody)
+          return say(ranking.length ? [LINES.cardTop, ...ranking.map((player, index) => `${index + 1}. ${player.name}: *${player.score}* points, ${player.unique} ${player.unique === 1 ? 'hero' : 'heroes'}`)].join('\n') : LINES.cardNobody)
         },
         sell: () => {
           const sold = wanted && cards.sell(chatId, sender, wanted.n)
@@ -136,28 +141,31 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
         },
         trade: async () => {
           const other = await someone(), [give, want] = numbers
-          if (!other || !give || !want) return say(LINES.cardTradeHow)
+          if (!other || !give || !want || give === want) return say(LINES.cardTradeHow)
           if (other.some(id => sender.includes(id))) return say(LINES.cardSelf)
           if (!mine(give)) return say(LINES.cardNotYours)
           if (!cards.card(chatId, other, want)) return say(LINES.cardNotTheirs(want))
+          if (cards.hasOffer(chatId, other, sender)) return say(LINES.cardOfferWaits)
           cards.offer(chatId, sender, other, give, want)
           return send({ text: LINES.cardOffer(tag(other[0]), clean(name), short(heroOf(give), 1), short(heroOf(want), 1)), mentions: [other[0]] })
         },
         accept: async () => {
-          const deal = cards.settle(chatId, sender, true)
+          // Whatever they were asked last is what their yes is about.
+          const deal = cards.askedToFight(chatId, sender) ? null : cards.settle(chatId, sender, true)
           if (deal) return say(deal.done ? LINES.cardTraded(deal.names[0], heroOf(deal.want).name, deal.names[1], heroOf(deal.give).name) : LINES.cardGone)
+          if (cards.isBusy(chatId)) return say(LINES.cardBusy)
           const duel = cards.accept(chatId, sender, TOO_SLOW)
           return say(duel ? duelScreen(duel) : LINES.cardNoOffer)
         },
-        decline: () => say(cards.settle(chatId, sender, false) ? LINES.cardNo : LINES.cardNoOffer),
+        decline: () => say((!cards.askedToFight(chatId, sender) && cards.settle(chatId, sender, false)) || cards.refuse(chatId, sender) ? LINES.cardNo : LINES.cardNoOffer),
         market: () => {
           if (rest.length) {
-            const price = numbers.at(-1), hero = findHero(plain.split(' ').slice(1, -1).join(' '))
+            const price = numbers.at(-1), hero = findHero(plain.split(' ').slice(1, -1).join(' '), true)
             if (!hero || !price) return say(LINES.cardMarketHow)
             const listing = cards.list(chatId, sender, hero.n, price)
             return say(listing.error ? { missing: LINES.cardNotYours, price: LINES.cardMarketHow, full: LINES.cardMarketFull }[listing.error] : LINES.cardListed(hero.name, listing.price, listing.id))
           }
-          const all = cards.market(chatId).slice(-PAGE)
+          const all = cards.market(chatId)
           return say(all.length ? [LINES.cardMarket, ...all.map(({ id, n, price, name: seller }) => `*${id}.* ${heroOf(n).name} ${starsOf(heroOf(n))} *${price}* 🪙 from ${seller}`), LINES.cardBuyHow].join('\n') : LINES.cardMarketEmpty)
         },
         buy: () => {

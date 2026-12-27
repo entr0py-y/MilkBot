@@ -13,6 +13,8 @@ const FASTER = 0.88
 const SHORTEST_MS = 10_000
 /** Messages take a moment, so nobody gets a bomb that's already going off. */
 const FAIR_MS = 4000
+/** How often it looks whether a message that waits in line is out by now. */
+const CHECK_MS = 500
 const BREAK_MS = 4000
 const PER_ANSWER = 5
 /** How often per turn someone's answer gets a second look, so typing nonsense doesn't cost anything. */
@@ -68,14 +70,28 @@ export function createBomb({ say, pay, check = async () => false, random = rando
     game.until = now() + Math.max(SHORTEST_MS, (FUSE_MS[0] + random(FUSE_MS[1])) * FASTER ** (game.number - 1))
     game.holder = first
     burn(chat, game, game.number)
-    tell(chat, LINES.bombRound(game.number, category.name, tagOf(first), first.bot), [first])
+    hand(chat, game, LINES.bombRound(game.number, category.name, tagOf(first), first.bot))
     think(chat, game)
+  }
+
+  /** Tells whoever has the bomb now. With a lot going on the message may wait in line, and it can't go off before they know. */
+  function hand(chat, game, text) {
+    const sending = tell(chat, text, [game.holder])
+    if (typeof sending?.then !== 'function') return
+    game.sending = sending
+    const isOut = () => {
+      if (game.sending !== sending) return
+      game.sending = null
+      game.until = Math.max(game.until, now() + FAIR_MS)
+    }
+    sending.then(isOut, isOut)
   }
 
   /** Waits for the bomb. It may have been put off a little by the time it should go off. */
   function burn(chat, game, number) {
     after(chat, game, Math.max(0, game.until - now()), () => {
       if (game.number !== number || !game.holder) return
+      if (game.sending) return after(chat, game, CHECK_MS, () => burn(chat, game, number))
       if (game.until > now()) return burn(chat, game, number)
       const loser = game.holder
       loser.hearts--
@@ -101,7 +117,7 @@ export function createBomb({ say, pay, check = async () => false, random = rando
     }
     game.holder = nextTo(game, game.holder)
     game.until = Math.max(game.until, now() + FAIR_MS)
-    tell(chat, LINES.bombPass(thing, tagOf(game.holder), game.holder.bot, game.category.name), [game.holder])
+    hand(chat, game, LINES.bombPass(thing, tagOf(game.holder), game.holder.bot, game.category.name))
     think(chat, game)
   }
 

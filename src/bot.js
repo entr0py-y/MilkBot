@@ -2,6 +2,7 @@ import { createActivity } from './activity.js'
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
 import { createCoins } from './coins.js'
+import { config } from './config.js'
 import { FOR_ADMINS, inWords, runCommand, suggestionsFor } from './commands.js'
 import { asksForAnswer, createFlags } from './flags.js'
 import { isBombMessage, wantsCompany } from './bomb.js'
@@ -9,7 +10,9 @@ import { readFuse, wantsBomb } from './fuse.js'
 import { createHangman } from './hangman.js'
 import { createWhoSaid } from './whosaid.js'
 import { downloadPost } from './posts.js'
+import { isBadMedia, isOffline } from './trouble.js'
 import { createPhotos } from './photos.js'
+import { personOf } from './play.js'
 import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
 import { createFinder, downloadFlac, MAX_LOSSLESS_BYTES } from './lossless.js'
@@ -17,17 +20,22 @@ import { downloadSound, searchSounds } from './sounds.js'
 import { previewOf } from './youtube.js'
 import { help, LINES, systemPrompt } from './voice.js'
 import { createWeebStickers } from './weeb.js'
+import { readQrCode } from './tools.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
+/** The commands that do something with a file. For all others it doesn't matter what they reply to. */
+const USES_FILES = new Set(['sticker', 'image', 'audio', 'flac', 'alac', 'pdf', 'rename', 'compress', 'resize', 'ocr', 'readqr', 'transcribe'])
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
 const STICKER_EVERY_MS = 5000
+/** Errors that say something about what someone sent, and nothing about how the bot is doing. */
+const THEIRS = /longer than|too big|not a public|no photo or video|normal link|phones cannot play|unknown site/
 
 // The caption renderer turns emojis into white blobs.
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, readQr = readQrCode, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -35,12 +43,30 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
   const reactedAt = new Map()
   let soundCount = 0
 
+  /** Does something that can break on its own, and keeps track of how it went. One bad link says little, `needs` in a row say that it's broken. */
+  const watched = (what, needs, work) => async (...args) => {
+    try {
+      const result = await work(...args)
+      trouble.worked(what)
+      return result
+    } catch (error) {
+      if (THEIRS.test(error.message)) trouble.worked(what)
+      // A moment without internet is no news, unless it goes on and on.
+      else trouble.failed(what, error, { needs: isOffline(error) ? needs + 4 : needs })
+      throw error
+    }
+  }
+  fetchPost = watched('downloads', 3, fetchPost)
+  search = watched('song and sound search', 2, search)
+  fetchSound = watched('sounds', 3, fetchSound)
+  const chatWithAi = watched('ai', 2, request => gemini.chat(request)), answerSticker = watched('ai', 2, request => gemini.answerSticker(request))
+
   return async function handle({ chatId, request, send, download, chat, language = 'english', weeb = false }) {
     const { prompt, isOwner, quotedText, attachments, addressed = true, name = '', quotedName = '' } = request
 
     if ((request.command || request.unknown) && !isOwner) {
       // Admins may have to act on several people quickly, so their commands have their own, higher limit.
-      const pace = (FOR_ADMINS.has(request.command?.name) ? adminLimit : limit)(`${chatId} ${request.sender?.[0]}`)
+      const pace = (FOR_ADMINS.has(request.command?.name) ? adminLimit : limit)(`${chatId} ${personOf(request.sender ?? [])}`)
       if (pace === 'ignore' || (pace === 'warn' && request.allowed === false)) return
       if (pace === 'warn') return send({ text: LINES.slowDown })
     }
@@ -50,6 +76,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     const command = prompt.toLowerCase()
     if (command === 'help' || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: help(isOwner) })
     if (isOwner && (command === 'everyone on' || command === 'everyone off')) {
+      if (chat && !chat.isGroup) return send({ text: LINES.groupsOnly })
       const open = command.endsWith('on')
       state.setOpen(chatId, open)
       return send({ text: open ? LINES.everyoneOn : LINES.everyoneOff })
@@ -64,7 +91,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     if (onlySticker && Date.now() - (reactedAt.get(chatId) ?? -Infinity) < STICKER_EVERY_MS) return
 
     const maxBytes = ['flac', 'alac'].includes(request.command?.name) ? MAX_LOSSLESS_BYTES : MAX_MEDIA_BYTES
-    if (attachments.some(({ bytes }) => bytes > maxBytes)) return send({ text: maxBytes > MAX_MEDIA_BYTES ? LINES.audioTooBig : LINES.tooBig })
+    if ((!request.command || USES_FILES.has(request.command.name)) && attachments.some(({ bytes }) => bytes > maxBytes)) return send({ text: maxBytes > MAX_MEDIA_BYTES ? LINES.audioTooBig : LINES.tooBig })
 
     const files = new Map()
     const load = attachment => {
@@ -149,11 +176,12 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       if (claimsHuman(reply, prompt)) return oneOf(LINES.bot)
       // The AI can read the board and is good at it. For a flag, telling ends the round.
       if (hangman.isSpoiled(chatId, reply)) return LINES.hangNoHelp
-      if (flags.isSpoiled(chatId, reply)) flags.giveUp(chatId)
+      if (flags.isSpoiled(chatId, reply)) return `${reply}\n\n${LINES.flagTold(flags.giveUp(chatId))}`
       if (cards?.isSpoiled(chatId, reply)) return LINES.cardNoHelp
       if (act?.isSpoiled(chatId, reply)) return LINES.actNoHelp
-      if (!givesAway(reply, prompt, systemPrompt(language, { weeb: true, moods: true, isGroup: Boolean(chat?.isGroup) }))) return reply
-      gemini.forget(chatId)
+      // With every part that can be in there. What it remembers about people is no secret, only how it's introduced.
+      if (!givesAway(reply, prompt, systemPrompt(language, { weeb: true, moods: true, isGroup: Boolean(chat?.isGroup), notes: ['...'] }))) return reply
+      gemini.forget(chatId, { keepNotes: true })
       return oneOf(LINES.nosy)
     }
 
@@ -180,9 +208,10 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       },
       make_sticker: makeSticker,
       async find_sound({ query }) {
-        const results = await search(query)
-        if (!results.length) return 'Nothing found. Try once more with a shorter or differently spelled query.'
-        return results.map(result => {
+        const results = await search(query, songs ? undefined : 'meme')
+        const shown = songs ? results : results.filter(result => result.kind === 'meme')
+        if (!shown.length) return songs ? 'Nothing found. Try once more with a shorter or differently spelled query.' : `Songs are in development. Only meme sounds and sound effects work right now. If they asked for a song, reply only with: ${LINES.inDevelopment}`
+        return shown.map(result => {
           if (result.kind === 'video') return `There is no clip of this song, but you can give them the link to the whole one: ${result.title} ${result.video.link}`
           const id = `sound${++soundCount}`
           foundSounds.set(id, result)
@@ -192,9 +221,10 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       },
       async send_sound({ sound_id, sound_start: start, sound_seconds: seconds }) {
         const { found, audio: loaded } = await loadSound(sound_id)
+        if (!songs && found.kind === 'song') return LINES.inDevelopment
         const audio = await toOpus(loaded, { start, seconds, max: 180 })
         await send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: false })
-        if (!found.video) return 'Sound sent.'
+        if (!songs || !found.video) return 'Sound sent.'
         await sendVideo(found.video, { quote: false })
         return 'Sound sent, and a link to the whole song.'
       },
@@ -221,12 +251,15 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText: gemini.readText, transcribe: gemini.transcribe, readQr, postSticker,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
         console.error(`/${request.command.name} failed:`, error.message)
-        return send({ text: inWords(error) })
+        const says = inWords(error)
+        // Those written for people are counted where they come from.
+        if (says === LINES.failed) trouble.failed(isOffline(error) ? 'internet' : `/${request.command.word ?? request.command.name}`, error, { where: state.groups?.().find(({ jid }) => jid === chatId)?.name, needs: isOffline(error) || isBadMedia(error) ? Infinity : 1 })
+        return send({ text: says })
       }
     }
 
@@ -303,7 +336,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
 
     // A sticker on its own is answered with a sticker, never with text.
     if (onlySticker && collection.length) {
-      const name = await gemini.answerSticker({ chatId, media: media.slice(0, 1), choices: collection, quotedText })
+      const name = await answerSticker({ chatId, media: media.slice(0, 1), choices: collection, quotedText })
       await send({ sticker: labelSticker(weebStickers.read(chatId, name)) })
       reactedAt.set(chatId, Date.now())
       return
@@ -316,7 +349,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       `${from ? `${from}: ` : ''}${prompt || '[No text. They have not asked for anything yet, so react in one short line and use no tools.]'}`
     ].filter(Boolean).join('\n')
 
-    let reply = await gemini.chat({
+    let reply = await chatWithAi({
       chatId, language, weeb: choices, moods, isGroup: Boolean(chat?.isGroup), aboutItself: asksAboutIt(prompt), text, media,
       runTool: (name, args) => {
         if (!Object.hasOwn(actions, name)) throw new Error(`Unknown tool ${name}`)

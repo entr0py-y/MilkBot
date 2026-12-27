@@ -15,13 +15,17 @@ export function createAway({ file = path.join(DATA_DIR, 'away.json'), now = Date
     data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch { /* A missing or damaged file only means nobody hears about the last break. */ }
   const save = () => {
-    writeFileSync(`${file}.tmp`, JSON.stringify(data), { mode: 0o600 })
-    renameSync(`${file}.tmp`, file)
+    try {
+      writeFileSync(`${file}.tmp`, JSON.stringify(data), { mode: 0o600 })
+      renameSync(`${file}.tmp`, file)
+    } catch (error) { console.error('Could not save when the bot was online:', error.message) }
   }
   let since = data.lastOnline || null
   let until = Infinity
 
   return {
+    /** When it was last seen connected before this start, or 0. */
+    lastOnline: data.lastOnline,
     /** Called regularly while connected. After a crash or a dead battery, this is how it knows when it went away. */
     beat() { data.lastOnline = now(); save() },
     wentOffline() { if (since === null || now() > until) since = now(); until = Infinity },

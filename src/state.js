@@ -1,22 +1,16 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR } from './config.js'
+import { readSafely, writeSafely } from './store.js'
 
 /**
  * Remembers which groups the owner registered, which of those are open to everyone, and who may use the bot.
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  let data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {} }
-  try {
-    data = { ...data, ...JSON.parse(readFileSync(file, 'utf8')) }
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-  }
-  const save = () => {
-    writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2), { mode: 0o600 })
-    renameSync(`${file}.tmp`, file)
-  }
+  const data = { groups: [], openGroups: [], weebChats: [], languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {}, ...readSafely(file) }
+  const save = () => writeSafely(file, JSON.stringify(data, null, 2))
+  /** Someone's ids with the ones that were saved before. A group's list doesn't always have the phone number. */
+  const known = ids => [...new Set([...ids, ...data.users.filter(user => user.some(id => ids.includes(id))).flat()])]
   const without = ids => data.users.filter(user => !user.some(id => ids.includes(id)))
 
   return {
@@ -80,14 +74,14 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
       save()
     },
     /** Adds a warning for someone in a group and returns how many they have. */
-    warn(group, id) {
-      const count = (data.warnings[group]?.[id] ?? 0) + 1
-      data.warnings[group] = { ...data.warnings[group], [id]: count }
+    warn(group, ids) {
+      const had = data.warnings[group] ?? {}, count = Math.max(0, ...[ids].flat().map(id => had[id] ?? 0)) + 1
+      data.warnings[group] = { ...had, ...Object.fromEntries([ids].flat().map(id => [id, count])) }
       save()
       return count
     },
-    clearWarnings(group, id) {
-      if (data.warnings[group]) delete data.warnings[group][id]
+    clearWarnings(group, ids) {
+      for (const id of [ids].flat()) if (data.warnings[group]) delete data.warnings[group][id]
       save()
     },
     isOpen: jid => data.openGroups.includes(jid),
@@ -99,13 +93,13 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
     users: () => data.users,
     isRegistered: ids => data.users.some(user => user.some(id => ids.includes(id))),
     register(ids) {
-      data.users = [...without(ids), ids]
+      data.users = [...without(ids), known(ids)]
       save()
     },
     /** Registers several people with one write. Returns how many of them are new. */
     registerAll(people) {
       const before = data.users.length
-      for (const ids of people) data.users = [...without(ids), ids]
+      for (const ids of people) data.users = [...without(ids), known(ids)]
       save()
       return data.users.length - before
     },

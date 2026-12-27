@@ -179,15 +179,17 @@ test('a team is a picture, and a number there decides who goes first', async () 
 })
 test('numbers only count for someone with a screen open, and only when they are on it', async () => {
   const { poke, world } = setup()
-  assert.equal(poke.isInput('g', A, '1'), false)
+  const isInput = (...message) => Boolean(poke.isInput(...message))
+  assert.equal(isInput('g', A, '1'), false)
   await poke.open('g', A, 'Asha')
-  assert.deepEqual(['1', ' 3 ', '4', '0', '12', '1 more', 'k', ''].map(text => poke.isInput('g', A, text)), [true, true, false, false, false, false, false, false])
-  assert.deepEqual([poke.isInput('g', ['a@lid'], '1'), poke.isInput('g', B, '1'), poke.isInput('other', A, '1')], [true, false, false])
+  assert.deepEqual(['1', ' 3 ', '4', '0', '12', '1 more', 'k', ''].map(text => isInput('g', A, text)), [true, true, false, false, false, false, false, false])
+  // WhatsApp sometimes shows only one of a person's two ids.
+  assert.deepEqual([isInput('g', ['a@lid'], '1'), isInput('g', ['91@s.whatsapp.net'], '1'), isInput('g', B, '1'), isInput('other', A, '1')], [true, true, false, false])
   world.time += 5 * 60_000
-  assert.equal(poke.isInput('g', A, '1'), false)
+  assert.equal(isInput('g', A, '1'), false)
   await poke.open('g', A, 'Asha')
   poke.close('g', A)
-  assert.equal(poke.isInput('g', A, '1'), false)
+  assert.equal(isInput('g', A, '1'), false)
   assert.equal(await poke.play('g', A, '9'), null)
 })
 test('friends fight with copies at one level, one at a time, and walking away loses', async () => {
@@ -195,14 +197,14 @@ test('friends fight with copies at one level, one at a time, and walking away lo
   for (const [who, choice] of [[A, '2'], [B, '1']]) { await poke.open('g', who, who === A ? 'Asha' : 'Bo'); await poke.play('g', who, choice) }
   const before = JSON.stringify([save('a@lid').party, save('b@lid').party])
   assert.equal(await poke.accept('g', B, 'Bo'), null)
-  poke.invite('g', A, 'b@lid', 'Asha')
+  poke.invite('g', A, B, 'Asha')
   world.time += 3 * 60_000 + 1
   assert.equal(await poke.accept('g', B, 'Bo'), null)
-  poke.invite('g', A, 'b@lid', 'Asha')
+  poke.invite('g', A, B, 'Asha')
   assert.equal(await poke.accept('g', ['c@lid'], 'Cy'), null)
   let view = await poke.accept('g', B, 'Bo')
   assert.match(view.text, /BATTLE[\s\S]*Asha: Mon4 lv 20[\s\S]*Bo: Mon1 lv 20[\s\S]*\*Asha\*, your move/)
-  assert.deepEqual([poke.isBusy('g'), poke.isInput('g', A, '1'), poke.isInput('g', B, '1')], [true, true, false])
+  assert.deepEqual([poke.isBusy('g'), Boolean(poke.isInput('g', A, '1')), poke.isInput('g', B, '1')], [true, true, null])
   let turns = 0
   while (poke.isBusy('g') && turns++ < 60) view = await poke.play('g', turns % 2 ? A : B, '1')
   assert.match(view.text, /🏆 \*Asha\* beat Bo, \+30 🪙/)
@@ -212,14 +214,14 @@ test('friends fight with copies at one level, one at a time, and walking away lo
 
   // Going quiet loses, but only the timer of the current move counts.
   timers.length = 0
-  poke.invite('g', A, 'b@lid', 'Asha')
+  poke.invite('g', A, B, 'Asha')
   await poke.accept('g', B, 'Bo')
   await poke.play('g', A, '1')
   timers[0]()
   assert.equal(said.length, 0)
   timers[1]()
   assert.match(said[0], /Bo took too long.*Asha\* beat Bo/)
-  poke.invite('g', A, 'b@lid', 'Asha')
+  poke.invite('g', A, B, 'Asha')
   await poke.accept('g', B, 'Bo')
   assert.match(poke.giveUp('g', A), /Bo\* beat Asha/)
   assert.equal(poke.giveUp('g', A), '')
@@ -263,10 +265,10 @@ async function withTeams(teams, over = {}) {
 }
 test('a trade needs both picks and both yeses, and can make one evolve', async () => {
   const { poke, save, timers, said } = await withTeams({ 'a@lid': [[10, 12], [16, 40]], 'b@lid': [[7, 9]] })
-  const start = async () => { poke.invite('g', A, 'b@lid', 'Asha', 'trade'); return poke.accept('g', B, 'Bo') }
+  const start = async () => { poke.invite('g', A, B, 'Asha', 'trade'); return poke.accept('g', B, 'Bo') }
   let view = await start()
   assert.match(view.text, /🔁 \*TRADE\*\nAsha gives: \.\.\.\nBo gives: \.\.\.\n\n\*Asha\*, who[\s\S]*\*1\* Mon10 lv 12\n\*2\* Mon16 lv 40\n\*3\* cancel/)
-  assert.deepEqual([poke.isInput('g', A, '1'), poke.isInput('g', B, '1')], [true, false])
+  assert.deepEqual([Boolean(poke.isInput('g', A, '1')), poke.isInput('g', B, '1')], [true, null])
   // Too strong for someone without badges, so it's still the same person's turn.
   view = await poke.play('g', A, '2')
   assert.match(view.text, /Bo can only handle up to lv 20[\s\S]*\*Asha\*, who/)
@@ -297,7 +299,7 @@ test('a trade needs both picks and both yeses, and can make one evolve', async (
 })
 test('nobody trades away one that is in a fight', async () => {
   const { poke, save } = await withTeams({ 'a@lid': [[10, 12]], 'b@lid': [[7, 9]] }, { 'b@lid': { pending: [{ uid: 'b@lid0', move: 3 }] } })
-  poke.invite('g', A, 'b@lid', 'Asha', 'trade')
+  poke.invite('g', A, B, 'Asha', 'trade')
   assert.equal((await poke.accept('g', B, 'Bo')).text, LINES.pokeTied('Bo'))
   assert.deepEqual([poke.isBusy('g'), save('a@lid').party[0].id], [false, 10])
 })
@@ -350,4 +352,123 @@ test('every place can be reached, and saves from the first version go on', async
   const { poke, save } = await withTeams({ 'a@lid': [[4, 15]] }, { 'a@lid': { place: 'road3', beaten: ['rival1', 'bug1', 'gym1', 'leader1'] } })
   assert.match((await poke.open('g', A, 'Asha')).text, /🏅 1/)
   assert.deepEqual(save('a@lid').visited, ['home', 'town1', 'town2'])
+})
+
+test('a number only counts for the screen it was typed under', async () => {
+  const { poke, save, timers, said } = await withTeams({ 'a@lid': [[4, 12], [16, 9]], 'b@lid': [[7, 9]] })
+  await poke.open('g', A, 'Asha')
+  // Sent twice because the bot was slow: the second one was meant for the same screen.
+  const typed = [1, 2].map(() => poke.isInput('g', A, '2'))
+  assert.match((await poke.play('g', A, '2', typed[0])).text, /the gym trainer/)
+  assert.equal(await poke.play('g', A, '2', typed[1]), null)
+  // A fight that begins or ends meanwhile doesn't get it either.
+  const early = poke.isInput('g', A, '1')
+  poke.invite('g', A, B, 'Asha')
+  await poke.accept('g', B, 'Bo')
+  assert.equal(await poke.play('g', A, '1', early), null)
+  // During a fight, /poke shows the fight, because that's what numbers are for.
+  assert.match((await poke.open('g', A, 'Asha')).text, /BATTLE\*\nthis one first/)
+  const late = poke.isInput('g', A, '1') ?? poke.isInput('g', B, '1')
+  poke.giveUp('g', A)
+  assert.equal(await poke.play('g', A, '1', late), null)
+
+  // Someone who answered in time doesn't lose because the bot was busy.
+  poke.invite('g', A, B, 'Asha')
+  await poke.accept('g', B, 'Bo')
+  const waiting = poke.isInput('g', A, '1') ? A : B, input = poke.isInput('g', waiting, '1')
+  poke.hear(input)
+  timers.length = 0
+  poke.giveUp('g', A)
+  poke.invite('g', A, B, 'Asha')
+  await poke.accept('g', B, 'Bo')
+  poke.hear(poke.isInput('g', A, '1') ?? poke.isInput('g', B, '1'))
+  timers[0]()
+  assert.deepEqual([said.length, poke.isBusy('g'), timers.length], [0, true, 2])
+  await poke.play('g', poke.isInput('g', A, '1') ? A : B, '1')
+  timers[1]()
+  assert.deepEqual([said.length, poke.isBusy('g')], [0, true])
+  assert.equal(save('a@lid').party.length, 2)
+})
+test('nothing gets lost or stuck when the internet goes away at a bad moment', async () => {
+  const { poke, save } = await withTeams({ 'a@lid': [[10, 12], [16, 9]], 'b@lid': [[7, 9]] })
+  poke.invite('g', A, B, 'Asha', 'trade')
+  await poke.accept('g', B, 'Bo')
+  for (const who of [A, B, A]) await poke.play('g', who, '1')
+  const teams = () => JSON.stringify([save('a@lid').party, save('b@lid').party]), before = teams()
+  online = false
+  try { await assert.rejects(poke.play('g', B, '1')) } finally { online = true }
+  assert.deepEqual([teams(), poke.isBusy('g')], [before, true])
+  assert.match((await poke.play('g', B, '1')).text, /evolved into Mon11/)
+
+  // One that would evolve does it after the next fight instead.
+  const other = await withTeams({ 'a@lid': [[7, 30], [4, 6]] }, { 'a@lid': { place: 'road1' } })
+  await other.poke.open('g', A, 'Asha')
+  other.data.ahead = async () => {}
+  const fight = async () => { let view = await other.poke.play('g', A, '1'); while (other.save('a@lid').battle) view = await other.poke.play('g', A, number(view, 'Hit') ?? '1'); return view }
+  const need = other.data.need
+  other.data.need = async (part, keys) => { if (part === 'species' && keys.includes(5)) throw new Error('offline'); return need(part, keys) }
+  while (other.save('a@lid').party[1].level < 7) assert.doesNotMatch((await fight()).text, /evolved|undefined/)
+  other.data.need = need
+  assert.match((await fight()).text, /Mon4 evolved into Mon5/)
+  assert.deepEqual([other.save('a@lid').party[1].id, other.save('a@lid').pending.filter(({ evolve }) => evolve)], [5, []])
+
+  // Something that hangs doesn't hold up the chat.
+  const slow = createPokedata({ dir: mkdtempSync(path.join(dir, 'slow-')), get: () => new Promise(resolve => setTimeout(resolve, 300, new Response('{}'))), patience: 20, retryAfter: 1 })
+  await assert.rejects(slow.need('species', [1]), error => error.isLoading)
+})
+test('a team that all fainted, a full box, and a fight without end have a way out', async () => {
+  const fainted = { hp: 0 }, box = Array.from({ length: 17 }, (_, index) => ({ ...makeMon(freshBox, 7, index + 1, () => 0), uid: 100 + index }))
+  const { poke, save, file, make, data } = await withTeams({ 'a@lid': [[4, 12]] }, { 'a@lid': { place: 'road1', box, beaten: ['rival1'] } })
+  const change = async over => { const all = JSON.parse(readFileSync(file, 'utf8')); Object.assign(all.g['a@lid'], over); writeFileSync(file, JSON.stringify(all)); return make() }
+  let now = await change({ party: [{ ...save('a@lid')?.party[0], ...fainted }] })
+  await now.open('g', A, 'Asha')
+  assert.match((await now.play('g', A, '1')).text, /whole team fainted/)
+  // Saves that got stuck like that before.
+  now = await change({ battle: { foes: [box[0]], foe: 0, me: -1, mine: freshSide(), theirs: freshSide() }, mode: 'battle' })
+  assert.match((await now.open('g', A, 'Asha')).text, /📍/)
+
+  now = await change({ place: 'town1', battle: null, mode: 'place' })
+  let view = await now.open('g', A, 'Asha')
+  view = await now.play('g', A, number(view, 'box'))
+  const seen = new Set()
+  for (let i = 0; i < 3; i++) { for (const [, level] of view.text.matchAll(/Mon7 lv (\d+)$/gm)) seen.add(level); view = await now.play('g', A, number(view, 'more')) }
+  assert.equal(seen.size, 17)
+  assert.ok(Math.max(...[...view.text.matchAll(/\*(\d+)\* /g)].map(([, value]) => Number(value))) <= 9)
+
+  // Neither of them has a move that hurts.
+  const harmless = id => ({ ...makeMon(data, id, 12, () => 0), moves: [2] })
+  now = await change({ party: [harmless(4)], money: 100, battle: { trainer: 'bug1', foes: [harmless(7)], foe: 0, me: 0, mine: freshSide(), theirs: freshSide() }, mode: 'battle' })
+  view = await now.open('g', A, 'Asha')
+  for (let i = 0; i < 20; i++) { assert.equal(number(view, 'give up'), undefined); view = await now.play('g', A, '1') }
+  view = await now.play('g', A, number(view, 'give up'))
+  assert.match(view.text, /you gave up.*lost \$20/)
+  assert.deepEqual([save('a@lid').battle, save('a@lid').money, save('a@lid').beaten], [null, 80, ['rival1']])
+})
+test('deleting a journey ends the trade, and an invitation waits until nobody is busy', async () => {
+  const C = ['c@lid'], { poke, file } = await withTeams({ 'a@lid': [[10, 12]], 'b@lid': [[7, 9]], 'c@lid': [[7, 9]] })
+  poke.invite('g', A, B, 'Asha', 'trade')
+  poke.invite('g', A, C, 'Asha')
+  await poke.accept('g', B, 'Bo')
+  assert.equal((await poke.accept('g', C, 'Cy')).text, LINES.pokeBusy)
+  assert.equal(poke.reset('g', A.slice(0, 1).concat('a@lid')), LINES.pokeTradeOff)
+  assert.deepEqual([poke.isBusy('g'), poke.hasTeam('g', A), Object.keys(JSON.parse(readFileSync(file, 'utf8')).g)], [false, false, ['b@lid', 'c@lid']])
+  // Whoever asked is gone now.
+  assert.equal(await poke.accept('g', C, 'Cy'), null)
+  poke.invite('g', B, C, 'Bo')
+  assert.match((await poke.accept('g', C, 'Cy')).text, /BATTLE/)
+})
+test('one fight makes someone evolve once, and asks about a move once', async () => {
+  const data = freshData()
+  await data.need('species', [4, 5, 7])
+  const { poke, save, file, make } = await withTeams({ 'a@lid': [[4, 6]] }, { 'a@lid': { place: 'road1' } })
+  const all = JSON.parse(readFileSync(file, 'utf8')), p = all.g['a@lid'], mon = p.party[0]
+  Object.assign(mon, { moves: [1, 2, 4, 5], hp: 0 })
+  p.party.push({ ...makeMon(data, 4, 30, () => 0), uid: 'strong', moves: [1] })
+  Object.assign(p, { mode: 'battle', battle: { foes: [{ ...makeMon(data, 7, 2, () => 0), hp: 1 }], foe: 0, me: 1, mine: freshSide(), theirs: freshSide() }, pending: [{ uid: mon.uid, evolve: 5 }, { uid: mon.uid, evolve: 5 }, { uid: mon.uid, move: 3 }] })
+  writeFileSync(file, JSON.stringify(all))
+  const next = make()
+  await next.open('g', A, 'Asha')
+  const { text } = await next.play('g', A, '1')
+  assert.equal(text.match(/evolved into/g).length, 1)
+  assert.deepEqual([save('a@lid').pending, save('a@lid').party[0].id, save('a@lid').party[0].hp], [[{ uid: mon.uid, move: 3 }], 5, 0])
 })

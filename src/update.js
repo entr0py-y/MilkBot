@@ -13,6 +13,12 @@ const MAX_BYTES = 30_000_000
 export const RESTART = 75
 
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
+const cleanLine = text => String(text ?? '').replace(/^[-*•]\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 100)
+const commitNotes = message => {
+  const lines = String(message ?? '').split('\n').slice(1).map(cleanLine)
+    .filter(line => line && !/^(?:co-authored-by|signed-off-by|reviewed-by):/i.test(line))
+  return lines.slice(0, 6)
+}
 
 /**
  * Updates the bot from its own GitHub repo, the one named in package.json.
@@ -25,17 +31,32 @@ export function createUpdate({ root = ROOT, data = DATA_DIR, get = fetch } = {})
 
   return {
     current,
-    /** The newest version as { sha, title }, or null when this one is it. */
+    /** The newest version as { sha, title, notes }, or null when this one is it. */
     async check() {
       if (!repo) throw new Error('No GitHub repo is set in package.json.')
       const response = await get(`https://api.github.com/repos/${repo}/commits/main`, { signal: AbortSignal.timeout(10_000) })
       if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
       const { sha, commit } = await response.json()
       if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('GitHub sent no version')
-      return sha === current() ? null : { sha, title: commit.message.split('\n')[0].slice(0, 120) }
+      const installed = current()
+      if (sha === installed) return null
+      const title = commit.message.split('\n')[0].slice(0, 120)
+      let notes = commitNotes(commit.message)
+      if (/^[0-9a-f]{40}$/.test(installed)) {
+        try {
+          const compare = await get(`https://api.github.com/repos/${repo}/compare/${installed}...${sha}`, { signal: AbortSignal.timeout(5_000) })
+          if (compare.ok) {
+            const { commits = [] } = await compare.json()
+            const titles = commits.map(entry => cleanLine(entry?.commit?.message?.split('\n')[0])).filter(Boolean)
+            if (titles.length > 1) notes = titles.slice(-6)
+          }
+        } catch { /* Keep the commit body notes when compare isn't reachable. */ }
+      }
+      if (!notes.length && title) notes = [cleanLine(title)]
+      return { sha, title, notes }
     },
     /** Downloads a version, tries it out next to the running one, and only then swaps them. The bot has to restart afterwards. */
-    async install({ sha, title }) {
+    async install({ sha, title, notes = [] }) {
       const fresh = file('update'), previous = file('previous')
       rmSync(fresh, { recursive: true, force: true })
       mkdirSync(fresh, { recursive: true })
@@ -62,7 +83,7 @@ export function createUpdate({ root = ROOT, data = DATA_DIR, get = fetch } = {})
         for (const part of PARTS) if (existsSync(path.join(root, part))) cpSync(path.join(root, part), path.join(previous, part), { recursive: true })
         writeFileSync(path.join(previous, 'version'), current())
         // From here on the launcher undoes everything if this is cut short.
-        writeFileSync(file('update-pending'), JSON.stringify({ title }))
+        writeFileSync(file('update-pending'), JSON.stringify({ title, notes: notes.slice(0, 6) }))
         for (const part of PARTS) {
           rmSync(path.join(root, part), { recursive: true, force: true })
           renameSync(path.join(fresh, part), path.join(root, part))
@@ -72,13 +93,18 @@ export function createUpdate({ root = ROOT, data = DATA_DIR, get = fetch } = {})
         rmSync(fresh, { recursive: true, force: true })
       }
     },
-    /** Called once connected. Tells how the last update went as { worked, title }, or null when there was none. */
+    /** Called once connected. Tells how the last update went as { worked, title, notes }, or null when there was none. */
     outcome() {
       for (const [name, worked] of [['update-pending', true], ['update-failed', false]]) {
         if (!existsSync(file(name))) continue
-        const { title } = readJson(file(name))
+        let title = 'the newest version', notes = []
+        try {
+          const saved = readJson(file(name))
+          title = saved.title ?? title
+          if (Array.isArray(saved.notes)) notes = saved.notes.filter(line => typeof line === 'string').slice(0, 6)
+        } catch { /* The phone went off while this was being written. */ }
         rmSync(file(name))
-        return { worked, title }
+        return { worked, title, notes }
       }
       return null
     }

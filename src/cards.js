@@ -50,7 +50,8 @@ function distance(a, b) {
   }
   return row[b.length]
 }
-const wordsOf = name => name.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length >= 5)
+const SHORT = ['doom', 'lex', 'drax', 'zod', 'ivy', 'fury', 'croc', 'gwen', 'jean', 'ghul']
+const wordsOf = name => name.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length >= 5 || SHORT.includes(word))
 /**
  * Whether a guess means this hero. Hyphens, spaces and about one wrong letter in four are fine, and so is a word only they have,
  * like "widow". Another hero's exact name is always wrong, however close it is.
@@ -60,17 +61,19 @@ export function isRight(hero, guess) {
   if (!said) return false
   if (said === name) return true
   if (HEROES.some(other => other !== hero && spoken(other.name) === said)) return false
-  if (distance(said, name) <= Math.max(1, Math.floor(name.length / 4))) return true
+  const off = distance(said, name)
+  if (off <= Math.max(1, Math.floor(name.length / 4))) return !HEROES.some(other => other !== hero && distance(said, spoken(other.name)) < off)
   return wordsOf(hero.name).some(word => word === said && !HEROES.some(other => other !== hero && wordsOf(other.name).includes(word)))
 }
 
 /** Finds a hero by number or name. The exact name wins over one that only starts with it. */
-export function findHero(text) {
+export function findHero(text, exact = false) {
   const number = /^#?(\d{1,4})$/.exec(text.trim())?.[1]
   if (number) return heroOf(Number(number)) ?? null
-  const wanted = simple(text)
+  const wanted = spoken(text)
   if (wanted.length < 2) return null
-  return HEROES.find(({ name }) => simple(name) === wanted) ?? HEROES.find(({ name }) => simple(name).startsWith(wanted)) ?? HEROES.find(({ name }) => simple(name).includes(wanted)) ?? null
+  const same = HEROES.find(({ name }) => spoken(name) === wanted)
+  return same || exact ? same ?? null : HEROES.find(({ name }) => spoken(name).startsWith(wanted)) ?? HEROES.find(({ name }) => spoken(name).includes(wanted)) ?? null
 }
 export const upgradeCost = (hero, level) => 25 * hero.stars * level
 
@@ -85,7 +88,23 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
   const offers = new Map(), invites = new Map(), duels = new Map()
 
   const world = chat => data[chat] ??= { on: false, last: null, shown: [], players: [], market: [], listing: 1 }
-  const playerOf = (chat, ids) => data[chat]?.players.find(player => player.ids.some(id => ids.includes(id)))
+  const playerOf = (chat, ids) => {
+    const [player, ...others] = data[chat]?.players.filter(each => each.ids.some(id => ids.includes(id))) ?? []
+    // When WhatsApp first showed only one of someone's ids and later the other, they have two records, which become one here.
+    for (const other of others) {
+      player.ids = [...new Set([...player.ids, ...other.ids])]
+      for (const [n, { count, level }] of Object.entries(other.cards)) {
+        const card = player.cards[n] ??= { count: 0, level: 1 }
+        card.count += count
+        card.level = Math.max(card.level, level)
+      }
+      player.wishes = [...new Set([...player.wishes, ...other.wishes])].slice(0, MAX_WISHES)
+      data[chat].players = data[chat].players.filter(each => each !== other)
+    }
+    return player
+  }
+  /** Every id the bot knows of someone, because a message may only have one of them. */
+  const allOf = (chat, ids) => [...new Set([...ids, ...playerOf(chat, ids)?.ids ?? []])]
   function open(chat, ids, name) {
     let player = playerOf(chat, ids)
     if (!player) world(chat).players.push(player = { ids: [], name: '', cards: {}, squad: [], wishes: [] })
@@ -95,6 +114,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
   }
   const has = (player, n) => player?.cards[n]
   const give = (player, n) => {
+    if (!has(player, n)) player.wishes = player.wishes.filter(other => other !== n)
     const card = player.cards[n] ??= { count: 0, level: 1 }
     card.count++
     return card
@@ -141,7 +161,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     isOn: chat => Boolean(data[chat]?.on),
     turnOn(chat) { world(chat).on = true; talkedAt.set(chat, now()); store.save() },
     /** Everyone keeps their cards for when it's turned on again. */
-    turnOff(chat) { if (data[chat]) { data[chat].on = false; store.save() } },
+    turnOff(chat) { duels.delete(chat); if (data[chat]) { data[chat].on = false; store.save() } },
     talked(chat) { if (data[chat]?.on) talkedAt.set(chat, now()) },
     /** Groups that should get a card now: the time for the next one has come, and someone wrote in the last 45 minutes. */
     due: () => Object.keys(data).filter(chat => data[chat].on && now() >= nextAt(data[chat].last) && now() - (talkedAt.get(chat) ?? -Infinity) < SILENT_MS),
@@ -161,8 +181,8 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
      * who starts a bit later, { late } with the name of who was faster, { ask } without a guess, { wrong } with the tries they have left,
      * or the { hero, card, isNew } they now own.
      */
-    claim(chat, ids, name, guess = '') {
-      const last = data[chat]?.last
+    claim(chat, sender, name, guess = '') {
+      const last = data[chat]?.last, ids = allOf(chat, sender)
       if (!data[chat]?.on) return null
       if (!isCurrent(last)) return { none: true }
       if (last.by) {
@@ -173,29 +193,33 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       }
       const early = last.at + HEAD_START_MS - now()
       if (early > 0 && ids.includes(last.before)) return { wait: Math.ceil(early / 1000) }
-      if (!guess.trim()) return { ask: true }
-      const hero = heroOf(last.n), person = personOf(ids), tries = (last.tries ??= {})[person] ?? 0
+      if (!simple(guess)) return { ask: true }
+      const hero = heroOf(last.n), tries = Math.max(0, ...ids.map(id => (last.tries ??= {})[id] ?? 0))
       // Reading out the whole list isn't knowing it.
       if (tries >= MAX_WRONG) return null
       if (!isRight(hero, guess)) {
-        last.tries[person] = tries + 1
+        for (const id of ids) last.tries[id] = tries + 1
         store.save()
         return { wrong: MAX_WRONG - tries - 1 }
       }
       const player = open(chat, ids, name), isNew = !has(player, last.n)
       last.by = personOf(ids)
       const card = give(player, last.n)
-      if (isNew) player.wishes = player.wishes.filter(n => n !== last.n)
       store.save()
       mark(chat, ids, name, 'claims')
       if (now() - last.at < QUICK_MS) mark(chat, ids, name, 'quick')
       if (!tries) mark(chat, ids, name, 'clean')
       return { hero, card, isNew }
     },
+    /** The card is out now, so being quick and the head start count from here. When it couldn't be sent, there is none. */
+    posted(chat, worked = true) { if (data[chat]?.last) { if (worked) data[chat].last.at = now(); else data[chat].last.next = now() + 60_000; store.save() } },
     /** Whether a text gives away who is showing. */
     isSpoiled: (chat, text) => {
       const last = data[chat]?.on && isCurrent(data[chat].last) && !data[chat].last.by ? data[chat].last : null
-      return Boolean(last) && simple(text).includes(simple(heroOf(last.n).name))
+      if (!last) return false
+      const plain = words => words.toLowerCase().replace(/\bdr\b\.?/g, 'doctor').replace(/\bmr\b\.?/g, 'mister')
+      // Whole words only: "nothing" doesn't give away the Thing.
+      return new RegExp(`\\b${plain(heroOf(last.n).name).split(/[^a-z0-9]+/).filter(Boolean).join('[^a-z0-9]*')}\\b`).test(plain(text))
     },
     /** Whether there is a card nobody has named yet. */
     isUnnamed: chat => Boolean(data[chat]?.on) && isCurrent(data[chat].last) && !data[chat].last.by,
@@ -264,10 +288,14 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     },
     wishes: (chat, ids) => playerOf(chat, ids)?.wishes ?? [],
 
-    offer(chat, from, to, give, want) { offers.set(`${chat} ${personOf(to)}`, { from, to, give, want, at: now() }) },
+    offer(chat, from, to, give, want) { offers.set(`${chat} ${personOf(allOf(chat, to))}`, { from, to, give, want, at: now() }) },
+    /** Whether someone still has another person's offer to answer. */
+    hasOffer(chat, to, from) { const offer = offers.get(`${chat} ${personOf(allOf(chat, to))}`); return Boolean(offer) && now() - offer.at <= OFFER_MS && !offer.from.some(id => from.includes(id)) },
+    /** Whether the last thing someone was asked is a fight and not a trade. */
+    askedToFight(chat, ids) { const key = `${chat} ${personOf(allOf(chat, ids))}`; return (invites.get(key)?.at ?? 0) > (offers.get(key)?.at ?? 0) },
     /** Settles the offer made to someone. `done` tells whether the cards really changed hands. */
     settle(chat, ids, yes) {
-      const key = ids.map(id => `${chat} ${id}`).find(key => offers.has(key)), offer = offers.get(key)
+      const key = allOf(chat, ids).map(id => `${chat} ${id}`).find(key => offers.has(key)), offer = offers.get(key)
       offers.delete(key)
       if (!offer || now() - offer.at > OFFER_MS) return null
       const from = playerOf(chat, offer.from), to = playerOf(chat, offer.to)
@@ -289,8 +317,9 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       if (!has(player, n)) return { error: 'missing' }
       if (!(price >= 1 && price <= MAX_PRICE)) return { error: 'price' }
       if (here.market.filter(({ seller }) => player.ids.includes(seller)).length >= MAX_LISTINGS) return { error: 'full' }
+      const { count, level } = player.cards[n]
       take(player, n)
-      const listing = { id: here.listing++, n, price, seller: personOf(player.ids), name: player.name }
+      const listing = { id: here.listing++, n, price, seller: personOf(player.ids), name: player.name, ...(count === 1 && level > 1 && { level }) }
       here.market.push(listing)
       store.save()
       return listing
@@ -303,10 +332,12 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       if (!own && coins.balance(chat, ids) < listing.price) return { error: 'coins', price: listing.price }
       if (!own) {
         coins.add(chat, ids, -listing.price)
-        coins.add(chat, [listing.seller], listing.price)
+        coins.add(chat, allOf(chat, [listing.seller]), listing.price)
       }
       here.market = here.market.filter(each => each !== listing)
-      give(open(chat, ids, name), listing.n)
+      const card = give(open(chat, ids, name), listing.n)
+      // Their own comes back the way it was.
+      if (own) card.level = Math.max(card.level, listing.level ?? 1)
       store.save()
       return { ...listing, own }
     },
@@ -341,13 +372,15 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     },
 
     isBusy: chat => duels.has(chat),
-    invite(chat, from, to) { invites.set(`${chat} ${personOf(to)}`, { from, at: now() }) },
+    invite(chat, from, to) { invites.set(`${chat} ${personOf(allOf(chat, to))}`, { from, at: now() }) },
+    /** Says no to a fight. Returns whether there was one to say no to. */
+    refuse(chat, ids) { const key = `${chat} ${personOf(allOf(chat, ids))}`, at = invites.get(key)?.at ?? -Infinity; invites.delete(key); return now() - at <= OFFER_MS },
     /** Begins the fight someone was asked for, or returns null. `say.tooSlow` words what happens when a player goes quiet. */
     accept(chat, ids, say) {
-      const key = ids.map(id => `${chat} ${id}`).find(key => invites.has(key)), invite = invites.get(key)
+      const key = allOf(chat, ids).map(id => `${chat} ${id}`).find(key => invites.has(key)), invite = invites.get(key)
       invites.delete(key)
       if (!invite || now() - invite.at > OFFER_MS || duels.has(chat)) return null
-      const players = [invite.from, ids].map(each => ({ ids: each, name: playerOf(chat, each)?.name ?? '', squad: this.squad(chat, each), won: 0 }))
+      const players = [invite.from, ids].map(each => ({ ids: allOf(chat, each), name: playerOf(chat, each)?.name ?? '', squad: this.squad(chat, each), won: 0 }))
       if (players.some(({ squad }) => squad.length < SQUAD)) return null
       // Whoever was challenged picks first, and in the last round too. The challenger chose the fight, after all.
       const duel = { players, round: 0, picker: 1, count: 0, say }
@@ -376,8 +409,9 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       const [a, b] = players
       if (a.won === 2 || b.won === 2 || duel.round === SQUAD) {
         const strength = ({ squad }) => squad.reduce((sum, { hero, level }) => sum + total(hero, level), 0)
-        const first = a.won !== b.won ? a.won > b.won : strength(a) >= strength(b)
-        result.byStrength = a.won === b.won
+        const lead = a.won - b.won || strength(a) - strength(b), first = lead ? lead > 0 : random(2) === 0
+        result.byStrength = a.won === b.won && lead !== 0
+        result.byLuck = !lead
         result.over = first ? endDuel(chat, a, b) : endDuel(chat, b, a)
       } else watch(chat, duel, duel.say)
       return result

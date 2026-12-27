@@ -309,6 +309,88 @@ test('a fight is best of three, pays the winner, and going quiet loses', async (
   assert.match(await run('quit'), /\*Bo\* beat Asha/)
   assert.equal(await run('quit'), LINES.cardNoFight)
 })
+test('half a name is enough to look, but only a whole one sells', async () => {
+  const { cards, give, run } = setup(), names = ['Captain America', 'Captain Marvel', 'X-23', 'Blob']
+  give(A, 'Asha', ...names)
+  for (const args of ['sell captain', 'sell 2 3', 'sell bl']) assert.equal(await run(args), LINES.cardNotYours, args)
+  assert.equal(await run('up captain'), LINES.cardUpHow)
+  assert.equal(await run('market captain 5'), LINES.cardMarketHow)
+  assert.ok(names.every(name => cards.card('g', A, n(name))) && !cards.market('g').length)
+  assert.match((await run('captain')).caption, /Captain/)
+  assert.match(await run('sell captain america'), /^sold Captain America for \d+/)
+  // A deck takes several names, each on its own.
+  assert.match((await run('deck x-23, blob')).caption, /X-23, Blob/)
+})
+test('yes is about what someone was asked last, and an older offer waits its turn', async () => {
+  const { cards, give, run, world } = setup()
+  give(A, 'Asha', 'Batman')
+  give(B, 'Bo', 'Raven', 'Thor', 'Hulk')
+  give(C, 'Cy', 'Blob', 'Klaw', 'Tigra')
+  await run(`trade @b ${n('Batman')} ${n('Raven')}`, { targets: B })
+  // Nobody can push another person's offer away.
+  assert.equal(await run(`trade @b ${n('Blob')} ${n('Thor')}`, { who: C, targets: B }), LINES.cardOfferWaits)
+  world.time += 1000
+  await run('battle @b', { who: C, targets: B })
+  assert.match(await run('accept', { who: B }), /ROUND 1 OF 3/)
+  assert.ok(cards.card('g', B, n('Raven')))
+  await run('quit', { who: B })
+  assert.equal(await run('accept', { who: B }), LINES.cardTraded('Asha', 'Raven', 'Bo', 'Batman'))
+  await run('battle @b', { who: C, targets: B })
+  assert.equal(await run('decline', { who: B }), LINES.cardNo)
+  assert.equal(await run('accept', { who: B }), LINES.cardNoOffer)
+})
+test('what goes on the market comes back the way it was, and to someone else as a new one', async () => {
+  const { cards, coins, give, run } = setup(), blob = n('Blob')
+  give(A, 'Asha', 'Blob', 'Blob')
+  await run('up blob')
+  await run('market blob 10')
+  assert.equal(cards.card('g', A, blob), null)
+  assert.equal(await run('buy 1'), LINES.cardTookBack('Blob'))
+  assert.deepEqual(cards.card('g', A, blob), { count: 1, level: 2 })
+  await run('market blob 10')
+  assert.equal(await run('buy 2', { who: B }), LINES.cardBought('Blob', 10, 'Asha'))
+  assert.deepEqual([cards.card('g', B, blob), coins.balance('g', B)], [{ count: 1, level: 1 }, 90])
+})
+test('someone seen under one id and later under the other has one collection', () => {
+  const { cards, give } = setup(), [hidden, number] = A
+  give([hidden], 'Asha', 'Thor', 'Blob')
+  give([number], 'Asha', 'Blob', 'Batman')
+  assert.equal(cards.ranking('g').length, 2)
+  assert.deepEqual(cards.collection('g', A).map(({ hero, count }) => `${hero.name} ${count}`).sort(), ['Batman 1', 'Blob 2', 'Thor 1'])
+  assert.equal(cards.ranking('g').length, 1)
+  for (const id of A) assert.equal(cards.collection('g', [id]).length, 3)
+})
+test('a card that never reached the chat is followed by another one a minute later', () => {
+  const { cards, world } = setup()
+  cards.talked('g')
+  cards.spawn('g')
+  world.time += 12_000
+  // Being quick counts from when everyone could see it.
+  cards.posted('g')
+  cards.force('g', n('Thing'))
+  assert.deepEqual(['nothing much, you?', "that's the Thing bro"].map(text => cards.isSpoiled('g', text)), [false, true])
+  world.time += 61_000
+  assert.deepEqual(cards.due(), [])
+  cards.posted('g', false)
+  assert.deepEqual(cards.due(), [])
+  world.time += 60_000
+  assert.deepEqual(cards.due(), ['g'])
+})
+test('a fight that is even in everything is up to a coin, and not to who asked', async () => {
+  const { give, run, cards } = setup(), three = ['Thor', 'Hulk', 'Blob']
+  give(A, 'Asha', ...three)
+  give(B, 'Bo', ...three)
+  const winners = new Set()
+  for (let i = 0; i < 60 && winners.size < 2; i++) {
+    await run('battle @b', { targets: B })
+    await run('accept', { who: B })
+    let line = ''
+    for (const sender of [B, A, B]) line = pickStat({ cards, chat: 'g', sender, text: '1' })
+    assert.ok(line.includes(LINES.cardByLuck), line)
+    winners.add(/🏆 \*(\w+)\*/.exec(line)[1])
+  }
+  assert.equal(winners.size, 2)
+})
 test('/r card turns it on for one group, only for the owner, and lets everyone there play', async () => {
   const me = { id: '999@s.whatsapp.net' }, owner = ['1@lid']
   const read = (text, { from = '1@lid', isCardOn = false, isGroupOn = true } = {}) => evaluate({ key: { remoteJid: 'g@g.us', participant: from }, message: { conversation: text }, me, owner, isGroupOn, isOpen: false, isRegistered: () => false, isBotMessage: () => false, isCardOn })

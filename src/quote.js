@@ -42,7 +42,7 @@ const widthOf = list => list.reduce((sum, { width }) => sum + width, 0)
 /** Lays a text out like a chat does: its own line breaks stay, *bold* is bold, tags are blue, and long words break. */
 function layOut(text, limit) {
   const lines = []
-  for (const paragraph of visible(text).replace(/\r/g, '').split('\n')) {
+  for (const paragraph of visible(text).replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/\t/g, ' ').split('\n')) {
     let line = [], used = 0
     const next = () => { lines.push({ parts: line, width: used }); line = []; used = 0 }
     const parts = paragraph.split(/((?<![^\s])\*[^\s*](?:[^*]*[^\s*])?\*(?![\p{L}\p{N}]))/u)
@@ -98,6 +98,9 @@ export async function quotePicture({ name, text, photo, time = '', note = '', st
   const tall = () => pad * 1.4 + nameSize * 1.35 + lines.length * size * LINE + (timeSize ? timeSize * 1.5 : 0)
   while (sticker && size > 15 && tall() > 508) { size -= 1; lines = layOut(said, room / size) }
 
+  // What doesn't fit ends in dots, so nobody takes a part for the whole message.
+  const most = sticker ? Math.max(1, Math.floor((508 - (tall() - lines.length * size * LINE)) / (size * LINE))) : 120
+  if (lines.length > most) lines = [...lines.slice(0, most - 1), { parts: pieces('...', 'normal'), width: widthOf(pieces('...', 'normal')) }]
   let who
   try { who = oneLine(name, 'bold', room / nameSize) } catch { who = [] }
   if (!who.length) who = oneLine('someone', 'bold', room / nameSize)
@@ -107,8 +110,9 @@ export async function quotePicture({ name, text, photo, time = '', note = '', st
   const height = tall(), bubble = Math.max(widthOf(who) * nameSize, widthOf(when) * timeSize, ...lines.map(line => line.width * size)) + pad * 2
   const top = sticker ? Math.max(2, (512 - height) / 2) : 44, whole = sticker ? 512 : Math.round(top + height + (below.length ? 92 : 44))
   const colour = COLOURS[createHash('sha256').update(name).digest()[0] % COLOURS.length], first = top + pad * 0.7 + nameSize * 1.35
-  const initial = photo ? [] : oneLine([...visible(name).trim()][0]?.toUpperCase() ?? '?', 'bold', 9)
-  if (initial.some(({ emoji }) => emoji)) initial.length = 0
+  let initial = []
+  if (!photo) try { initial = oneLine(graphemes(visible(name).trim())[0]?.toUpperCase() ?? '?', 'bold', 9) } catch { /* A letter no font has: the circle stays empty. */ }
+  if (initial.some(({ emoji }) => emoji)) initial = []
   const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${whole}">${sticker ? '' : `<rect width="${width}" height="${whole}" fill="#0b141a"/>`}
 <path d="M${left - 14} ${top}H${left + 24}V${top + 26}z" fill="#202c33"/><rect x="${left}" y="${top}" width="${bubble}" height="${height}" rx="22" fill="#202c33"/><rect x="${left}" y="${top}" width="24" height="24" fill="#202c33"/>
 <circle cx="${side + face / 2}" cy="${top + face / 2}" r="${face / 2}" fill="${colour}"/>${draw(initial, side + face / 2 - widthOf(initial) * face * 0.25, top + face * 0.67, face * 0.5, '#111b21', emojis)}

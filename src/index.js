@@ -1,4 +1,4 @@
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSignalKeyStore, normalizeMessageContent, proto, useSqliteAuthState } from 'baileys'
 import pino from 'pino'
@@ -12,14 +12,18 @@ import { createBackup } from './backup.js'
 import { createBomb } from './bomb.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
+import { graphemes } from './emoji.js'
 import { createFlags } from './flags.js'
+import { tag } from './fun.js'
 import { createFuse } from './fuse.js'
 import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
+import { createHealth, freeSpace, inGigabytes, inTime, LOW_SPACE } from './health.js'
 import { createLimit } from './limit.js'
 import { createLore } from './lore.js'
 import { createMemory } from './memory.js'
 import { awardsOf, greeting, momentAt } from './newyear.js'
+import { createPace, isTooMuch } from './pace.js'
 import { createPhotos } from './photos.js'
 import { personOf, playFlag, playGuess, playWho } from './play.js'
 import { buildRecap, isRecapTime } from './recap.js'
@@ -31,10 +35,11 @@ import { createPortraits } from './cardart.js'
 import { claimCard, claimOf, dealCard, pickStat } from './cardgame.js'
 import { createCards } from './cards.js'
 import { createCoins } from './coins.js'
-import { readCommand } from './commands.js'
-import { openStore } from './store.js'
+import { FOR_ADMINS, MODERATION, readCommand } from './commands.js'
+import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
 import { createStones } from './stones.js'
+import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
 import { createWhoSaid } from './whosaid.js'
@@ -43,6 +48,10 @@ import { createWyr } from './wyr.js'
 const MAX_AGE_SECONDS = 120
 const ACTIVE_MS = 5 * 60_000
 const MAX_NOTICES = 5
+/** Being away for less than this isn't worth a message to the owner. */
+const SHORT_BREAK = 5 * 60_000
+/** WhatsApp counts every look at a group's members, and games look often. */
+const GROUP_INFO_MS = 60_000
 // The login service restarts the bot after a crash, but not after exit code 0. Problems that need a person
 // end with 0, so it never asks WhatsApp for pairing codes over and over.
 const NEEDS_YOU = 0
@@ -52,9 +61,20 @@ if (!config.apiKey) {
   process.exit(NEEDS_YOU)
 }
 
+const crashFile = path.join(DATA_DIR, 'crash.json'), stoppedFile = path.join(DATA_DIR, 'stopped')
+/** Leaves a note about why it's going down. Written right before the end, so the owner can read it once the launcher has started the bot again. */
+const leaveNote = message => { try { writeFileSync(crashFile, JSON.stringify({ at: Date.now(), message }), { mode: 0o600 }) } catch { /* A full phone can't take notes either. */ } }
+process.on('uncaughtExceptionMonitor', error => leaveNote(reasonOf(error)))
+
 const logger = pino({ level: 'error' })
+const pace = createPace()
+const trouble = createTrouble({
+  store: openStore(path.join(DATA_DIR, 'trouble.json')),
+  say: async text => Boolean(online && owner.length && await tell(owner[0], { text }))
+})
 const state = createState()
-const gemini = createGemini(undefined, undefined, undefined, createMemory())
+const memory = createMemory()
+const gemini = createGemini(undefined, undefined, undefined, memory, memory.notes)
 const activity = createActivity()
 const checkAfk = createAfk({ state })
 const coins = createCoins()
@@ -89,9 +109,9 @@ const poke = createPoke({
 })
 const cards = createCards({
   store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()), mark,
-  announce: (jid, text) => inOrder(jid, () => tell(jid, { text }))
+  announce: (jid, text) => sayInGame(jid, text)
 })
-const portrait = createPortraits()
+const portrait = createPortraits(), claimLimit = createLimit()
 /** New stones that still have to be announced, by group and person. One action can earn several, and they go into one message. */
 const found = new Map()
 const stones = createStones({
@@ -101,18 +121,19 @@ const stones = createStones({
     return {
       heroes: own.length, fives: withStars(5), sixes: withStars(6), both: Math.min(of('Marvel'), of('DC')), level: Math.max(0, ...own.map(({ level }) => level)),
       royal: cards.hasDeck(chat, ids) ? cards.deck(chat, ids).filter(({ hero }) => hero.stars >= 5).length : 0,
-      coins: coins.balance(chat, ids), streak: coins.get(chat, ids, 'streak') ?? 0, ...poke.progress(chat, ids)
+      coins: coins.balance(chat, ids), streak: [0, 1].some(ago => dayOf(Date.now() - ago * 24 * 60 * 60_000) === coins.get(chat, ids, 'daily')) ? coins.get(chat, ids, 'streak') ?? 0 : 0, ...poke.progress(chat, ids)
     }
   },
-  earned(chat, name, fresh) {
-    const key = `${chat} ${name}`, waiting = found.get(key)
+  earned(chat, name, fresh, ids) {
+    const key = `${chat} ${ids[0]}`, waiting = found.get(key)
     if (waiting) return waiting.push(...fresh)
     found.set(key, [...fresh])
     // After whatever earned them has been answered.
-    inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name, all) }) })
+    inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name || tag(ids[0]), all), ...(!name && { mentions: [ids[0]] }) }) })
   }
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, photos, poke, cards, portrait, stones, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -124,6 +145,8 @@ class Recent extends Map {
 const sent = new Recent()
 const seen = new Recent()
 const groups = new Map()
+/** When each of them was looked up, and when something last changed in it. */
+const lookedAt = new Map(), changedAt = new Map()
 /** Ids of what the bot sent in each chat since it started, oldest first. */
 const sentIn = new Map()
 const queues = new Map()
@@ -132,6 +155,8 @@ const away = createAway()
 const talkedAt = new Map()
 const missed = new Map()
 let online = false
+/** Since when it has been connected without a break. */
+let connectedAt = 0
 /** What people call themselves on WhatsApp, by id, as far as the bot has seen since it started. */
 const names = new Recent()
 let owner = config.ownerNumber ? [`${config.ownerNumber}@s.whatsapp.net`] : []
@@ -151,11 +176,46 @@ const sock = makeWASocket({
 
 sock.ev.on('creds.update', saveCreds)
 for (const event of ['groups.update', 'group-participants.update']) {
-  sock.ev.on(event, update => { for (const { id } of [update].flat()) groups.delete(id) })
+  sock.ev.on(event, update => { for (const { id } of [update].flat()) { groups.delete(id); changedAt.set(id, Date.now()) } })
 }
 
-let pairing = false
-sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+/** Until when WhatsApp doesn't let this number start new private chats, and until when the bot leaves it alone after a warning. */
+let lockedUntil = 0, heldUntil = 0
+const limitedUntil = () => Math.max(lockedUntil, heldUntil)
+function setLimited({ isActive, timeEnforcementEnds }) {
+  // "Not locked" doesn't undo a warning, and /health asks for this too.
+  lockedUntil = isActive ? timeEnforcementEnds?.getTime() || Date.now() + 60 * 60_000 : 0
+  if (lockedUntil > Date.now()) trouble.note('limited', LINES.limited(clock(lockedUntil)))
+}
+sock.ev.on('message-capping.update', ({ capping_status: status }) => {
+  if (!/WARNING|CAPPED/.test(status)) return
+  heldUntil = Math.max(heldUntil, Date.now() + 24 * 60 * 60_000)
+  trouble.note('limited', LINES.limitWarning)
+})
+
+/** Messages WhatsApp refused, with its reason. It only says so a moment after they were sent. */
+const refused = new Recent()
+sock.ev.on('messages.update', updates => {
+  for (const { key, update } of updates) if (key.fromMe && update.status === proto.WebMessageInfo.Status.ERROR) refused.set(key.id, update.messageStubParameters?.[0] ?? '')
+})
+
+/** A time today, or a day and a time. */
+const clock = at => new Date(at).toLocaleString('en-GB', { ...(dayOf(at) !== dayOf(Date.now()) && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })
+
+/** Tells the owner when the bot went down without being asked to. Once, after the first connection. */
+function reportBreak() {
+  const wasStopped = existsSync(stoppedFile), last = away.lastOnline
+  let crash = null
+  try { crash = JSON.parse(readFileSync(crashFile, 'utf8')) } catch { /* It didn't crash, or couldn't say why. */ }
+  rmSync(stoppedFile, { force: true })
+  rmSync(crashFile, { force: true })
+  if (crash) trouble.note('crash', LINES.crashed(clock(crash.at), crash.message))
+  else if (!wasStopped && last && Date.now() - last > SHORT_BREAK) trouble.note('break', LINES.wasOff(clock(last), clock(Date.now())))
+}
+
+let pairing = false, isFirst = true
+sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, reachoutTimeLock }) => {
+  if (reachoutTimeLock) setLimited(reachoutTimeLock)
   if (qr && !config.botNumber) qrcode.generate(qr, { small: true })
   if (qr && config.botNumber && !pairing) {
     pairing = true
@@ -169,9 +229,14 @@ sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
   }
   if (connection === 'open') {
     online = true
+    connectedAt = Date.now()
+    if (isFirst) reportBreak()
+    isFirst = false
     away.cameBack()
-    for (const key of away.takeNotices()) tell(key.remoteJid, { text: LINES.back, edit: key })
     const updated = update.outcome()
+    const backText = updated?.worked && updated.notes?.length ? LINES.backUpdated(updated.notes) : LINES.back
+    for (const key of away.takeNotices()) tell(key.remoteJid, { text: backText, edit: key })
+    trouble.flush()
     if (updated && owner.length) tell(owner[0], { text: updated.worked ? LINES.updateWorked(updated.title) : LINES.updateFailed(updated.title) })
     console.log(`Connected. Tag the bot in a group, or send it a private message.`)
     if (owner.length) {
@@ -191,6 +256,7 @@ sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     }[status]
     if (fatal) {
       console.error(fatal)
+      leaveNote(fatal)
       process.exit(NEEDS_YOU)
     }
   }
@@ -208,9 +274,29 @@ async function findNumber(number) {
   return match?.exists ? match.jid : null
 }
 
-async function groupMetadata(jid) {
-  if (!groups.has(jid)) groups.set(jid, await sock.groupMetadata(jid))
-  return groups.get(jid)
+/** Everyone's other id, as far as it came by. */
+const otherIds = new Recent()
+const pair = (...ids) => { const [one, other] = userIds(...ids); if (other) { otherIds.set(one, other); otherIds.set(other, one) } }
+/** WhatsApp sometimes leaves out one of a person's two ids. Nobody should turn into a stranger over that. */
+function complete(key) {
+  const [who, alt] = isGroup(key.remoteJid ?? '') ? ['participant', 'participantAlt'] : ['remoteJid', 'remoteJidAlt']
+  if (!key[who]) return
+  if (key[alt]) pair(key[who], key[alt])
+  else key[alt] = otherIds.get(userIds(key[who])[0])
+}
+
+/** What a group looks like, from memory when that's recent enough. Everyone who joins, leaves or becomes an admin makes it forget. */
+async function groupMetadata(jid, maxAge = Infinity) {
+  const at = Date.now()
+  if (groups.has(jid) && at - lookedAt.get(jid) < maxAge) return groups.get(jid)
+  const found = await sock.groupMetadata(jid)
+  for (const { id, lid, phoneNumber } of found.participants) pair(id, lid, phoneNumber)
+  // Someone may have joined while it was looking.
+  if (!(changedAt.get(jid) >= at)) {
+    groups.set(jid, found)
+    lookedAt.set(jid, at)
+  }
+  return found
 }
 
 /** Every member as a list of their ids, without the bot itself and its owner. */
@@ -221,9 +307,9 @@ function membersOf({ participants }) {
 
 const isGroup = jid => jid.endsWith('@g.us')
 
-/** Who is in a group and who runs it. Always fresh, because someone may just have become an admin. */
-async function groupInfo(chat) {
-  const { participants } = await sock.groupMetadata(chat)
+/** Who is in a group and who runs it. With `isFresh` it asks WhatsApp again, which is only needed before doing something to people. */
+async function groupInfo(chat, { isFresh = false } = {}) {
+  const { participants } = await groupMetadata(chat, isFresh ? 0 : GROUP_INFO_MS)
   const ids = person => userIds(person.id, person.lid, person.phoneNumber)
   const isAdmin = wanted => participants.some(person => person.admin && ids(person).some(id => wanted.includes(id)))
   const mine = userIds(sock.user.id, sock.user.lid)
@@ -238,7 +324,7 @@ let heavy = false
 function inBackground(work) {
   if (heavy) return false
   heavy = true
-  Promise.resolve().then(work).catch(error => console.error('Could not finish something:', error.message)).finally(() => { heavy = false })
+  Promise.resolve().then(work).catch(error => { console.error('Could not finish something:', error.message); trouble.failed('something slow', error) }).finally(() => { heavy = false })
   return true
 }
 
@@ -263,9 +349,9 @@ async function updateBot(say) {
   setTimeout(() => goodbye(RESTART), 500)
 }
 
-async function sendBackup() {
+async function sendBackup(jid = owner[0]) {
   const { name, content } = backup.make()
-  await tell(owner[0], { document: Buffer.from(content), fileName: name, mimetype: 'application/json', caption: LINES.backupCaption })
+  await tell(jid, { document: Buffer.from(content), fileName: name, mimetype: 'application/json', caption: LINES.backupCaption })
 }
 
 /** Things that happen by the clock: a backup every day, and on Sunday evening the recap in each group and the backup in the owner's chat. */
@@ -295,18 +381,31 @@ async function routine() {
     }
   } catch (error) {
     console.error('Routine failed:', error.message)
+    trouble.failed(isOffline(error) ? 'internet' : 'backup or recap', error, { needs: isOffline(error) ? Infinity : 1 })
   } finally {
     working = false
   }
 }
 setInterval(routine, 60_000).unref()
 
+/** A full phone can't save anything any more, so the owner hears about it before that. */
+async function checkSpace() {
+  const free = await freeSpace().catch(() => Infinity)
+  if (free < LOW_SPACE) trouble.note('space', LINES.spaceLow(inGigabytes(free)))
+}
+setInterval(checkSpace, 60 * 60_000).unref()
+checkSpace()
+
 /** Sends the next hero in every group that is due for one. */
 function dealCards() {
   if (!online) return
   for (const chat of cards.due()) {
-    if (!state.isGroupOn(chat)) continue
-    inOrder(chat, async () => { if (cards.due().includes(chat)) await tell(chat, await dealCard({ cards, portrait, chat })) })
+    if (!state.isGroupOn(chat) || pace.breakFor(chat)) continue
+    inOrder(chat, async () => {
+      if (!cards.due().includes(chat)) return
+      const { people } = await groupInfo(chat).catch(() => ({}))
+      cards.posted(chat, Boolean(await tell(chat, await dealCard({ cards, portrait, chat, people }))))
+    })
   }
 }
 setInterval(dealCards, 15_000).unref()
@@ -329,7 +428,9 @@ function celebrate() {
       if (key !== 'midnight') return tell(jid, { text: LINES.countdown[key](year) })
       const hero = cards.isOn(jid)
       await tell(jid, greeting({ year, awards: await awards(jid).catch(() => []), hero }))
-      if (hero) await tell(jid, await dealCard({ cards, portrait, chat: jid, stars: 6 }))
+      if (!hero) return
+      await tell(jid, await dealCard({ cards, portrait, chat: jid, stars: 6 }))
+      cards.posted(jid)
     })
   }
 }
@@ -337,6 +438,8 @@ setInterval(celebrate, 1000).unref()
 
 async function respond(message, request) {
   const chat = message.key.remoteJid
+  // What was still waiting when the group got unregistered.
+  if (isGroup(chat) && !request.admin && !state.isGroupOn(chat)) return
   const began = Date.now()
   const language = state.languageOf(chat)
   const spent = { download: 0, send: 0 }
@@ -344,29 +447,21 @@ async function respond(message, request) {
     const start = Date.now()
     try { return await promise } finally { spent[step] += Date.now() - start }
   }
-  const metadata = isGroup(chat) ? await groupMetadata(chat) : null
 
   const send = async (content, { quote = true } = {}) => {
-    // Checked right before every send: nothing ever goes to a group that isn't registered.
-    // Answers to the owner's commands go to the owner's private chat instead.
+    // Answers to the owner's commands in a group that isn't registered go to the owner's private chat instead.
     const silenced = isGroup(chat) && !state.isGroupOn(chat)
     if (silenced && !(request.admin && owner.length)) return
     const jid = silenced ? owner[0] : chat
 
-    // The id is recorded before sending, so the bot never reacts to its own message.
-    const messageId = generateMessageIDV2(sock.user.id)
-    sent.set(messageId, undefined)
-    const result = await timed('send', sock.sendMessage(jid, content, { messageId, ...(!silenced && quote && { quoted: message }) }))
-    sent.set(messageId, result?.message)
-    if (!silenced) sentIn.set(chat, [...(sentIn.get(chat) ?? []), messageId].slice(-50))
+    await timed('send', post(jid, content, !silenced && quote ? { quoted: message } : {}))
   }
   // What commands like /delete and /tagall need to know about, and do in, this chat.
   const chatTools = {
     isGroup: isGroup(chat),
     lastSent: count => (sentIn.get(chat) ?? []).slice(-count).reverse().map(id => ({ remoteJid: chat, id, fromMe: true })),
     async remove(key) {
-      if (isGroup(chat) && !state.isGroupOn(chat)) return
-      await sock.sendMessage(chat, { delete: key })
+      await post(chat, { delete: key })
       seenTexts.remove(chat, key.id)
       lore.forget(chat, key.id)
       if (sentIn.has(chat)) sentIn.set(chat, sentIn.get(chat).filter(id => id !== key.id))
@@ -382,8 +477,7 @@ async function respond(message, request) {
     seen: id => seenTexts.find(chat, id),
     messages: () => seenTexts.list(chat),
     reveal: (original, text) => reveal(chat, original, text),
-    /** Texts one person in private. Returns nothing when that didn't work. The phone number is the id WhatsApp has known the longest. */
-    dm: (ids, text) => tell(ids.find(id => id.endsWith('@s.whatsapp.net')) ?? ids[0], { text }),
+    dm,
     /** Sends something as a reply to an earlier message instead of the command. */
     sendOnto: ({ id, fromMe, participant }, text, content) => tell(chat, content, { quoted: { key: { remoteJid: chat, id, fromMe, participant }, message: { conversation: text } } }),
     botName: cleanName(sock.user.name) || 'me',
@@ -403,13 +497,14 @@ async function respond(message, request) {
     async setMuted(on) {
       if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
     },
-    sendBackup,
+    sendBackup: () => sendBackup(chat),
     inBackground,
     /** What the midnight message would look like now. */
     newYear: async () => greeting({ year: new Date().getFullYear() + 1, awards: await awards(chat), hero: cards.isOn(chat), nameOf: ids => activity.nameOf(chat, ids) }).text,
     update: updateBot,
+    health: checkHealth,
     show: view => showScreen(chat, view, message),
-    group: () => groupInfo(chat)
+    group: options => groupInfo(chat, options)
   }
   const typing = async status => {
     // No typing indicator while it is still deciding whether to answer at all.
@@ -422,17 +517,24 @@ async function respond(message, request) {
   // Not awaited: the answer shouldn't wait for the typing indicator.
   typing('composing')
   try {
+    // Only the owner's commands need the list. For everything else, having it already makes sending faster.
+    const metadata = isGroup(chat) ? await groupMetadata(chat).catch(error => { if (request.admin) throw error; return null }) : null
     if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject, members: membersOf(metadata) }, state, send, resolve: allIds, findNumber, cards })
     else await handle({ chatId: chat, request, send, download, chat: chatTools, language, weeb: state.isWeeb(chat) })
     // It copies the language of its own last messages, so after a switch those have to go.
-    if (state.languageOf(chat) !== language) gemini.forget(chat)
-    if (request.admin && !state.isGroupOn(chat)) activity.drop(chat)
+    if (state.languageOf(chat) !== language) gemini.forget(chat, { keepNotes: true })
     if (isGroup(chat) && state.isGroupOn(chat) && request.sender) stones.check(chat, request.sender, request.name)
   } catch (error) {
     console.error('Request failed:', error.message)
+    trouble.failed(isOffline(error) ? 'internet' : request.admin ? `/${request.admin}` : 'answering', error, { where: placeOf(chat), needs: isOffline(error) || isBadMedia(error) ? Infinity : 1 })
     const busy = error.status === 429 || error.statusCode === 429
     await send({ text: busy ? LINES.busy : LINES.failed })
   } finally {
+    // Also when the answer couldn't be sent.
+    if (request.admin && isGroup(chat) && !state.isGroupOn(chat)) {
+      activity.drop(chat)
+      gemini.forget(chat)
+    }
     talkedAt.set(chat, Date.now())
     typing('paused')
     const seconds = ms => (ms / 1000).toFixed(1)
@@ -442,10 +544,79 @@ async function respond(message, request) {
   }
 }
 
-/** Sends something that isn't an answer. Like every send, never to a group that isn't registered. */
-async function tell(jid, content, options) {
+/** Everything the bot sends goes through here, at a pace that doesn't look like spam. With `isUrgent` it doesn't wait. */
+async function post(jid, content, options, turn) {
+  await pace.turn(jid, turn)
+  // Checked right before every send: nothing ever goes to a group that isn't registered.
   if (isGroup(jid) && !state.isGroupOn(jid)) return null
-  return sock.sendMessage(jid, content, options).catch(error => { console.error('Could not send a notice:', error.message); return null })
+  // The id is recorded before sending, so the bot never reacts to its own message.
+  const messageId = generateMessageIDV2(sock.user.id)
+  sent.set(messageId, undefined)
+  try {
+    const result = await sock.sendMessage(jid, content, { ...options, messageId })
+    sent.set(messageId, result?.message)
+    // What /delete counts as its last messages.
+    if (!content.react && !content.edit && !content.delete) sentIn.set(jid, [...(sentIn.get(jid) ?? []), messageId].slice(-50))
+    return result
+  } catch (error) {
+    if (isTooMuch(error)) {
+      pace.pause(60_000)
+      trouble.note('too fast', LINES.toldToSlow)
+    }
+    throw error
+  }
+}
+
+/** Sends something that isn't an answer. Returns null when that didn't work. */
+async function tell(jid, content, options, turn) {
+  if (isGroup(jid) && !state.isGroupOn(jid)) return null
+  return post(jid, content, options, turn).catch(error => { console.error('Could not send a notice:', error.message); return null })
+}
+
+/** People who wrote to the bot in private. For everyone else, a message starts a new chat, and too many of those get a number limited. */
+const privateChats = new Recent()
+/** Texts one person in private. Returns null when that didn't work, also when WhatsApp only says so a moment later. */
+async function dm(ids, text) {
+  if (limitedUntil() > Date.now() && !ids.some(id => privateChats.has(id))) return null
+  // The phone number is the id WhatsApp has known the longest.
+  const message = await tell(ids.find(id => id.endsWith('@s.whatsapp.net')) ?? ids[0], { text })
+  if (!message) return null
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  if (!refused.has(message.key.id)) return message
+  console.error(`WhatsApp refused a private message (${refused.get(message.key.id)}).`)
+  // Trying again would make it worse, so it asks first how things are. The answer comes as an event.
+  heldUntil = Math.max(heldUntil, Date.now() + 10 * 60_000)
+  sock.fetchAccountReachoutTimelock().catch(() => {})
+  return null
+}
+
+const placeOf = chat => state.groups().find(({ jid }) => jid === chat)?.name ?? (isGroup(chat) ? 'a group' : 'a private chat')
+
+const checkHealth = createHealth({
+  gemini, pace, trouble, update, backup,
+  /** How WhatsApp feels about this number. */
+  async account() {
+    const [lock, cap] = await Promise.all(['fetchAccountReachoutTimelock', 'fetchNewChatMessageCap'].map(name => inTime(Promise.resolve(sock[name]()), 8000).catch(() => null)))
+    return { since: online && connectedAt, limitedUntil: limitedUntil(), isWarned: /WARNING|CAPPED/.test(cap?.capping_status), isKnown: Boolean(lock) }
+  }
+})
+
+/** When each chat heard that it's too much right now. */
+const hushed = new Recent()
+const HUSHED_MS = 10 * 60_000
+/** Whether there's too much going on to answer anything more in a chat. It's said once, and after that the bot is just quiet. */
+function needsBreak(chat, isForBot = true) {
+  const rest = pace.breakFor(chat)
+  if (!rest) {
+    hushed.delete(chat)
+    return false
+  }
+  if (isForBot && !(performance.now() - hushed.get(chat) < HUSHED_MS) && !pace.isPaused()) {
+    hushed.set(chat, performance.now())
+    tell(chat, { text: LINES.tooFast(Math.ceil(rest / 1000)) }, {}, { isUrgent: true })
+  }
+  if (pace.isWornOut()) trouble.note('worn out', LINES.wornOut(pace.sentIn(60)))
+  return true
 }
 
 /** Ends a round of /whosaid as a reply to the original message, so everyone can look it up. Unless it's been deleted by now. */
@@ -470,18 +641,33 @@ function apologise(jid, message) {
   }, 6000)
 }
 
-setInterval(() => { if (online) away.beat(); activity.save(); stones.save() }, 30_000).unref()
+/** Keeps what's only in memory. A full phone is no reason to crash. */
+function keep() {
+  try {
+    if (online) away.beat()
+    activity.save()
+    stones.save()
+  } catch (error) {
+    console.error('Could not save:', error.message)
+    trouble.failed('saving', error)
+  }
+}
+setInterval(keep, 30_000).unref()
 
 /** On a normal stop, chats that are in the middle of a conversation hear about it first. */
 async function goodbye(code = 143) {
-  activity.save()
-  stones.save()
+  try {
+    activity.save()
+    stones.save()
+    // So the next start knows that nothing went wrong.
+    writeFileSync(stoppedFile, '')
+  } catch (error) { console.error('Could not save everything:', error.message) }
   const flag = path.join(DATA_DIR, 'updating')
   const updating = existsSync(flag)
   rmSync(flag, { force: true })
   const active = [...talkedAt].filter(([, at]) => Date.now() - at < ACTIVE_MS).sort(([, a], [, b]) => b - a).slice(0, MAX_NOTICES)
   const send = async ([chat]) => {
-    const notice = await tell(chat, { text: updating ? LINES.updating : LINES.leaving })
+    const notice = await tell(chat, { text: updating ? LINES.updating : LINES.leaving }, {}, { isUrgent: true })
     if (notice && updating) away.announced({ remoteJid: chat, id: notice.key.id, fromMe: true })
   }
   if (online) {
@@ -493,15 +679,16 @@ async function goodbye(code = 143) {
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => goodbye())
 
 /** Anyone can call themselves anything, so a name is cut down to one short plain line. */
-const cleanName = name => (name ?? '').replace(/[\p{C}\p{Zl}\p{Zp}\[\]{}<>:"`\n]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 25)
+const cleanName = name => graphemes((name ?? '').replace(/(?![\u200c\u200d])[\p{C}\p{Zl}\p{Zp}\[\]{}<>:"`\n]/gu, ' ').replace(/\s+/g, ' ').trim()).slice(0, 25).join('')
 
 const noticed = new Recent()
 /** What the bot does with every message in a registered group, even ones that aren't for it: count it, look out for people who are away, and take guesses
  * while a game is on. Returns whether it was a guess, which is then answered. */
 function notice({ key, message, pushName }, sentAt, tooOld) {
   const chat = key.remoteJid
-  if (!isGroup(chat ?? '') || !state.isGroupOn(chat)) return false
   const change = normalizeMessageContent(message)?.protocolMessage
+  if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) photos.remove(chat, change.key.id)
+  if (!isGroup(chat ?? '') || !state.isGroupOn(chat)) return false
   if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) { seenTexts.remove(chat, change.key.id); lore.forget(chat, change.key.id) }
   if (key.fromMe || noticed.has(key.id) || isExtraCopy(message)) return false
   if (change?.editedMessage && change.key?.id) {
@@ -518,7 +705,15 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     return false
   }
   const { text, media, context } = readMessage(message)
-  if (!text && !media) return false
+  if (!text && !media) {
+    // A file, a poll or a location has no text, but whoever sends one is back.
+    const sender = userIds(key.participant, key.participantAlt)
+    if (Object.keys(normalizeMessageContent(message) ?? {}).some(kind => /^(?:document|pollCreation|location|liveLocation|contact|contactsArray|event|image|video|audio)Message/.test(kind))) inOrder(chat, async () => {
+      const line = checkAfk({ chat, sender, about: [], quiet: tooOld })
+      if (line) await tell(chat, { text: line }, { quoted: { key, message } })
+    })
+    return false
+  }
   noticed.set(key.id, true)
   const sender = userIds(key.participant, key.participantAlt)
   if (text) seenTexts.add(chat, key.id, { ids: sender, text, at: sentAt, ...(context?.expiration && { keepFor: context.expiration * 1000 }) })
@@ -528,16 +723,29 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     key: { remoteJid: chat, id: key.id, fromMe: false, participant: key.participant }
   })) return true
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
-  if (!tooOld && !media && mayPlay && poke.isInput(chat, sender, text)) {
+  // A number that answers somebody else's message isn't a move.
+  const isForOthers = Boolean(context?.stanzaId) && !userIds(context.participant).some(id => userIds(sock.user.id, sock.user.lid).includes(id)), isPlain = !tooOld && !media && !isForOthers
+  // In a card fight there's only a minute for each number, while a /poke screen can wait.
+  const fights = isPlain && cards.isInput(chat, sender, text), move = isPlain && mayPlay && !fights ? poke.isInput(chat, sender, text) : null
+  if (move) {
     // Playing isn't talking, so it doesn't count for /top.
+    if (needsBreak(chat)) return true
+    poke.hear(move)
+    const leave = pace.enter(chat)
     inOrder(chat, async () => {
-      const view = await poke.play(chat, sender, text).catch(error => { console.error('Poke failed:', error.message); return { text: LINES.pokeOffline } })
-      if (view) await showScreen(chat, view, { key, message })
+      try {
+        const view = await poke.play(chat, sender, text, move).then(view => { trouble.worked('/poke'); return view }, error => {
+          console.error('Poke failed:', error.message)
+          trouble.failed('/poke', error, { where: placeOf(chat), needs: error.isLoading || isOffline(error) ? 3 : 1 })
+          return { text: error.isLoading ? LINES.pokeLoading : LINES.pokeOffline }
+        })
+        if (view) await showScreen(chat, view, { key, message })
+      } finally { leave() }
       stones.check(chat, sender, cleanName(pushName))
     })
     return true
   }
-  if (!tooOld && !media && mayPlay && bomb.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))) {
+  if (!tooOld && !media && mayPlay && !fights && bomb.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))) {
     wroteAt.set(chat, Date.now())
     // Not awaited: looking twice at one answer shouldn't hold up anything else.
     Promise.resolve(bomb.play(chat, sender, cleanName(pushName), withoutTag(text, userIds(sock.user.id, sock.user.lid))))
@@ -548,16 +756,19 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     wroteAt.set(chat, Date.now())
     cards.talked(chat)
     // Everyone in the group can play this one, registered or not.
-    const guess = media || !cards.isOn(chat) ? null : claimOf(text)
-    const line = guess !== null && (/^\s*\//.test(text) || cards.isUnnamed(chat)) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName), guess })
-      : !media && cards.isInput(chat, sender, text) ? () => pickStat({ cards, chat, sender, text }) : null
+    const plain = withoutTag(text, userIds(sock.user.id, sock.user.lid)), cheats = act.isActor(chat, sender) && act.isSpoiled(chat, plain)
+    const guess = media || cheats || !cards.isOn(chat) ? null : claimOf(plain)
+    const line = guess !== null && (plain.startsWith('/') || cards.isUnnamed(chat)) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName), guess })
+      : fights ? () => pickStat({ cards, chat, sender, text }) : null
     if (line) {
-      inOrder(chat, async () => { const says = line(); if (says) await tell(chat, { text: says }, { quoted: { key, message } }); stones.check(chat, sender, cleanName(pushName)) })
+      if (!fights && claimLimit(`${chat} ${personOf(sender)}`) !== 'ok') return true
+      // A fight runs against the clock, so it has the queue of the other games like that.
+      inOrder(fights ? `bomb ${chat}` : chat, async () => { const says = line(); if (says) await tell(chat, { text: says }, { quoted: { key, message } }); stones.check(chat, sender, cleanName(pushName)) })
       return true
     }
   }
   activity.count(chat, sender, cleanName(pushName), sentAt)
-  mark(chat, sender, cleanName(pushName), 'messages')
+  if (mayPlay || cards.isOn(chat)) mark(chat, sender, cleanName(pushName), 'messages')
 
   const said = withoutTag(text, userIds(sock.user.id, sock.user.lid))
   const command = readCommand(said)?.name
@@ -575,7 +786,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     return true
   }
   // Only people who may use the bot can play, like with everything else.
-  if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media)
+  if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media, key.id)
   if (tooOld || media || !mayPlay) return false
   const player = cleanName(pushName).replace(/[*_~`]/g, '').trim() || 'someone'
   const guessed = act.guess(chat, sender, player, said)
@@ -588,21 +799,20 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     return true
   }
   if (whoSaid.isGuess(chat, sender, said)) {
+    const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+    if (played) inOrder(`bomb ${chat}`, () => played.wrong ? tell(chat, { react: { text: '❌', key } }) : reveal(chat, played.message, played.line))
+    return true
+  }
+  if (hangman.isGuess(chat, said)) {
     inOrder(chat, async () => {
-      const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
-      if (played?.wrong) await tell(chat, { react: { text: '❌', key } })
-      else if (played) await reveal(chat, played.message, played.line)
+      const line = playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
+      if (line) await tell(chat, { text: line }, { quoted: { key, message } })
     })
     return true
   }
-  const play = flags.isGuess(chat, said) ? () => playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
-    : hangman.isGuess(chat, said) ? () => playGuess({ hangman, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
-      : null
-  if (!play) return false
-  inOrder(chat, async () => {
-    const line = play()
-    if (line) await tell(chat, { text: line }, { quoted: { key, message } })
-  })
+  if (!flags.isGuess(chat, said)) return false
+  const line = playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
+  if (line) inOrder(`bomb ${chat}`, () => tell(chat, { text: line }, { quoted: { key, message } }))
   return true
 }
 
@@ -619,54 +829,69 @@ function playInPrivate({ key, message }) {
 
 /** One thing at a time per chat, so replies stay in order. */
 function inOrder(chat, work) {
-  queues.set(chat, (queues.get(chat) ?? Promise.resolve()).then(work).catch(error => console.error('Could not reply:', error.message)))
+  queues.set(chat, (queues.get(chat) ?? Promise.resolve()).then(work).catch(error => {
+    console.error('Could not reply:', error.message)
+    trouble.failed(isOffline(error) ? 'internet' : 'replying', error, { where: placeOf(chat.replace(/^(?:bomb|mod) /, '')), needs: isOffline(error) ? Infinity : 1 })
+  }))
 }
 
+/** Looks at one message that came in, and answers it when it's for the bot. */
+function receive(message) {
+  const { key } = message
+  complete(key)
+  if (!message.message || sent.has(key.id) || seen.has(key.id)) return
+  const sentAt = Number(message.messageTimestamp) * 1000
+  const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000
+  if (!key.fromMe && key.remoteJid && !isGroup(key.remoteJid)) for (const id of userIds(key.remoteJid, key.remoteJidAlt)) privateChats.set(id, true)
+  if (notice(message, sentAt, tooOld) || (!tooOld && playInPrivate(message))) {
+    seen.set(key.id, true)
+    return
+  }
+  if (tooOld && !away.missed(sentAt)) return
+
+  const name = cleanName(message.pushName)
+  if (name && state.isGroupOn(key.remoteJid)) for (const id of userIds(key.participant, key.participantAlt)) names.set(id, name)
+
+  const request = evaluate({
+    key,
+    message: message.message,
+    me: sock.user,
+    owner,
+    isGroupOn: state.isGroupOn(key.remoteJid),
+    isOpen: state.isOpen(key.remoteJid),
+    isRegistered: state.isRegistered,
+    isCardOn: cards.isOn(key.remoteJid),
+    isBotMessage: id => sent.has(id)
+  })
+  if (!request) return
+  seen.set(key.id, true)
+  if (tooOld) {
+    if (request.admin || (request.addressed && request.allowed)) apologise(key.remoteJid, message)
+    return
+  }
+  if (!isGroup(key.remoteJid) && request.sender) {
+    const { media, text } = readMessage(message.message)
+    const person = personOf(request.sender)
+    if (media?.kind === 'image') {
+      photos.add(key.remoteJid, person, media, key.id)
+      if (!text && photos.isCollecting(key.remoteJid, person)) return
+    }
+  }
+  request.name = name
+  const quoted = request.quotedAuthor ?? []
+  request.quotedName = request.quotedKey?.fromMe ? 'your own' : quoted.map(id => names.get(id)).find(Boolean) ?? ''
+
+  // Whoever runs things always gets through.
+  const goesFirst = request.admin || request.isOwner || FOR_ADMINS.has(request.command?.name)
+  if (!goesFirst && needsBreak(key.remoteJid, request.addressed && request.allowed)) return
+  const leave = pace.enter(key.remoteJid)
+  // Someone has to be able to mute a group while the bot is still busy with everyone's answers.
+  inOrder(MODERATION.has(request.command?.name) ? `mod ${key.remoteJid}` : key.remoteJid, () => respond(message, request).finally(leave))
+}
 sock.ev.on('messages.upsert', ({ messages }) => {
   for (const message of messages) {
-    const { key } = message
-    if (!message.message || sent.has(key.id) || seen.has(key.id)) continue
-    const sentAt = Number(message.messageTimestamp) * 1000
-    const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000
-    if (notice(message, sentAt, tooOld) || (!tooOld && playInPrivate(message))) {
-      seen.set(key.id, true)
-      continue
-    }
-    if (tooOld && !away.missed(sentAt)) continue
-
-    const name = cleanName(message.pushName)
-    if (name && state.isGroupOn(key.remoteJid)) for (const id of userIds(key.participant, key.participantAlt)) names.set(id, name)
-
-    const request = evaluate({
-      key,
-      message: message.message,
-      me: sock.user,
-      owner,
-      isGroupOn: state.isGroupOn(key.remoteJid),
-      isOpen: state.isOpen(key.remoteJid),
-      isRegistered: state.isRegistered,
-      isCardOn: cards.isOn(key.remoteJid),
-      isBotMessage: id => sent.has(id)
-    })
-    if (!request) continue
-    seen.set(key.id, true)
-    if (tooOld) {
-      if (request.addressed && request.allowed) apologise(key.remoteJid, message)
-      continue
-    }
-    if (!isGroup(key.remoteJid) && request.sender) {
-      const { media, text } = readMessage(message.message)
-      const person = personOf(request.sender)
-      if (media?.kind === 'image') {
-        photos.add(key.remoteJid, person, media)
-        if (!text && photos.isCollecting(key.remoteJid, person)) continue
-      }
-    }
-    request.name = name
-    const quoted = request.quotedAuthor ?? []
-    request.quotedName = request.quotedKey?.fromMe ? 'your own' : quoted.map(id => names.get(id)).find(Boolean) ?? ''
-
-    inOrder(key.remoteJid, () => respond(message, request))
+    // One message nobody thought of shouldn't cost the others their answer.
+    try { receive(message) } catch (error) { console.error('Could not read a message:', error.message); trouble.failed('reading messages', error) }
   }
 })
 

@@ -1,7 +1,8 @@
 import { userIds } from './trigger.js'
 import { LINES } from './voice.js'
 
-const label = ids => `@${(ids.find(id => id.endsWith('@s.whatsapp.net')) ?? ids[0]).split('@')[0]}`
+/** The same id that goes into `mentions`, or WhatsApp shows a bare number instead of the name. */
+const label = ids => `@${ids[0].split('@')[0]}`
 
 const plainLabel = ids => {
   const phone = ids.find(id => id.endsWith('@s.whatsapp.net'))
@@ -29,6 +30,8 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
     return send({ text })
   }
 
+  const hello = language => LINES.intro(language, !state.isOpen(group.jid) && !(group.members ?? []).some(ids => state.isRegistered(ids)))
+
   if (request.card) {
     if (!group) return send({ text: LINES.groupsOnly })
     if (request.card === 'off') {
@@ -40,7 +43,7 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
     const isNew = !state.isGroupOn(group.jid)
     if (isNew) state.addGroup(group.jid, group.name)
     cards.turnOn(group.jid)
-    return send({ text: `${isNew ? `${LINES.groupOn('english')}\n` : ''}${LINES.cardStarted}` })
+    return send({ text: `${isNew ? `${hello('english')}\n\n` : ''}${LINES.cardStarted}` })
   }
 
   if (request.everyone) {
@@ -72,10 +75,11 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
       const isNew = !state.isGroupOn(group.jid)
       state.addGroup(group.jid, group.name, request.language)
       if (request.weeb) state.setWeeb(group.jid, request.weeb === 'on')
-      const lines = []
-      if (isNew || request.language || !request.weeb) lines.push(LINES.groupOn(state.languageOf(group.jid)))
+      const lines = [], language = state.languageOf(group.jid)
+      if (isNew) lines.push(hello(language))
+      else if (request.language || !request.weeb) lines.push(LINES.groupOn(language))
       if (request.weeb) lines.push(request.weeb === 'on' ? LINES.weebOn : LINES.weebOff)
-      return send({ text: lines.join('\n') })
+      return send({ text: lines.join(isNew ? '\n\n' : '\n') })
     }
     state.removeGroup(group.jid)
     cards?.turnOff(group.jid)
@@ -98,7 +102,8 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
 
   let targets = request.targets
   if (!targets.length && number) {
-    const found = await findNumber(number)
+    // Someone on the list may have given up their number since.
+    const known = `${number}@s.whatsapp.net`, found = admin === 'unregister' && state.isRegistered([known]) ? known : await findNumber(number)
     if (!found) return send({ text: LINES.notOnWhatsApp })
     targets = [found]
   }

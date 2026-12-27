@@ -2,6 +2,8 @@
 
 const FIXED = { 49: 20, 82: 40 }
 const HALVES = new Set([162]), EXPLODES = new Set([120, 153])
+/** Only works as the first thing someone does. Otherwise the other one would flinch forever. */
+const FAKE_OUT = 252
 const HURT = { poison: 'poisoned', burn: 'burned', paralysis: 'paralyzed', sleep: 'asleep', freeze: 'frozen' }
 const STAT = { atk: 'attack', def: 'defense', spa: 'sp. attack', spd: 'sp. defense', spe: 'speed', acc: 'accuracy', eva: 'evasion' }
 
@@ -83,7 +85,9 @@ function giveAilment(data, side, ailment, random) {
 export function useMove(data, attacker, defender, move, random, log) {
   if (isStopped(data, attacker, random, log)) return
   const says = [`${attacker.label} used *${move.name}*`]
-  const finish = () => log.push(says.join('. '))
+  const finish = () => log.push(says.join('. ')), isFirst = !attacker.vol.acted
+  attacker.vol.acted = true
+  if (move.id === FAKE_OUT && !isFirst) { says.push('but nothing happened'); return finish() }
   if (EXPLODES.has(move.id)) attacker.mon.hp = 0
   const chance = move.accuracy === null ? 100 : move.accuracy * (move.onSelf ? 1 : aim((attacker.stages.acc ?? 0) - (defender.stages.eva ?? 0)))
   if (random(100) >= chance) { says.push('it missed'); return finish() }

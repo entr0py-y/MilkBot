@@ -60,7 +60,10 @@ export function createHangman({ store = { data: {}, save() {} }, now = Date.now,
       return Boolean(game) && (/^[a-z]$/i.test(text.trim()) || letters(text) === game.word)
     },
     /** Whether a text gives the word away. */
-    isSpoiled: (chat, text) => Boolean(current(chat)) && text.toLowerCase().split(/[^a-z]+/).includes(current(chat).word),
+    isSpoiled(chat, text) {
+      const game = current(chat), words = text.toLowerCase().split(/[^a-z]+/).filter(Boolean)
+      return Boolean(game) && words.some((word, at) => word === game.word || word + words[at + 1] === game.word)
+    },
     /** Plays a guess. Returns what happened, or null when the game just ended or there is nothing to say. */
     guess(chat, person, text) {
       const result = play(chat, person, text)
@@ -87,6 +90,8 @@ export function createHangman({ store = { data: {}, save() {} }, now = Date.now,
       games.delete(chat)
       return { result: 'won', word, found: hidden }
     }
+    // A whole word that isn't the one was meant for the game before.
+    if (guessed.length > 1) return null
     if (right.has(guessed) || wrong.has(guessed)) return { result: 'repeat', letter: guessed }
     if (!word.includes(guessed)) {
       wrong.add(guessed)

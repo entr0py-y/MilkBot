@@ -19,6 +19,8 @@ export const config = {
   sticker: { pack: process.env.STICKER_PACK || 'silk pi', maker: process.env.STICKER_MAKER || 'original sin' },
   musicCountry: process.env.MUSIC_COUNTRY || 'IN',
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
+  // Whether /song, and /flac and /alac with a name, send songs. Until then they say that it's in development.
+  songs: process.env.SONGS === 'on',
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.
     // Nemotron is faster and has more room, but sounds stiff in chat. So it is the backup, and judges who a reply is for.

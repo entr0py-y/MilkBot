@@ -7,6 +7,8 @@ const API = 'https://pokeapi.co/api/v2/'
 const SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/firered-leafgreen/'
 const GAME = 'firered-leafgreen', VERSION = 'firered', GENERATION = 3, LAST_SPECIES = 151
 const AT_ONCE = 6, TRIES = 3
+/** Nobody waits longer than this for a screen, and neither does the rest of the chat. */
+const PATIENCE = 8000
 /** Goes up when species are stored with something new, so they are fetched again. */
 const FACTS = 2
 const SHORT = { hp: 'hp', attack: 'atk', defense: 'def', 'special-attack': 'spa', 'special-defense': 'spd', speed: 'spe', accuracy: 'acc', evasion: 'eva' }
@@ -24,7 +26,7 @@ const asBefore = (past = [], now, read) => {
  * Names, numbers and pictures from PokéAPI, a free public database. Each thing is fetched once and then kept on this device,
  * so none of it has to be in this repo and the game runs without waiting.
  */
-export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch, retryAfter = 700 } = {}) {
+export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch, retryAfter = 700, patience = PATIENCE } = {}) {
   mkdirSync(dir, { recursive: true })
   const { data, save } = openStore(path.join(dir, 'facts.json'))
   for (const part of ['species', 'moves', 'types', 'places']) data[part] ??= {}
@@ -119,8 +121,18 @@ export function createPokedata({ dir = path.join(DATA_DIR, 'poke'), get = fetch,
     for (const { reason } of results) if (reason) throw reason
   }
 
+  /** Like `need`, for someone who is waiting. What takes longer goes on loading, so it's here the next time. */
+  async function needSoon(part, keys) {
+    if (keys.every(key => data[part][key])) return
+    let timer
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('This takes too long to load.'), { isLoading: true })), patience) })
+    try { await Promise.race([need(part, keys), late]) } finally { clearTimeout(timer) }
+  }
+
   return {
-    need,
+    need: needSoon,
+    /** For what nobody waits for yet. */
+    ahead: need,
     has: (part, key) => Boolean(data[part][key]),
     species: id => data.species[id],
     move: id => data.moves[id],

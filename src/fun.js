@@ -1,5 +1,6 @@
 import { createHash, randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
+import { duration } from './afk.js'
 import { buildRecap, shortDate } from './recap.js'
 import { isQuotable, quotePicture } from './quote.js'
 import { stonePicture } from './stoneart.js'
@@ -30,7 +31,7 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       const seen = quotedKey?.id ? chat.seen?.(quotedKey.id) : null, raw = seen?.text || quotedText
       if (!raw) return say(LINES.quoteHow)
       // Tags arrive as bare numbers, which nobody wants to read or have shown around.
-      const text = raw.replace(/@(\d{8,})/g, (_, number) => `@${nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone'}`)
+      const text = raw.replace(/@(\d{8,})/g, (_, number) => `@${chat.me?.some(id => id.startsWith(`${number}@`)) ? chat.botName : nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone'}`)
       if (!isQuotable(text)) return say(LINES.quoteHow)
       // Who wrote it is what the bot saw. The reply only says so itself, and a changed app can name anyone in there.
       const author = seen?.ids ?? quotedAuthor, own = quotedKey?.fromMe && !seen
@@ -62,6 +63,7 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
 
     async ship() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
+      const targets = request.tagsMe ? [...request.targets, chat.me[0]] : request.targets ?? []
       if (targets.length > 2) return say(LINES.shipHow)
       const group = await chat.group()
       const real = id => group.find(id) ?? id
@@ -131,21 +133,23 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       if (!chat.isGroup) return say(LINES.groupsOnly)
       const word = args.replace(/@\S+/g, ' ').trim().toLowerCase()
       if (word === 'top') {
-        const ranking = stones.ranking(chatId).slice(0, 5)
+        const { people } = await chat.group(), ranking = stones.ranking(chatId).filter(({ ids }) => people.some(each => each.some(id => ids.includes(id)))).slice(0, 5)
         return say(ranking.length ? [LINES.stoneTop, ...ranking.map(({ name: who, count }, index) => `${index + 1}. ${who}: *${count}* 💎`)].join('\n') : LINES.stoneNobody)
       }
-      const other = targets.length ? (await chat.group()).people.find(ids => ids.includes(targets[0])) : null, ids = other ?? sender
-      stones.check(chatId, sender, name)
+      const { people } = await chat.group(), other = targets.length ? people.find(ids => ids.includes(targets[0])) : null, ids = other ?? sender
+      if (targets.length && !other) return say(LINES.coinsNobody)
+      const them = other && !other.some(id => sender.includes(id)) ? nameOf(other) || 'they' : ''
+      stones.check(chatId, ids, them ? nameOf(other) : name)
       const all = stones.of(chatId, ids), count = all.filter(({ has }) => has).length
       if (word === 'list') {
         const kinds = [...new Set(all.map(({ kind }) => kind))]
-        return say([LINES.stoneList(count, all.length), ...kinds.flatMap(kind => ['', `*${kind.toUpperCase()}*`, ...all.filter(stone => stone.kind === kind).map(stone => `${stone.has ? '💎' : '▫️'} *${stone.name}* ${stone.how}${stone.has || stone.goal === 1 ? '' : ` (${stone.at}/${stone.goal})`}`)])].join('\n'))
+        return say([LINES.stoneList(count, all.length, them), ...kinds.flatMap(kind => ['', `*${kind.toUpperCase()}*`, ...all.filter(stone => stone.kind === kind).map(stone => `${stone.has ? '💎' : '▫️'} *${stone.name}* ${stone.how}${stone.has || stone.goal === 1 ? '' : ` (${stone.at}/${stone.goal})`}`)])].join('\n'))
       }
       if (word) {
         const stone = findStone(word)
         if (!stone) return say(LINES.stoneWho)
-        const { has, at, goal } = all.find(({ name: each }) => each === stone.name), owners = stones.owners(chatId, stone.name)
-        return say(LINES.stoneOne(stone, has, at, goal, owners.slice(0, 5).join(', '), Math.max(0, owners.length - 5)))
+        const { has, at, goal } = all.find(({ name: each }) => each === stone.name), owners = stones.owners(chatId, stone.name, people)
+        return say(LINES.stoneOne(stone, has, at, goal, owners.slice(0, 5).join(', '), Math.max(0, owners.length - 5), them))
       }
       const who = other && !other.some(id => sender.includes(id)) ? nameOf(other) : name
       await send({ image: await stonePicture(all), caption: LINES.stoneAll(who, count, all.length) })
@@ -153,7 +157,14 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
 
     async afk() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
-      const reason = args.replace(/\s+/g, ' ').slice(0, MAX_REASON).trim()
+      // What the bot's own phone sends looks like the bot talking, so it could never end this.
+      if (sender.some(id => chat.me?.includes(id))) return say(LINES.afkOwnNumber)
+      if (/^(?:off|stop|end|back)$/i.test(args)) {
+        const self = state.afkIn(chatId).find(({ ids }) => ids.some(id => sender.includes(id)))
+        state.clearAfk(chatId, sender)
+        return say(self ? LINES.afkBack(self.name, duration((Date.now() - self.since) / 1000)) : LINES.afkNot)
+      }
+      const reason = [...args.replace(/@(\d+)/g, (_, number) => nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone').replace(/\s+/g, ' ')].slice(0, MAX_REASON).join('').trim()
       state.setAfk(chatId, { ids: sender, name: name.replace(/[*_~]/g, '').trim(), reason, since: Date.now() })
       await say(LINES.afkSet(reason))
     }

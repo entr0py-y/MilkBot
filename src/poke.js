@@ -9,11 +9,14 @@ import { LINES } from './voice.js'
 const ACTIVE_MS = 5 * 60_000
 const INVITE_MS = 3 * 60_000
 const DUEL_TURN_MS = 90_000
+const HEARD_MS = 5000
 const DUEL_LEVEL = 20
 const DUEL_PRIZE = 30
 const BADGE_PRIZE = 100
 const TEAM = 6
 const BOX_SHOWN = 8
+/** After this many turns against a trainer, giving up is an option. Two that can't hurt each other would go on forever. */
+const LONG_FIGHT = 20
 const HEAL = 20
 const FLY_FROM = 3
 const PRICES = { ball: 200, potion: 300 }
@@ -30,9 +33,15 @@ const cleanName = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'trainer
  */
 export function createPoke({ data, store, coins, random = randomInt, now = Date.now, later = setTimeout, announce = () => {}, picture = teamPicture, today = () => '', mark = () => {} }) {
   const saves = store.data
-  const duels = new Map(), trades = new Map(), invites = new Map()
+  const duels = new Map(), trades = new Map()
+  let invites = []
+  /** How many screens each journey, fight and trade showed so far. A number only counts for the one it was typed under. */
+  const shown = new WeakMap()
+  const turnPage = game => shown.set(game, (shown.get(game) ?? 0) + 1)
 
-  const saveOf = (chat, person) => saves[chat]?.[person]
+  /** WhatsApp sometimes shows only one of a person's ids, so any of them counts. Whoever ended up with two journeys goes on with the longer one. */
+  const isSame = (ids, others) => ids?.some(id => others.includes(id))
+  const saveOf = (chat, ids) => Object.values(saves[chat] ?? {}).filter(p => isSame(p.ids, ids)).sort((a, b) => b.caught.length - a.caught.length)[0]
   const name = mon => data.species(mon.id).name
   const status = mon => `${bar(mon.hp, maxHp(data, mon))} ${mon.hp}/${maxHp(data, mon)}${STATUS[mon.status] ?? ''}`
   const line = mon => `${name(mon)} lv ${mon.level} ${mon.hp ? status(mon) : 'fainted'}`
@@ -50,14 +59,17 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
   async function ready(p) {
     const mons = p ? [...p.party, ...p.box, ...p.battle?.foes ?? []] : []
     const near = p ? [p.place, ...WORLD[p.place].to, ...p.visited ?? []] : ['home']
-    await Promise.all([data.need('places', near.map(key => WORLD[key].at)), data.need('species', [...STARTERS, ...mons.map(({ id }) => id)])])
+    // One that evolved can know moves its new kind never learns.
+    const moves = [...mons.flatMap(({ moves }) => moves), ...(p?.pending ?? []).flatMap(({ move }) => move ?? [])]
+    await Promise.all([data.need('places', near.map(key => WORLD[key].at)), data.need('species', [...STARTERS, ...mons.map(({ id }) => id)]), data.need('moves', moves)])
   }
   /** Who could turn up next, fetched while the player is still reading. */
   function warm(p) {
     const near = [p.place, ...WORLD[p.place].to]
     const wild = near.flatMap(key => data.place(WORLD[key].at)?.wild ?? []).map(({ id }) => id)
     const teams = p.starter ? [...p.place === 'home' ? ['rival1'] : [], ...near.flatMap(key => WORLD[key].trainers ?? [])].flatMap(key => teamOf(p, key)).map(([id]) => id) : []
-    data.need('species', [...wild, ...teams]).catch(error => console.error('Could not load ahead:', error.message))
+    const grown = p.party.flatMap(({ id }) => [data.species(id)?.evolves?.to ?? [], data.species(id)?.trades ?? []].flat())
+    data.ahead('species', [...wild, ...teams, ...grown]).catch(error => console.error('Could not load ahead:', error.message))
   }
 
   /** Saves from before there was flying: every town up to the furthest one they must have been in. */
@@ -96,28 +108,30 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       for (const [, move] of data.species(mon.id).learns.filter(([at]) => at === level)) learn(p, mon, move, log)
     }
     const { evolves } = data.species(mon.id)
-    if (reached.length && evolves && mon.level >= evolves.level) p.pending.push({ uid: mon.uid, evolve: evolves.to })
+    if (reached.length && evolves && mon.level >= evolves.level && !p.pending.some(({ uid, evolve }) => evolve && uid === mon.uid)) p.pending.push({ uid: mon.uid, evolve: evolves.to })
   }
   function learn(p, mon, move, log) {
-    if (mon.moves.includes(move)) return
+    if (mon.moves.includes(move) || p.pending.some(each => each.uid === mon.uid && each.move === move)) return
     if (mon.moves.length < 4) { mon.moves.push(move); log.push(`${name(mon)} learned *${data.move(move).name}*`) }
     else p.pending.push({ uid: mon.uid, move })
   }
 
   /** After a fight: evolutions happen by themselves, and a fifth move needs a decision. */
   async function settle(p, log) {
+    const waiting = []
     for (const each of p.pending.filter(({ evolve }) => evolve)) {
       const mon = p.party.find(({ uid }) => uid === each.uid)
-      if (!mon) continue
-      await data.need('species', [each.evolve])
+      if (!mon || data.species(mon.id).evolves?.to !== each.evolve) continue
+      // Without internet it evolves after the next fight. That's no reason to lose this one.
+      try { await data.need('species', [each.evolve]) } catch { waiting.push(each); continue }
       const before = name(mon), missing = maxHp(data, mon) - mon.hp
       mon.id = each.evolve
-      mon.hp = Math.max(1, maxHp(data, mon) - missing)
+      mon.hp = mon.hp && Math.max(1, maxHp(data, mon) - missing)
       if (!p.caught.includes(mon.id)) p.caught.push(mon.id)
       log.push(`✨ *${before} evolved into ${name(mon)}!*`)
       for (const [, move] of data.species(mon.id).learns.filter(([at]) => at === mon.level)) learn(p, mon, move, log)
     }
-    p.pending = p.pending.filter(({ move, uid }) => move && p.party.some(mon => mon.uid === uid))
+    p.pending = [...p.pending.filter(({ move, uid }) => move && p.party.some(mon => mon.uid === uid)), ...waiting]
   }
   async function finishBattle(p, log) {
     p.battle = null
@@ -155,12 +169,15 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
   async function mineDown(p, log) {
     log.push(`*${name(p.party[p.battle.me])} fainted*`)
     if (lead(p) >= 0) { p.mode = 'switch'; return }
+    await loseFight(p, log, LINES.pokeBlackout)
+  }
+  async function loseFight(p, log, says) {
     const lost = Math.floor(p.money * 0.2)
     p.money -= lost
     p.place = p.home
     p.pending = p.pending.filter(({ move }) => move)
     p.party.forEach(heal)
-    log.push(LINES.pokeBlackout(lost))
+    log.push(says(lost))
     await finishBattle(p, log)
   }
 
@@ -168,6 +185,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
   async function turn(p, act) {
     const log = [], { battle } = p
     const [me, foe] = sides(p)
+    battle.turns = (battle.turns ?? 0) + 1
     if (act.move) {
       const mine = data.move(act.move), theirs = chooseMove(data, foe, me, random)
       const first = mine.priority !== theirs.priority ? mine.priority > theirs.priority : speedOf(data, me) === speedOf(data, foe) ? random(2) === 0 : speedOf(data, me) > speedOf(data, foe)
@@ -245,6 +263,8 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
 
     if (p.mode === 'start') {
       return { text: [LINES.pokeWelcome], options: STARTERS.map(id => [data.species(id).name, async () => {
+        // The first fight comes right away, so it has to be there before anything is decided.
+        await data.need('species', [counterOf(id)])
         const mon = makeMon(data, id, 5, random)
         Object.assign(p, { starter: id, party: [mon], caught: [id], mode: 'place' })
         return [`you chose *${name(mon)}*`, 'your rival grabs the one that beats it. typical', ...await meetTrainer(p, 'rival1')]
@@ -261,7 +281,8 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
           ...(!battle.trainer && p.items.ball ? [[items[0], () => turn(p, { ball: true })]] : []),
           ...(p.items.potion && me.mon.hp < maxHp(data, me.mon) ? [[items[1], () => turn(p, { potion: true })]] : []),
           ...(p.party.some((mon, index) => index !== battle.me && isAlive(mon)) ? [['swap', go({ p, to: 'swap' })]] : []),
-          ...(battle.trainer ? [] : [['run', () => turn(p, { run: true })]])
+          ...(battle.trainer ? [] : [['run', () => turn(p, { run: true })]]),
+          ...(battle.trainer && battle.turns >= LONG_FIGHT ? [['give up', async () => { const log = []; await loseFight(p, log, LINES.pokeGaveUp); return log }]] : [])
         ]
       }
     }
@@ -281,10 +302,10 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       }
     }
 
-    const [wanted] = p.pending
+    const wanted = p.pending.find(({ move }) => move)
     if (wanted) {
       const mon = p.party.find(({ uid }) => uid === wanted.uid), move = data.move(wanted.move)
-      const drop = () => { p.pending.shift(); return [] }
+      const drop = () => { p.pending = p.pending.filter(each => each !== wanted) }
       return {
         text: [`${name(mon)} wants to learn *${move.name}* (${move.type}${move.power ? `, power ${move.power}` : ''}), but it already knows 4 moves. forget which?`],
         options: [...mon.moves.map((id, index) => [data.move(id).name, () => { drop(); mon.moves[index] = move.id; return [`forgot ${data.move(id).name}, learned *${move.name}*`] }]), ['none, skip it', () => { drop(); return [`${name(mon)} didn't learn ${move.name}`] }]]
@@ -313,7 +334,9 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       return { text: [`you have $${p.money}, ${items.join(', ')}`], options: [buy('ball', 1), buy('ball', 5), buy('potion', 1), buy('potion', 5), back] }
     }
     if (p.mode === 'box') {
-      const shown = p.box.slice(-BOX_SHOWN)
+      // The newest first, and when they don't all fit, one of the numbers turns the page.
+      const newest = [...p.box].reverse(), size = BOX_SHOWN - 1, pages = p.box.length > BOX_SHOWN ? Math.ceil(p.box.length / size) : 1, page = (p.page ?? 0) % pages
+      const shown = pages > 1 ? newest.slice(page * size, (page + 1) * size) : newest
       return {
         text: [p.party.length < TEAM ? 'who joins the team?' : `who joins? ${name(p.party.at(-1))} goes in the box instead`],
         options: [...shown.map(mon => [`${name(mon)} lv ${mon.level}`, () => {
@@ -323,7 +346,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
           p.party.push(mon)
           p.mode = 'place'
           return [`${name(mon)} joined the team${out ? `, ${name(out)} is in the box` : ''}`]
-        }]), back], rows: true
+        }]), ...(pages > 1 ? [[`more (${page + 1} of ${pages})`, () => { p.page = page + 1; return [] }]] : []), back], rows: true
       }
     }
 
@@ -336,18 +359,20 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
     const gymOpen = !here.gymNeeds || p.beaten.includes(here.gymNeeds)
     const next = gymOpen && here.trainers?.find(key => !p.beaten.includes(key))
     const locked = here.to.find(to => !open(to)), badges = badgesOf(p)
+    /** Nobody can fight for someone whose whole team fainted, like after a trade. */
+    const fight = begin => () => lead(p) < 0 ? [LINES.pokeAllDown] : begin()
     const hint = !gymOpen ? ['the gym here is closed. come back with 7 badges'] : locked ? [here.gym === WORLD[locked].needs ? 'the road ahead opens once you beat the gym' : `the way to ${placeName(locked)} is closed for now`] : []
     return {
       text: [`📍 *${placeName(p.place)}*`, `${name(p.party[Math.max(0, lead(p))])} goes first. ${badges ? `🏅 ${badges}, ` : ''}$${p.money}, ${items.join(', ')}`, ...hint],
       options: [
-        ...(here.town ? [['heal everyone', () => { p.party.forEach(heal); p.home = p.place; return ['everyone is healthy again'] }]] : [[here.cave ? 'look around' : 'search the grass', () => meetWild(p)]]),
-        ...(next ? [[here.gym && !next.startsWith('rival') ? `gym: ${TRAINERS[next].who}` : `fight ${TRAINERS[next].who}`, () => meetTrainer(p, next)]] : []),
+        ...(here.town ? [['heal everyone', () => { p.party.forEach(heal); p.home = p.place; return ['everyone is healthy again'] }]] : [[here.cave ? 'look around' : 'search the grass', fight(() => meetWild(p))]]),
+        ...(next ? [[here.gym && !next.startsWith('rival') ? `gym: ${TRAINERS[next].who}` : `fight ${TRAINERS[next].who}`, fight(() => meetTrainer(p, next))]] : []),
         ...here.to.filter(open).map(to => [`go to ${placeName(to)}`, () => arrive(p, to)]),
         ...(here.shop ? [['shop', go({ p, to: 'shop' })]] : []),
         ['team', go({ p, to: 'team' })],
         ...(here.town && p.place !== 'home' && badges >= FLY_FROM ? [['fly', go({ p, to: 'fly' })]] : []),
         ...(p.party.some(mon => mon.hp < maxHp(data, mon)) && !here.town ? [['bag', go({ p, to: 'bag' })]] : []),
-        ...(here.town && p.box.length ? [['box', go({ p, to: 'box' })]] : [])
+        ...(here.town && p.box.length ? [['box', () => { p.mode = 'box'; p.page = 0; return [] }]] : [])
       ]
     }
   }
@@ -372,7 +397,10 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
 
   // ---- fights between friends
 
-  const duelOf = (chat, person) => { const duel = duels.get(chat); return duel?.players.some(player => player.person === person) ? duel : null }
+  /** The fight or trade someone is in. */
+  const gameOf = (games, chat, sender) => { const game = games.get(chat); return game?.players.some(({ ids }) => isSame(ids, sender)) ? game : null }
+  /** Whether a game waits for this person. */
+  const isTurnOf = ({ players }, turn, sender) => isSame(players[turn].ids, sender)
   const duelSide = player => ({ mon: player.mons[player.at], ...player.side, label: `${player.name}'s ${name(player.mons[player.at])}` })
   function duelScreen(duel, log = []) {
     const player = duel.players[duel.turn], mon = player.mons[player.at]
@@ -389,15 +417,22 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
     const { paid } = coins.earn(chat, winner.ids, DUEL_PRIZE, today())
     return LINES.pokeWon(winner.name, loser.name, paid)
   }
-  /** Someone who walks away loses, so nobody can dodge a defeat by going quiet. */
-  function watch(chat, duel) {
-    const count = ++duel.count
-    later(() => {
-      if (duels.get(chat) !== duel || duel.count !== count) return
-      const loser = duel.players[duel.turn], winner = duel.players[1 - duel.turn]
-      announce(chat, `${LINES.pokeAsleep(loser.name)} ${endDuel(chat, winner, loser)}`)
-    }, DUEL_TURN_MS)?.unref?.()
+  /** Calls `over` when nothing was played in a fight or a trade for too long. */
+  function watch(games, chat, game, over) {
+    const count = ++game.count
+    const check = () => {
+      if (games.get(chat) !== game || game.count !== count) return
+      // Their number is here already, and the bot is only busy with something else.
+      if (game.isHeard) return later(check, HEARD_MS)?.unref?.()
+      over()
+    }
+    later(check, DUEL_TURN_MS)?.unref?.()
   }
+  /** Someone who walks away loses, so nobody can dodge a defeat by going quiet. */
+  const watchDuel = (chat, duel) => watch(duels, chat, duel, () => {
+    const loser = duel.players[duel.turn], winner = duel.players[1 - duel.turn]
+    announce(chat, `${LINES.pokeAsleep(loser.name)} ${endDuel(chat, winner, loser)}`)
+  })
   function playDuel(chat, duel, index) {
     const act = duelScreen(duel).options[index][1], player = duel.players[duel.turn], other = duel.players[1 - duel.turn], log = []
     if (act.choose || act.back) { duel.swapping = Boolean(act.choose); return { text: duelScreen(duel).text } }
@@ -419,17 +454,16 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       log.push(`${side.name} sent out *${name(side.mons[next])}*`)
     }
     duel.turn = 1 - duel.turn
-    watch(chat, duel)
+    watchDuel(chat, duel)
     return { text: duelScreen(duel, log).text }
   }
 
   // ---- trades between friends: both pick, then both say yes
 
-  const tradeOf = (chat, person) => { const trade = trades.get(chat); return trade?.players.some(player => player.person === person) ? trade : null }
   function tradeScreen(chat, trade, note = '') {
-    const { players, step } = trade, player = players[step % 2], p = saveOf(chat, player.person)
-    const offer = ({ person, name: who, pick }) => {
-      const mon = pick && saveOf(chat, person).party.find(({ uid }) => uid === pick)
+    const { players, step } = trade, player = players[step % 2], p = saveOf(chat, player.ids)
+    const offer = ({ ids, name: who, pick }) => {
+      const mon = pick && saveOf(chat, ids).party.find(({ uid }) => uid === pick)
       return `${who} gives: ${mon ? `*${name(mon)}* lv ${mon.level}` : '...'}`
     }
     const options = step < 2
@@ -438,39 +472,37 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
     const text = ['🔁 *TRADE*', ...(note ? [note] : []), ...players.map(offer), '', step < 2 ? `*${player.name}*, who do you give?` : `*${player.name}*, deal?`, numbered({ options, rows: step < 2 })].join('\n')
     return { options, text }
   }
-  function watchTrade(chat, trade) {
-    const count = ++trade.count
-    later(() => {
-      if (trades.get(chat) !== trade || trade.count !== count) return
-      trades.delete(chat)
-      announce(chat, `${LINES.pokeAsleep(trade.players[trade.step % 2].name)} ${LINES.pokeTradeOff}`)
-    }, DUEL_TURN_MS)?.unref?.()
-  }
+  const watchTrade = (chat, trade) => watch(trades, chat, trade, () => {
+    trades.delete(chat)
+    announce(chat, `${LINES.pokeAsleep(trade.players[trade.step % 2].name)} ${LINES.pokeTradeOff}`)
+  })
   async function playTrade(chat, trade, index) {
     const act = tradeScreen(chat, trade).options[index][1], player = trade.players[trade.step % 2], other = trade.players[1 - trade.step % 2]
     if (act.cancel) { trades.delete(chat); return { text: `🔁 ${LINES.pokeTradeOff}` } }
     if (act.pick) {
-      const most = highest(saveOf(chat, other.person))
+      const most = highest(saveOf(chat, other.ids))
       if (act.pick.level > most) return { text: tradeScreen(chat, trade, LINES.pokeTooStrong(other.name, most)).text }
       player.pick = act.pick.uid
     }
-    trade.step++
-    if (trade.step < 4) { watchTrade(chat, trade); return { text: tradeScreen(chat, trade).text } }
+    if (trade.step < 3) { trade.step++; watchTrade(chat, trade); return { text: tradeScreen(chat, trade).text } }
 
-    trades.delete(chat)
-    const saves = trade.players.map(({ person }) => saveOf(chat, person))
+    const saves = trade.players.map(({ ids }) => saveOf(chat, ids))
     const spots = trade.players.map(({ pick }, side) => saves[side].party.findIndex(({ uid }) => uid === pick))
+    const isFree = () => saves.every(({ battle, pending }, side) => spots[side] >= 0 && !battle && !pending.some(({ move }) => move))
+    // Some evolve when they are traded. What they become has to be here before anything changes hands, or one of them could get lost halfway.
+    if (isFree()) await data.need('species', spots.flatMap((spot, side) => data.species(saves[side].party[spot].id).trades ?? []))
+    if (trades.get(chat) !== trade) return null
+    trades.delete(chat)
     // Their own journeys went on meanwhile, so both have to be free, with the ones they promised still there.
-    if (spots.includes(-1) || saves.some(({ battle, pending }) => battle || pending.length)) return { text: `🔁 ${LINES.pokeTradeGone}` }
+    if (!isFree()) return { text: `🔁 ${LINES.pokeTradeGone}` }
     const [first, second] = spots.map((spot, side) => saves[side].party[spot])
     const news = []
     for (const [side, mon] of [[0, second], [1, first]]) {
       const { trades: into } = data.species(mon.id), before = name(mon)
       if (into) {
-        await data.need('species', [into])
         const missing = maxHp(data, mon) - mon.hp
         mon.id = into
-        mon.hp = mon.hp ? Math.max(1, maxHp(data, mon) - missing) : 0
+        mon.hp = mon.hp && Math.max(1, maxHp(data, mon) - missing)
       }
       saves[side].party[spots[side]] = mon
       if (!saves[side].caught.includes(mon.id)) saves[side].caught.push(mon.id)
@@ -482,63 +514,88 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
     return { text: ['🔁 *TRADED*', ...news].join('\n') }
   }
 
+  /** What a number from this person would be for: a fight or a trade with a friend before their own journey. Null when they have nothing open. */
+  function gameFor(chat, sender) {
+    const duel = gameOf(duels, chat, sender), trade = gameOf(trades, chat, sender)
+    if (duel) return isTurnOf(duel, duel.turn, sender) ? { game: duel, count: duelScreen(duel).options.length, play: index => playDuel(chat, duel, index) } : null
+    if (trade) return isTurnOf(trade, trade.step % 2, sender) ? { game: trade, count: tradeScreen(chat, trade).options.length, play: index => playTrade(chat, trade, index) } : null
+    const p = saveOf(chat, sender)
+    if (!p?.open || now() - p.open >= ACTIVE_MS) return null
+    // Right after an update or a restored backup, what the screen needs has to be fetched first. Until then every number could be on it.
+    let count = 9
+    try { count = screen(p).options.length } catch { /* `play` finds out. */ }
+    return { game: p, count, play: index => playJourney(p, index) }
+  }
+  async function playJourney(p, index) {
+    p.visited ??= visitedBefore(p)
+    await ready(p)
+    mend(p)
+    const option = screen(p).options[index]
+    if (!option) return null
+    const log = await option[1]() ?? []
+    p.open = now()
+    store.save()
+    await ready(p)
+    warm(p)
+    return draw(p, log)
+  }
+  /** Saves that got stuck in a fight nobody could fight, before that was impossible. */
+  function mend(p) {
+    if (p.battle && !p.party[p.battle.me]) p.battle = null
+    if (!p.battle && ['battle', 'swap', 'switch'].includes(p.mode)) p.mode = 'place'
+  }
+
   return {
-    /** Whether a plain message is a number for a screen this person has open. */
+    /** Whether a plain message is a number for a screen this person has open. Returns which one, for `play`, or null. */
     isInput(chat, sender, text) {
-      const person = personOf(sender), number = /^\s*([1-9])\s*$/.exec(text)?.[1]
-      if (!number) return false
-      const duel = duelOf(chat, person)
-      if (duel) return duel.players[duel.turn].person === person && Number(number) <= duelScreen(duel).options.length
-      const trade = tradeOf(chat, person)
-      if (trade) return trade.players[trade.step % 2].person === person && Number(number) <= tradeScreen(chat, trade).options.length
-      const p = saveOf(chat, person)
-      return Boolean(p?.open) && now() - p.open < ACTIVE_MS && Number(number) <= screen(p).options.length
+      const number = Number(/^\s*([1-9])\s*$/.exec(text)?.[1] ?? 0), found = number ? gameFor(chat, sender) : null
+      return found && number <= found.count ? { game: found.game, page: shown.get(found.game), isJourney: !found.game.players } : null
     },
-    /** Plays a number. Returns the next screen, or null when it's not valid any more. */
-    async play(chat, sender, text) {
-      const person = personOf(sender), index = Number(text.trim()) - 1, duel = duelOf(chat, person)
-      if (duel) return duel.players[duel.turn].person === person && index < duelScreen(duel).options.length ? playDuel(chat, duel, index) : null
-      const trade = tradeOf(chat, person)
-      if (trade) return trade.players[trade.step % 2].person === person && index < tradeScreen(chat, trade).options.length ? playTrade(chat, trade, index) : null
-      const p = saveOf(chat, person)
-      if (!p) return null
-      p.visited ??= visitedBefore(p)
-      await ready(p)
-      const option = screen(p).options[index]
-      if (!option) return null
-      const log = await option[1]()
-      p.open = now()
-      store.save()
-      await ready(p)
-      warm(p)
-      return draw(p, log)
+    /** The number is going to be played, so the clock of a fight doesn't run out over it. */
+    hear({ game }) { if (game.players) game.isHeard = true },
+    /** Plays a number. Returns the next screen, or null when the one it was typed for is gone by now. */
+    async play(chat, sender, text, input = this.isInput(chat, sender, text)) {
+      if (!input) return null
+      const { game } = input, found = gameFor(chat, sender), index = Number(text.trim()) - 1
+      if (game.players) game.isHeard = false
+      if (found?.game !== game || shown.get(game) !== input.page || index >= found.count) return null
+      turnPage(game)
+      return found.play(index)
     },
     /** Starts, or goes on where someone left off. */
     async open(chat, sender, who, mode) {
-      const person = personOf(sender)
-      await ready(saveOf(chat, person))
-      const p = (saves[chat] ??= {})[person] ??= { chat, name: '', place: 'home', home: 'home', money: 2000, items: { ball: 5, potion: 2 }, party: [], box: [], caught: [], beaten: [], pending: [], battle: null, mode: 'start', runs: 0 }
+      // As long as there's a fight or a trade with a friend, numbers are for that one.
+      const duel = gameOf(duels, chat, sender), trade = gameOf(trades, chat, sender)
+      if (duel) return { text: duelScreen(duel, [LINES.pokeFirst]).text }
+      if (trade) return { text: tradeScreen(chat, trade, LINES.pokeFirst).text }
+      await ready(saveOf(chat, sender))
+      const p = saveOf(chat, sender) ?? ((saves[chat] ??= {})[personOf(sender)] = { chat, name: '', place: 'home', home: 'home', money: 2000, items: { ball: 5, potion: 2 }, party: [], box: [], caught: [], beaten: [], pending: [], battle: null, mode: 'start', runs: 0 })
       p.name = cleanName(who)
-      p.ids = sender
+      p.ids = [...new Set([...p.ids ?? [], ...sender])]
       p.open = now()
-      if (!p.battle && p.party.length) p.mode = mode === 'team' && !p.pending.length ? 'team' : 'place'
+      mend(p)
+      if (!p.battle && p.party.length) p.mode = mode === 'team' && !p.pending.some(({ move }) => move) ? 'team' : 'place'
       p.visited ??= visitedBefore(p)
+      turnPage(p)
       store.save()
       await ready(p)
       warm(p)
       return draw(p)
     },
     close(chat, sender) {
-      const p = saveOf(chat, personOf(sender))
+      const p = saveOf(chat, sender)
       if (p) { p.open = 0; store.save() }
     },
-    hasTeam: (chat, person) => Boolean(saveOf(chat, person)?.party.length),
+    hasTeam: (chat, ids) => Boolean(saveOf(chat, ids)?.party.length),
+    /** Deletes a journey. Whatever was going on with a friend ends with it, and what's returned says so. */
     reset(chat, sender) {
-      if (saves[chat]) delete saves[chat][personOf(sender)]
+      const over = this.giveUp(chat, sender)
+      for (const [key, { ids }] of Object.entries(saves[chat] ?? {})) if (isSame(ids, sender)) delete saves[chat][key]
       store.save()
+      return over
     },
     progress(chat, ids) {
-      const p = saveOf(chat, personOf(ids))
+      const p = saveOf(chat, ids)
       return { badges: p ? badgesOf(p) : 0, dex: p?.caught.length ?? 0 }
     },
     /** Everyone who plays, best first. */
@@ -547,41 +604,45 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       .sort((a, b) => b.badges - a.badges || b.level - a.level || b.caught - a.caught),
 
     isBusy: chat => duels.has(chat) || trades.has(chat),
-    invite(chat, from, to, who, kind = 'battle') { invites.set(`${chat} ${to}`, { kind, from: personOf(from), ids: from, name: cleanName(who), at: now() }) },
+    /** Asks someone for a fight or a trade. It takes the place of what they were asked before. */
+    invite(chat, from, to, who, kind = 'battle') {
+      invites = [...invites.filter(each => now() - each.at <= INVITE_MS && !(each.chat === chat && isSame(each.to, to))), { chat, kind, from, to, name: cleanName(who), at: now() }]
+    },
     /** Begins the fight or the trade someone was invited to. Teams are copies at one level, so it's about the team and saves stay as they are. */
     async accept(chat, sender, who) {
-      const person = personOf(sender), key = `${chat} ${person}`, invite = invites.get(key)
-      invites.delete(key)
-      if (!invite || now() - invite.at > INVITE_MS || this.isBusy(chat) || !this.hasTeam(chat, invite.from) || !this.hasTeam(chat, person)) return null
+      const invite = invites.find(each => each.chat === chat && now() - each.at <= INVITE_MS && isSame(each.to, sender))
+      if (!invite || !this.hasTeam(chat, invite.from) || !this.hasTeam(chat, sender)) return null
+      // What has to wait for something else doesn't use up the invitation.
+      if (this.isBusy(chat)) return { text: LINES.pokeBusy }
+      const sides = [{ ids: invite.from, name: invite.name }, { ids: sender, name: cleanName(who) }]
       if (invite.kind === 'trade') {
-        const sides = [{ person: invite.from, ids: invite.ids, name: invite.name }, { person, ids: sender, name: cleanName(who) }]
         // A fight or a move that still has to be learned belongs to one of the team, so that comes first.
-        const tied = sides.find(side => { const p = saveOf(chat, side.person); return p.battle || p.pending.length })
+        const tied = sides.find(({ ids }) => { const p = saveOf(chat, ids); return p.battle || p.pending.some(({ move }) => move) })
         if (tied) return { text: LINES.pokeTied(tied.name) }
-        for (const side of sides) await ready(saveOf(chat, side.person))
+      }
+      for (const { ids } of sides) await ready(saveOf(chat, ids))
+      invites = invites.filter(each => each !== invite)
+      if (invite.kind === 'trade') {
         const trade = { players: sides, step: 0, count: 0 }
         trades.set(chat, trade)
         watchTrade(chat, trade)
         return { text: tradeScreen(chat, trade).text }
       }
-      const player = async (id, ids, called) => {
-        const p = saveOf(chat, id)
-        await ready(p)
-        const mons = p.party.map(mon => ({ ...mon, level: DUEL_LEVEL, moves: [...mon.moves] }))
+      const players = sides.map(side => {
+        const mons = saveOf(chat, side.ids).party.map(mon => ({ ...mon, level: DUEL_LEVEL, moves: [...mon.moves] }))
         mons.forEach(heal)
-        return { person: id, ids, name: called, mons, at: 0, side: freshSide() }
-      }
-      const players = [await player(invite.from, invite.ids, invite.name), await player(person, sender, cleanName(who))]
+        return { ...side, mons, at: 0, side: freshSide() }
+      })
       const duel = { players, turn: speedOf(data, duelSide(players[0])) >= speedOf(data, duelSide(players[1])) ? 0 : 1, count: 0 }
       duels.set(chat, duel)
-      watch(chat, duel)
+      watchDuel(chat, duel)
       return { text: duelScreen(duel, [`everyone fights at level ${DUEL_LEVEL}. the faster one starts`]).text }
     },
     giveUp(chat, sender) {
-      const person = personOf(sender), duel = duelOf(chat, person)
-      if (tradeOf(chat, person)) { trades.delete(chat); return LINES.pokeTradeOff }
+      const duel = gameOf(duels, chat, sender)
+      if (gameOf(trades, chat, sender)) { trades.delete(chat); return LINES.pokeTradeOff }
       if (!duel) return ''
-      const loser = duel.players.find(player => player.person === person)
+      const loser = duel.players.find(({ ids }) => isSame(ids, sender))
       return endDuel(chat, duel.players.find(player => player !== loser), loser)
     }
   }
@@ -593,6 +654,8 @@ export function pokeCommands({ request, args, chatId, send, say, chat, poke }) {
   return {
     async poke() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
+      // Numbers typed on the bot's own phone look like its own messages, so nobody could play from there.
+      if (sender.some(id => chat.me?.includes(id))) return say(LINES.ownNumber)
       const word = args.replace(/@\S+/g, ' ').trim().toLowerCase()
       const show = view => chat.show(view)
       try {
@@ -606,9 +669,9 @@ export function pokeCommands({ request, args, chatId, send, say, chat, poke }) {
           if (!other) return await say(LINES.pokeWithHow(word))
           if (other.some(id => sender.includes(id))) return await say(LINES.pokeSelf(word))
           if (poke.isBusy(chatId)) return await say(LINES.pokeBusy)
-          if (!poke.hasTeam(chatId, personOf(sender))) return await say(LINES.pokeNoTeam)
-          if (!poke.hasTeam(chatId, personOf(other))) return await say(LINES.pokeTheyNoTeam)
-          poke.invite(chatId, sender, personOf(other), name, word)
+          if (!poke.hasTeam(chatId, sender)) return await say(LINES.pokeNoTeam)
+          if (!poke.hasTeam(chatId, other)) return await say(LINES.pokeTheyNoTeam)
+          poke.invite(chatId, sender, other, name, word)
           return await send({ text: LINES.pokeInvite(tag(other[0]), cleanName(name), word), mentions: [other[0]] })
         }
         if (word === 'accept') {
@@ -620,13 +683,13 @@ export function pokeCommands({ request, args, chatId, send, say, chat, poke }) {
           if (!over) poke.close(chatId, sender)
           return await say(over || LINES.pokeClosed)
         }
-        if (word === 'reset yes') { poke.reset(chatId, sender); return await say(LINES.pokeReset) }
+        if (word === 'reset yes') return await say([poke.reset(chatId, sender), LINES.pokeReset].filter(Boolean).join('\n'))
         if (word === 'reset') return await say(LINES.pokeResetSure)
         if (word && word !== 'team' && word !== 'start') return await say(LINES.pokeHelp)
         await show(await poke.open(chatId, sender, name, word))
       } catch (error) {
         console.error('Poke failed:', error.message)
-        await say(LINES.pokeOffline)
+        await say(error.isLoading ? LINES.pokeLoading : LINES.pokeOffline)
       }
     }
   }

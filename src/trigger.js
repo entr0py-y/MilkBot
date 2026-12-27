@@ -1,6 +1,7 @@
 import { jidNormalizedUser, normalizeMessageContent, proto } from 'baileys'
 import { FOR_ADMINS, readCommand, readUnknown } from './commands.js'
 import { isAudioDocument } from './lossless.js'
+import { isPdfDocument } from './pdf.js'
 
 const MEDIA = { imageMessage: 'image', stickerMessage: 'sticker', videoMessage: 'video', audioMessage: 'audio' }
 
@@ -27,7 +28,7 @@ export const userIds = (...jids) => [...new Set(jids.filter(Boolean).map(jidNorm
 export function readMessage(message) {
   const content = normalizeMessageContent(message) ?? {}
   const key = Object.keys(MEDIA).find(name => content[name])
-  const doc = !key && content.documentMessage && isAudioDocument(content.documentMessage) ? content.documentMessage : null
+  const doc = !key && content.documentMessage && (isAudioDocument(content.documentMessage) || isPdfDocument(content.documentMessage)) ? content.documentMessage : null
   const body = key ? content[key] : doc ?? content.extendedTextMessage
   const media = key && !isViewOnce(message, body)
     ? { kind: MEDIA[key], mimetype: body.mimetype ?? '', bytes: Number(body.fileLength ?? 0), message: content }
@@ -144,7 +145,10 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     unknown,
     sender,
     // Who a command like /kick is about: the people tagged, or the author of the message it replies to.
-    targets: mentions.some(id => !mine.includes(id)) ? mentions.filter(id => !mine.includes(id)) : quotedAuthor.filter(id => !mine.includes(id)),
+    // "/kick @bot" isn't about the message it replies to. "@bot /kick" is.
+    targets: mentions.some(id => !mine.includes(id)) ? mentions.filter(id => !mine.includes(id)) : mentioned && /^\s*\/\w+\s+@/.test(text) ? [] : quotedAuthor.filter(id => !mine.includes(id)),
+    // Whether a command is about the bot itself, like "/ship @Bo @Bot". A tag in front of it only calls the bot.
+    tagsMe: mentioned && /^\s*\//.test(text),
     quotedAuthor,
     quotedKey: context?.stanzaId && context.quotedMessage
       ? { remoteJid: chat, id: context.stanzaId, fromMe: quotedAuthor.some(id => mine.includes(id)) || isBotMessage(context.stanzaId), participant: context.participant }

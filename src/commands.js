@@ -3,12 +3,13 @@ import { bombCommands } from './bomb.js'
 import { cardCommands } from './cardgame.js'
 import { loreCommands } from './lore.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
-import { makePdf } from './pdf.js'
+import { cleanPdfName, compressPdf, isPdfDocument, makePdf } from './pdf.js'
+import { formatSize, parseResize, readQrCode, resizeImage } from './tools.js'
 import { pokeCommands } from './poke.js'
 import { playCommands, personOf } from './play.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
-import { audioMimeOf, cleanFileName } from './lossless.js'
-import { toAlac, toFlac, toOpus, toPicture } from './media.js'
+import { audioMimeOf, cleanFileName, isAudioDocument } from './lossless.js'
+import { toAlac, toFlac, toModelImage, toOpus, toPicture } from './media.js'
 import { isVariant } from './songs.js'
 import { suggest } from './suggest.js'
 import { LINES } from './voice.js'
@@ -16,11 +17,13 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', newyear: 'newyear', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
-export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language'])
+export const FOR_ADMINS = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'recap'])
+/** The ones that do something to people, and don't depend on what the bot said before. */
+export const MODERATION = new Set(['add', 'kick', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
@@ -76,8 +79,8 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
-  const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, readQr = readQrCode, postSticker }) {
+  const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
 
@@ -88,15 +91,18 @@ export async function runCommand({ command: { name, word = name, args }, request
   /** Runs a mod command after every check: an admin or the owner asked, it's a group, the bot is an admin, and the targets are fair game. */
   const moderate = async ({ needsTargets = true, sparesAdmins = false }, act) => {
     if (!chat.isGroup) return say(LINES.groupsOnly)
-    const group = await chat.group()
+    const group = await chat.group({ isFresh: true })
     if (!isOwner && !group.isAdmin(sender)) return say(LINES.adminsOnly)
-    if (needsTargets && !targets.length) return say(LINES.modWho(word))
-    if (targets.length > MAX_TARGETS && needsTargets) return say(LINES.tooMany)
+    // Only the tags right behind the command. Later ones are part of the reason, and without any it's about the message it replies to.
+    const tagged = args.match(/^(?:@\w+|[\s,&+]|and\b|aur\b)+/i)?.[0].match(/(?<=@)\w+/g) ?? [], named = targets.filter(id => tagged.includes(id.split('@')[0]))
+    const about = named.length || args.startsWith('@') ? named : targets.length && quotedKey && !quotedKey.fromMe ? quotedAuthor : targets
+    if (needsTargets && !about.length) return say(LINES.modWho(word))
+    if (about.length > MAX_TARGETS && needsTargets) return say(LINES.tooMany)
     if (!group.botIsAdmin) return say(LINES.needAdminMod)
     if (!needsTargets) return act()
-    for (const id of targets) {
+    for (const id of about) {
       const member = group.find(id)
-      const text = !member ? LINES.notHere(tag(id)) : !isOwner && group.isBoss(id) ? LINES.notTheBoss : sparesAdmins && group.isAdmin([id]) ? LINES.isAdmin(tag(id)) : await act(member, tag(id))
+      const text = !member ? LINES.notHere(tag(id)) : (!isOwner || sparesAdmins) && group.isBoss(id) ? LINES.notTheBoss : sparesAdmins && group.isAdmin([id]) ? LINES.isAdmin(tag(id)) : await act(member, tag(id), group.people?.find(ids => ids.includes(member)) ?? [member])
       await send({ text, mentions: [id] })
     }
   }
@@ -109,13 +115,13 @@ export async function runCommand({ command: { name, word = name, args }, request
     ...bombCommands({ request, args, chatId, say, chat, bomb, act }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
-    kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
-      const text = await change('remove', LINES.kicked)(member, who)
-      state.clearWarnings(chatId, member)
-      return text
+    kick: () => moderate({ sparesAdmins: true }, async (member, who, ids) => {
+      if (await chat.changeMember(member, 'remove') !== '200') return LINES.refused(who)
+      state.clearWarnings(chatId, ids)
+      return LINES.kicked(who)
     }),
     add: () => moderate({ needsTargets: false }, async () => {
-      const typed = args.replace(/\D/g, '')
+      const typed = (args.match(/\+?\d[\d\s().-]*/)?.[0] ?? '').replace(/\D/g, '').replace(/^0+/, '')
       // A bare 10 digit mobile number is taken as Indian.
       const number = /^[6-9]\d{9}$/.test(typed) ? `91${typed}` : typed
       if (number.length < 8 || number.length > 15) return say(LINES.addHow)
@@ -125,8 +131,8 @@ export async function runCommand({ command: { name, word = name, args }, request
       await say((LINES.added[status] ?? LINES.added.other)(`+${number}`))
     }),
     // A third warning never kicks by itself. That stays a person's call.
-    warn: () => moderate({ sparesAdmins: true }, async (member, who) => LINES.warned(who, state.warn(chatId, member))),
-    unwarn: () => moderate({}, async (member, who) => { state.clearWarnings(chatId, member); return LINES.unwarned(who) }),
+    warn: () => moderate({ sparesAdmins: true }, async (member, who, ids) => LINES.warned(who, state.warn(chatId, ids))),
+    unwarn: () => moderate({}, async (member, who, ids) => { state.clearWarnings(chatId, ids); return LINES.unwarned(who) }),
     promote: () => moderate({}, change('promote', LINES.promoted)),
     demote: () => moderate({}, change('demote', LINES.demoted)),
     mute: () => moderate({ needsTargets: false }, async () => { await chat.setMuted(true); await say(LINES.muted) }),
@@ -140,7 +146,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       await sendPost({ url: link })
     },
     async audio() {
-      const heard = attachments.find(({ kind }) => kind === 'audio' || kind === 'video' || kind === 'document')
+      const heard = attachments.find(item => item.kind === 'audio' || item.kind === 'video' || (item.kind === 'document' && isAudioDocument(item)))
       if (!heard && !link) return say(LINES.noAudio)
       const data = heard ? await load(heard) : (await fetchPost(link)).find(({ kind }) => kind === 'video')?.data
       if (!data) return say(LINES.noAudio)
@@ -161,10 +167,67 @@ export async function runCommand({ command: { name, word = name, args }, request
         photos.collect(chatId, person)
         return say(LINES.pdfHow)
       }
-      const name = (/^done$/i.test(args) ? '' : args).replace(/\.pdf$/i, '').replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').replace(/^[ .]+/, '').slice(0, 60).trim() || 'photos'
+      const name = cleanPdfName(/^done$/i.test(args) ? '' : args) || 'photos'
       const document = await makePdf(pictures.map(picture => () => load(picture)), name)
       if (!quoted) photos.used(chatId, person, pictures)
       await send({ document, fileName: `${name}.pdf`, mimetype: 'application/pdf', caption: LINES.pdfDone(pictures.length) })
+    },
+    /** Sends back a PDF with a new filename, without touching what's inside. */
+    async rename() {
+      const pdf = attachments.find(item => item.kind === 'document' && isPdfDocument(item))
+      if (!pdf) return say(LINES.renameHow)
+      const name = cleanPdfName(args)
+      if (!name) return say(LINES.renameName)
+      const document = await load(pdf)
+      await send({ document, fileName: `${name}.pdf`, mimetype: 'application/pdf' })
+    },
+    /** Shrinks embedded JPEGs in a PDF, or compresses a photo as a JPEG document. */
+    async compress() {
+      const pdf = attachments.find(item => item.kind === 'document' && isPdfDocument(item))
+      if (pdf) {
+        const result = await compressPdf(await load(pdf))
+        if (result.reason === 'locked') return say(LINES.compressLocked)
+        if (result.reason === 'alreadySmall') return say(LINES.compressSmall)
+        const base = cleanPdfName(pdf.fileName) || 'compressed'
+        return send({ document: result.data, fileName: `${base}.pdf`, mimetype: 'application/pdf', caption: `${formatSize(result.bytes)} (was ${formatSize(result.originalBytes)})` })
+      }
+      const pic = attachments.find(({ kind }) => kind === 'image')
+      if (!pic) return say(LINES.compressHow)
+      const result = await resizeImage(await load(pic), { maxSide: 1600 }, { quality: 72 })
+      if (result.bytes >= result.originalBytes * 0.95) return say(LINES.compressSmall)
+      await send({ document: result.data, fileName: 'compressed.jpg', mimetype: 'image/jpeg', caption: `${result.width}×${result.height} · ${formatSize(result.bytes)} (was ${formatSize(result.originalBytes)})` })
+    },
+    /** Resizes a photo to dimensions (800x600 / 1080) or a target file size (200kb / 1mb). */
+    async resize() {
+      const pic = attachments.find(({ kind }) => kind === 'image' || kind === 'sticker')
+      if (!pic) return say(LINES.resizeHow)
+      const spec = parseResize(args)
+      if (!spec) return say(LINES.resizeBad)
+      const result = await resizeImage(await load(pic), spec)
+      await send({ document: result.data, fileName: 'resized.jpg', mimetype: 'image/jpeg', caption: `${result.width}×${result.height} · ${formatSize(result.bytes)} (was ${formatSize(result.originalBytes)})` })
+    },
+    /** Reads visible text out of a photo or sticker. */
+    async ocr() {
+      const pic = attachments.find(({ kind }) => kind === 'image' || kind === 'sticker')
+      if (!pic) return say(LINES.ocrHow)
+      const image = await toModelImage(await load(pic))
+      const text = (await readText({ image, mimeType: 'image/jpeg' }))?.trim()
+      await say(text ? text.slice(0, 4000) : LINES.ocrEmpty)
+    },
+    /** Decodes a QR code from a photo or sticker. */
+    async readqr() {
+      const pic = attachments.find(({ kind }) => kind === 'image' || kind === 'sticker')
+      if (!pic) return say(LINES.readQrHow)
+      const found = await readQr(await load(pic))
+      await say(found ? found.slice(0, 4000) : LINES.readQrEmpty)
+    },
+    /** Turns a voice note, audio file, or video into text. */
+    async transcribe() {
+      const heard = attachments.find(item => item.kind === 'audio' || item.kind === 'video' || (item.kind === 'document' && isAudioDocument(item)))
+      if (!heard) return say(LINES.transcribeHow)
+      const audio = await toOpus(await load(heard), { max: 300 })
+      const text = (await transcribe({ audio }))?.trim()
+      await say(text ? text.slice(0, 4000) : LINES.transcribeEmpty)
     },
     async qr() {
       const text = args || quotedText.trim()
@@ -172,7 +235,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (Buffer.byteLength(text) > MAX_QR_BYTES) return say(LINES.qrLong)
       await send({ image: await qrPicture(text) })
     },
-    song: () => findAndSend('song'),
+    song: () => songs ? findAndSend('song') : say(LINES.inDevelopment),
     sound: () => findAndSend('meme'),
     async image() {
       const sticker = attachments.find(({ kind }) => kind === 'sticker')
@@ -182,6 +245,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     async poll() {
       const [question, ...options] = args.split('|').map(part => part.trim()).filter(Boolean)
       if (new Set(options).size < 2) return say(LINES.pollHow)
+      if (new Set(options).size > 12) return say(LINES.pollMax)
       await sendPoll({ question, options })
     },
     async pick() {
@@ -194,7 +258,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       const tags = picked.map(tag)
       const who = tags.length > 1 ? `${tags.slice(0, -1).join(', ')} and ${tags.at(-1)}` : tags[0]
       const lines = picked.length > 1 ? LINES.pickedMany : LINES.pickedOne
-      await send({ text: oneOf(lines)({ count: picked.length, what, who }), mentions: picked })
+      await send({ text: oneOf(lines)({ count: picked.length, what, who }), mentions: [...picked, ...targets] })
     },
     async delete() {
       const count = Math.min(Number(args.match(/^\d+$/)?.[0] ?? 0), MAX_DELETE)
@@ -217,7 +281,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (!chat.isGroup) return say(LINES.groupsOnly)
       if (!isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.adminsOnly)
       // WhatsApp's own @all: one tag that notifies everyone, instead of a wall of names.
-      await send({ text: args ? `@all ${args}` : '@all', mentionAll: true })
+      await send({ text: args ? `@all ${args}` : '@all', mentionAll: true, ...(targets.length && { mentions: targets }) })
     },
     /** Anyone can choose for their own private chat. In a group it changes things for everyone, so it takes an admin. */
     async language() {
@@ -236,6 +300,10 @@ export async function runCommand({ command: { name, word = name, args }, request
     ping: () => say(LINES.ping),
     update: () => forOwner(() => chat.update(say)),
     backup: () => forOwner(() => chat.sendBackup()),
+    health: () => forOwner(async () => {
+      await say(LINES.healthWait)
+      await say(await chat.health())
+    }),
     /** What the group would get at midnight, without tagging anyone. */
     async newyear() {
       if (!isOwner) return say(LINES.ownerOnly)
@@ -263,7 +331,9 @@ export async function runCommand({ command: { name, word = name, args }, request
   /** A whole song from the Internet Archive, or the audio it replies to, as FLAC or ALAC. */
   async function sendLossless(format) {
     const extension = format === 'flac' ? 'flac' : 'm4a', convert = format === 'flac' ? toFlac : toAlac
-    const heard = attachments.find(({ kind }) => kind === 'audio' || kind === 'video' || kind === 'document')
+    const heard = attachments.find(item => item.kind === 'audio' || item.kind === 'video' || (item.kind === 'document' && isAudioDocument(item)))
+    // Converting what someone already has works either way.
+    if (!heard && !songs) return say(LINES.inDevelopment)
     if (!heard && !args) return say(LINES.flacHow(format))
     const post = (document, title, caption) => send({ document, fileName: cleanFileName(title, extension), mimetype: audioMimeOf(extension), caption })
 

@@ -21,6 +21,8 @@ export function createAfk({ state, now = Date.now }) {
     if (!gone.length) return ''
     const lines = []
     const self = gone.find(({ ids }) => ids.some(id => sender.includes(id)))
+    // Whatever comes next is news again.
+    if (self) told.delete(`${chat} ${self.ids[0]}`)
     // Changing the reason isn't coming back.
     if (self && command !== 'afk') {
       state.clearAfk(chat, sender)

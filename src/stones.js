@@ -63,7 +63,16 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
   const { data } = store
   let changed = false
 
-  const playerOf = (chat, ids) => data[chat]?.find(player => player.ids.some(id => ids.includes(id)))
+  const playerOf = (chat, ids) => {
+    const [player, ...others] = (data[chat] ?? []).filter(player => player.ids.some(id => ids.includes(id)))
+    // The same person, seen under one id first and under the other one later.
+    for (const other of others) {
+      for (const [what, amount] of Object.entries(other.counts)) player.counts[what] = (player.counts[what] ?? 0) + amount
+      Object.assign(player, { name: player.name || other.name, have: { ...other.have, ...player.have }, ids: [...new Set([...player.ids, ...other.ids])] })
+      data[chat].splice(data[chat].indexOf(other), 1)
+    }
+    return player
+  }
   function open(chat, ids, name) {
     let player = playerOf(chat, ids)
     if (!player) (data[chat] ??= []).push(player = { ids: [], name: '', counts: {}, have: {} })
@@ -82,7 +91,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     const player = open(chat, ids, name), fresh = reached.filter(stone => !player.have[stone.name])
     for (const stone of fresh) player.have[stone.name] = today() || 'yes'
     if (!player.have[LAST.name] && Object.keys(player.have).length >= others) { player.have[LAST.name] = today() || 'yes'; fresh.push(LAST) }
-    if (fresh.length) { store.save(); earned(chat, player.name || name, fresh) }
+    if (fresh.length) { store.save(); earned(chat, player.name || name, fresh, player.ids) }
     return fresh
   }
 
@@ -103,7 +112,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
       now.all = Object.keys(have).filter(name => name !== LAST.name).length
       return STONES.map(stone => ({ ...stone, has: Boolean(have[stone.name]), at: Math.min(now[stone.needs] ?? 0, stone === LAST ? others : stone.goal), goal: stone === LAST ? others : stone.goal }))
     },
-    owners: (chat, name) => (data[chat] ?? []).filter(({ have }) => have[name]).map(player => player.name || 'someone'),
+    owners: (chat, name, people) => (data[chat] ?? []).filter(({ ids, have }) => have[name] && (!people || people.some(each => each.some(id => ids.includes(id))))).map(player => player.name || 'someone'),
     ranking: chat => (data[chat] ?? []).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
     save() { if (changed) { store.save(); changed = false } }
   }

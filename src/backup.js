@@ -30,15 +30,29 @@ export function createBackup({ data = DATA_DIR, now = Date.now } = {}) {
   }
 }
 
+/** What the newest daily copy has for a file, as { day, data }. Null when there's none. */
+export function lastCopy(file) {
+  const data = path.dirname(file), part = Object.keys(PARTS).find(key => PARTS[key] === path.basename(file))
+  for (const name of part ? createBackup({ data }).list().reverse() : []) {
+    try {
+      const found = JSON.parse(readFileSync(path.join(data, 'backups', name), 'utf8'))[part]
+      if (found) return { day: name.slice(7, 17), data: found }
+    } catch { /* That one can't be read either. */ }
+  }
+  return null
+}
+
 /** Puts a backup back. The bot has to be off, or it would write over it. What was there is kept next to it. */
 export function restoreBackup(file, data = DATA_DIR) {
   const backup = JSON.parse(readFileSync(file, 'utf8'))
   if (!backup.made || !Array.isArray(backup.state?.groups) || !Array.isArray(backup.state?.users)) throw new Error('That is not a backup of this bot.')
   const restored = Object.entries(PARTS).filter(([part]) => backup[part])
-  for (const [part, name] of restored) {
-    const target = path.join(data, name)
-    if (existsSync(target)) renameSync(target, `${target}.before-restore`)
-    writeFileSync(target, JSON.stringify(backup[part], null, 2), { mode: 0o600 })
+  for (const [part, name] of restored) writeFileSync(path.join(data, `${name}.tmp`), JSON.stringify(backup[part], null, 2), { mode: 0o600 })
+  for (const [, name] of restored) {
+    const target = path.join(data, name), aside = `${target}.before-restore`
+    // Restoring twice must not throw away what was there before the first time.
+    if (existsSync(target)) renameSync(target, existsSync(aside) ? `${aside}-${Date.now()}` : aside)
+    renameSync(`${target}.tmp`, target)
   }
   return { made: backup.made, parts: restored.map(([part]) => part) }
 }

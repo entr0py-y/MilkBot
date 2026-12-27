@@ -185,7 +185,8 @@ test('readMessage exposes audio documents and ignores non-audio or view-once doc
   assert.equal(docMsg.media.kind, 'document')
   assert.equal(docMsg.media.fileName, 'song.flac')
 
-  assert.equal(readMessage({ documentMessage: { mimetype: 'application/pdf', fileName: 'notes.pdf' } }).media, null)
+  assert.equal(readMessage({ documentMessage: { mimetype: 'application/pdf', fileName: 'notes.pdf' } }).media.kind, 'document')
+  assert.equal(readMessage({ documentMessage: { mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', fileName: 'notes.docx' } }).media, null)
   assert.equal(readMessage({ viewOnceMessageV2: { message: { documentMessage: { mimetype: 'audio/flac', fileName: 'x.flac' } } } }).media, null)
 })
 
@@ -195,6 +196,7 @@ test('/flac and /alac search, convert, handle errors, and stay off Gemini', asyn
   const track = { identifier: 'moon', title: 'Moonlight Sonata', artist: 'Beethoven', album: 'Sonatas', bytes: 30e6, license: 'Public Domain', url: 'https://archive.org/download/moon/m.flac', sourceUrl: 'https://archive.org/details/moon' }
   const sent = []
   const handle = createBot({
+    songs: true,
     gemini: { chat: async () => { throw new Error('the AI was asked') } },
     state: { isOpen: () => false },
     findFlac: async query => query === 'missing' ? null : track,
@@ -251,7 +253,7 @@ test('/flac and /alac search, convert, handle errors, and stay off Gemini', asyn
 test('/flac works in the background, one at a time, and says when it went wrong', async () => {
   const sent = [], jobs = []
   let busy = false, fail = true
-  const handle = createBot({ gemini: {}, state: { isOpen: () => false }, findFlac: async () => ({ title: 'A', artist: 'B', bytes: 1e6 }), fetchFlac: async () => { if (fail) throw new Error('That track could not be downloaded right now.'); return Buffer.from('fLaC') } })
+  const handle = createBot({ songs: true, gemini: {}, state: { isOpen: () => false }, findFlac: async () => ({ title: 'A', artist: 'B', bytes: 1e6 }), fetchFlac: async () => { if (fail) throw new Error('That track could not be downloaded right now.'); return Buffer.from('fLaC') } })
   const ask = prompt => handle({ chatId: 'c', chat: { isGroup: true, inBackground: work => { if (busy) return false; jobs.push(work); return true } }, request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['a@lid'], quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
   await ask('/flac a')
   // The command is done right away, so nobody else in the chat has to wait.

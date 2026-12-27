@@ -16,6 +16,8 @@ function clock() {
   world.later = (act, ms) => { world.timers.push({ at: world.time + ms, act }) }
   world.wait = async ms => {
     const end = world.time + ms
+    // Sending takes a moment too.
+    await new Promise(resolve => setImmediate(resolve))
     for (;;) {
       const next = world.timers.filter(({ at }) => at <= end).sort((x, y) => x.at - y.at)[0]
       if (!next) break
@@ -150,6 +152,24 @@ test('bomb: an answer just in time gives the next one a fair chance', async () =
   assert.match(last(), /@b blew up/)
 })
 
+test('bomb: it waits for its own message when that has to wait in line', async () => {
+  const world = clock(), sent = [], out = []
+  let isSlow = false
+  const bomb = createBomb({ say: (_, { text }) => { sent.push(text); return isSlow ? new Promise(resolve => out.push(resolve)) : Promise.resolve({ key: { id: 'x' } }) }, pay: () => 0, random: () => 0, later: world.later, now: () => world.time })
+  bomb.open('g', a, 'A'); bomb.play('g', b, 'B', 'in'); bomb.go('g')
+  await world.wait(15_000)
+  isSlow = true
+  bomb.play('g', a, 'A', 'kenya')
+  await world.wait(40_000)
+  assert.match(sent.at(-1), /@b,/)
+  isSlow = false
+  for (const done of out) done()
+  // Now they know, and get the usual moment.
+  await world.wait(3000)
+  assert.match(sent.at(-1), /@b,/)
+  await world.wait(2000)
+  assert.match(sent.at(-1), /@b blew up/)
+})
 test('bomb: against the bot, until someone wins', async () => {
   let seed = 7
   const { bomb, sent, last, play, world, paid } = bombSetup(n => { seed = (seed * 16807) % 2147483647; return seed % n })

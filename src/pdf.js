@@ -1,5 +1,13 @@
 import sharp from 'sharp'
 
+/** Whether a WhatsApp document is a PDF. */
+export const isPdfDocument = ({ mimetype = '', fileName = '' } = {}) =>
+  mimetype.split(';')[0].trim().toLowerCase() === 'application/pdf' || /\.pdf$/i.test(fileName.trim())
+
+/** Safe PDF filename without the extension. Empty when nothing usable is left. */
+export const cleanPdfName = raw =>
+  String(raw ?? '').replace(/\.pdf$/i, '').replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').replace(/^[ .]+/, '').slice(0, 60).trim()
+
 // A4 in points, which is what PDF measures in.
 const SHORT = 595, LONG = 842, MARGIN = 14
 
@@ -49,4 +57,96 @@ export async function makePdf(photos, title = 'photos') {
   const table = at
   write(Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root ${catalog} /Info ${info} >>\nstartxref\n${table}\n%%EOF\n`))
   return Buffer.concat(parts)
+}
+
+/**
+ * Re-compresses embedded JPEG images inside a classic, unlocked PDF and rebuilds its xref table.
+ * Returns { data, originalBytes, bytes } when smaller, or { reason: 'locked' | 'alreadySmall' }.
+ */
+export async function compressPdf(input, { maxSide = 1400, quality = 62 } = {}) {
+  const originalBytes = input.length
+  const text = input.toString('latin1')
+  if (!text.startsWith('%PDF-')) return { reason: 'locked' }
+  if (/\/(?:Encrypt|ByteRange|ObjStm)\b|\/Type\s*\/XRef\b/.test(text)) return { reason: 'locked' }
+
+  const headerEnd = text.search(/\b\d+\s+\d+\s+obj\b/)
+  const xrefAt = text.lastIndexOf('\nxref')
+  const trailerAt = text.lastIndexOf('trailer')
+  const rootMatch = /\/Root\s+(\d+\s+\d+\s+R)/.exec(text.slice(Math.max(0, trailerAt)))
+  if (headerEnd < 0 || xrefAt < 0 || trailerAt < 0 || !rootMatch) return { reason: 'locked' }
+  const infoMatch = /\/Info\s+(\d+\s+\d+\s+R)/.exec(text.slice(trailerAt))
+
+  // Parse classic top-level objects without disturbing binary streams.
+  const objects = new Map()
+  let pos = headerEnd
+  while (pos < xrefAt) {
+    const start = /(\d+)\s+(\d+)\s+obj\s*/g
+    start.lastIndex = pos
+    const match = start.exec(text)
+    if (!match || match.index >= xrefAt) break
+    const id = Number(match[1]), gen = Number(match[2])
+    const bodyStart = match.index + match[0].length
+    const endIdx = text.indexOf('endobj', bodyStart)
+    if (endIdx < 0 || endIdx > xrefAt) return { reason: 'locked' }
+    objects.set(id, { id, gen, body: input.subarray(bodyStart, endIdx) })
+    pos = endIdx + 6
+  }
+  if (!objects.size) return { reason: 'locked' }
+
+  let changed = 0
+  for (const entry of objects.values()) {
+    const raw = entry.body.toString('latin1')
+    const streamMatch = /\bstream(?:\r\n|\n)/.exec(raw)
+    if (!streamMatch) continue
+    const dict = raw.slice(0, streamMatch.index)
+    if (!/\/Subtype\s*\/Image\b/.test(dict) || !/\/Filter\s*\/DCTDecode\b/.test(dict)) continue
+    if (/\/Filter\s*\[|\/SMask\b|\/Mask\b|\/DeviceCMYK\b|\/Indexed\b/.test(dict)) continue
+    const lengthMatch = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(dict)
+    if (!lengthMatch) continue
+    const declaredLen = Number(lengthMatch[1])
+    const dataStart = streamMatch.index + streamMatch[0].length
+    if (dataStart + declaredLen > entry.body.length) continue
+    const jpeg = entry.body.subarray(dataStart, dataStart + declaredLen)
+    const afterStream = entry.body.subarray(dataStart + declaredLen)
+    const isGray = /\/DeviceGray\b/.test(dict)
+    const isRgb = /\/DeviceRGB\b/.test(dict)
+    if (!isGray && !isRgb) continue
+    try {
+      let pipeline = sharp(jpeg).resize(maxSide, maxSide, { fit: 'inside', withoutEnlargement: true })
+      pipeline = isGray ? pipeline.greyscale() : pipeline.toColourspace('srgb')
+      const { data: smaller, info } = await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer({ resolveWithObject: true })
+      if (smaller.length >= jpeg.length * 0.95) continue
+      const newDict = dict
+        .replace(/\/Length\s+\d+\b/, `/Length ${smaller.length}`)
+        .replace(/\/Width\s+\d+\b/, `/Width ${info.width}`)
+        .replace(/\/Height\s+\d+\b/, `/Height ${info.height}`)
+      entry.body = Buffer.concat([Buffer.from(newDict, 'latin1'), Buffer.from('stream\n', 'latin1'), smaller, afterStream.length ? afterStream : Buffer.from('\nendstream\n', 'latin1')])
+      changed++
+    } catch { /* Keep the original image stream if sharp can't decode it. */ }
+  }
+
+  if (!changed) return { reason: 'alreadySmall' }
+  const maxId = Math.max(...objects.keys())
+  const header = input.subarray(0, headerEnd)
+  const parts = [header]
+  let at = header.length
+  const offsets = new Map()
+  const write = buf => { parts.push(buf); at += buf.length }
+  const ordered = [...objects.values()].sort((a, b) => a.id - b.id)
+  for (const { id, gen, body } of ordered) {
+    offsets.set(id, { offset: at, gen })
+    write(Buffer.from(`${id} ${gen} obj\n`, 'latin1'))
+    write(body)
+    if (body.length && body[body.length - 1] !== 0x0a) write(Buffer.from('\n', 'latin1'))
+    write(Buffer.from('endobj\n', 'latin1'))
+  }
+  const tableAt = at
+  const rows = ['0000000000 65535 f \n']
+  for (let i = 1; i <= maxId; i++) {
+    const found = offsets.get(i)
+    rows.push(found ? `${String(found.offset).padStart(10, '0')} ${String(found.gen).padStart(5, '0')} n \n` : '0000000000 65535 f \n')
+  }
+  write(Buffer.from(`xref\n0 ${maxId + 1}\n${rows.join('')}trailer\n<< /Size ${maxId + 1} /Root ${rootMatch[1]}${infoMatch ? ` /Info ${infoMatch[1]}` : ''} >>\nstartxref\n${tableAt}\n%%EOF\n`, 'latin1'))
+  const data = Buffer.concat(parts)
+  return data.length < originalBytes * 0.95 ? { data, originalBytes, bytes: data.length } : { reason: 'alreadySmall' }
 }

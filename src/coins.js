@@ -9,7 +9,17 @@ export const GAME_LIMIT = 200
 /** Play money, separate for every group. It can't be bought or cashed in. A wallet belongs to all of a person's ids. */
 export function createCoins(file = path.join(DATA_DIR, 'coins.json')) {
   const { data: groups, save } = openStore(file)
-  const find = (group, ids) => groups[group]?.find(wallet => wallet.ids.some(id => ids.includes(id)))
+  const find = (group, ids) => {
+    const [wallet, ...others] = (groups[group] ?? []).filter(wallet => wallet.ids.some(id => ids.includes(id)))
+    // Seen under one id first and under the other one later, someone has two. What everyone starts with only counts once.
+    for (const other of others) {
+      const coins = Math.max(0, wallet.coins + other.coins - START)
+      if (other.games && other.games.day === wallet.games?.day) wallet.games.won += other.games.won
+      Object.assign(wallet, { ...other, ...wallet, coins, ids: [...new Set([...wallet.ids, ...other.ids])] })
+      groups[group].splice(groups[group].indexOf(other), 1)
+    }
+    return wallet
+  }
   const open = (group, ids) => {
     let wallet = find(group, ids)
     if (!wallet) (groups[group] ??= []).push(wallet = { ids: [], coins: START })

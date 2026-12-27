@@ -93,6 +93,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
 
     async flag() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
+      if (isStop) return say(flags.isOn(chatId) ? LINES.flagOn : LINES.flagNone)
       if (flags.isOn(chatId)) return say(LINES.flagOn)
       if (busy('act')) return say(LINES.finishFirst('act'))
       const later = text => send({ text }, { quote: false }).catch(error => console.error('Could not finish a flag game:', error.message))
@@ -102,6 +103,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     },
 
     whosaid: inGroup(async ({ group }) => {
+      if (isStop) return say(whoSaid.isOn(chatId) ? LINES.whoOn : LINES.whoNone)
       if (whoSaid.isOn(chatId)) return say(LINES.whoOn)
       const other = busy('hangman', 'wyr', 'act')
       if (other) return say(LINES.finishFirst(other))
@@ -213,8 +215,10 @@ export function playFlag({ flags, coins, chatId, sender, name, text, mark = () =
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
   if (out) return LINES.flagOut(who)
   if (!country) return ''
+  const earned = coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))
+  // After the coins, because they can earn a stone too.
   mark(chatId, sender, who, 'flags')
-  return LINES.flagWon(country, LINES.earned(who, coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))))
+  return LINES.flagWon(country, LINES.earned(who, earned))
 }
 
 /** Plays a guess in /whosaid. Returns what to say and the message it's about, `wrong` for a wrong one, or null when it's over. */
