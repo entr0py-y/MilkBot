@@ -74,7 +74,10 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     if (request.unknown) return send({ text: LINES.didYouMean(suggestionsFor(request.unknown, isOwner)) })
 
     const command = prompt.toLowerCase()
-    if (command === 'help' || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) return send({ text: help(isOwner) })
+    if (command === 'help' || command.startsWith('help ') || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) {
+      const topic = request.command?.name === 'help' ? request.command.args : command.replace(/^help\s*/i, '')
+      return send({ text: help(isOwner, topic) })
+    }
     if (isOwner && (command === 'everyone on' || command === 'everyone off')) {
       if (chat && !chat.isGroup) return send({ text: LINES.groupsOnly })
       const open = command.endsWith('on')

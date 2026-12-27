@@ -222,7 +222,9 @@ test('a group keeps its language, and old groups default to english', async () =
 test('/help is answered in any chat', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'none' })
   await ask([], '/help')
-  assert.match(sent[0].text, /\/download/)
+  assert.match(sent[0].text, /\/help tools/)
+  await ask([], '/help media')
+  assert.match(sent[1].text, /\/download/)
 })
 test('the last 4 exchanges go back as they were, older ones shortened, and never too many', async () => {
   const seen = [], histories = new Map()
@@ -800,13 +802,25 @@ test('delete and tagall respect who is an admin', async () => {
   await outsider.run('/delete', theirs)
   assert.equal(outsider.removed.length, 0)
 })
-test('help shows owner commands only to the owner, in lines that fit a phone', async () => {
+test('help shows a category menu, keeps owner commands private, and fits a phone', async () => {
   const { run } = commandSetup()
-  const friend = (await run('/help'))[0].text, owner = (await run('/help', { isOwner: true }))[0].text
-  assert.doesNotMatch(friend, /register/)
-  assert.match(friend, /remove @someone/)
-  assert.match(owner, /register weebmode/)
-  for (const line of owner.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+  const friendMenu = (await run('/help'))[0].text, ownerMenu = (await run('/help', { isOwner: true }))[0].text
+  assert.match(friendMenu, /\/help tools/)
+  assert.doesNotMatch(friendMenu, /\/help owner/)
+  assert.match(ownerMenu, /\/help owner/)
+  assert.doesNotMatch((await run('/help owner'))[0].text, /register weebmode/)
+  assert.match((await run('/help owner', { isOwner: true }))[0].text, /register weebmode/)
+  assert.match((await run('/help tools'))[0].text, /\/compress/)
+  assert.match((await run('/help pdf'))[0].text, /\/rename/)
+  assert.match((await run('/help admin'))[0].text, /\/remove @someone/)
+  assert.match((await run('/help banana'))[0].text, /no category called "banana"/)
+  assert.match((await run('help games'))[0].text, /\/hangman/)
+  const allFriend = (await run('/help all'))[0].text, allOwner = (await run('/help all', { isOwner: true }))[0].text
+  assert.doesNotMatch(allFriend, /register/)
+  assert.match(allOwner, /register weebmode/)
+  for (const page of [friendMenu, ownerMenu, allOwner]) {
+    for (const line of page.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+  }
 })
 test('info shows the settings of this chat, and nothing about how it works', async () => {
   const sent = []

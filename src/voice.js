@@ -89,129 +89,251 @@ What you do:
 - Joke freely, but no sexual content, nothing that sexualises or degrades a real person, no hate, and no putting words in a real person's mouth in a way that could pass as genuine.`
 
 const SONG_HELP = config.songs
-  ? `\`/song blinding lights\` clip + full song link
-\`/flac hallelujah\` whole song if free to share
-\`/alac\` same in alac. or reply to any audio`
-  : `\`/song\` in development 🚧
-\`/flac\` reply to audio, get it as flac
-\`/alac\` same as alac`
+  ? `\`/song name\`
+  plays a clip + full song link
+\`/flac name\`
+  whole song (free-to-share ones)
+\`/alac name\`
+  same, in apple lossless format`
+  : `\`/song\`
+  in development 🚧
+\`/flac\`
+  reply to audio, get it as flac
+\`/alac\`
+  reply to audio, get it as alac`
 
-const HELP = `*🎨 STICKERS*
-\`/sticker\` reply to a pic or video
-\`/sticker MONDAY\` with text on it
-\`/image\` sticker back to pic
+const HELP_PAGES = {
+  tools: `*🧰 TOOLS*
+\`/pdf\`
+  send photos, then /pdf makes one file
+\`/pdf physics notes\`
+  same, with a custom file name
+\`/rename new name\`
+  reply to a pdf to change its name
+\`/compress\`
+  reply to a pdf or photo to shrink it
+\`/resize 200kb\`
+  shrink a photo under that size
+\`/resize 800x600\`
+  change a photo's width and height
+\`/ocr\`
+  copies text out of a photo
+\`/qr link or text\`
+  turns text or a link into a qr code
+\`/readqr\`
+  reads what's inside a qr photo
+\`/transcribe\`
+  turns a voice note or video into text`,
 
-*🎬 MEDIA*
-\`/download\` link to pics or video
-\`/audio\` video to sound
-\`/pdf\` your last photos as one pdf
-\`/pdf physics notes\` with a name
-\`/rename new name\` reply to a pdf to rename it
-\`/compress\` shrink a pdf or photo
-\`/resize 200kb\` resize a photo (or \`800x600\`)
-\`/ocr\` read text from a photo
-\`/readqr\` scan a qr code from a photo
-\`/transcribe\` voice note to text
-\`/qr\` any link or text to a qr code
-\`/sound vine boom\` meme sounds
+  media: `*🎬 MEDIA & STICKERS*
+\`/sticker\`
+  reply to a photo or video
+\`/sticker MONDAY\`
+  makes a sticker with text on it
+\`/image\`
+  turns a sticker back into a photo
+\`/download link\`
+  saves photos or video from a link
+\`/audio\`
+  reply to a video to get its sound
+\`/sound vine boom\`
+  sends a meme sound effect
 ${SONG_HELP}
 
-*🎲 FUN*
-\`/quote\` reply to a text, get it as a picture
-\`/quote sticker\` or as a sticker
-\`/ship @a @b\` love score
-\`/couple\` couple of the day
-\`/lore\` reply to save a legendary message
-\`/lore\` alone brings back a random one
-\`/top\` who yaps the most
-\`/recap\` the week, also every sunday 8 pm
-\`/afk sleeping\` i tell whoever tags you
-\`/pick 3 clowns\` tags 3 random people
+> you can also say "sticker with vine boom"`,
 
-*🃏 HERO CARDS*
-\`/card\` pictures of all your cards
-\`/deck\` show off your best 6
-\`/pack\` 3 cards for 200 coins
-\`/card help\` trades, fights, market
-\`/claim spiderman\` name the hero, get the card
+  fun: `*🎲 FUN & CHAT*
+\`/quote\`
+  reply to a text to make a quote pic
+\`/quote sticker\`
+  same, sent as a sticker
+\`/ship @a @b\`
+  checks their love score
+\`/couple\`
+  picks the couple of the day
+\`/lore\`
+  reply to save a legendary message
+\`/lore\`
+  alone shows a random saved one
+\`/top\`
+  who talks the most this week
+\`/recap\`
+  weekly summary (also sundays 8 pm)
+\`/afk sleeping\`
+  i tell anyone who tags you
+\`/pick 3 clowns\`
+  tags 3 random people in the group
+\`/poll question | a | b\`
+  starts a group poll
+\`/info\`
+  shows my settings in this chat
+\`/ping\`
+  checks if i'm awake`,
 
-*💎 STONES*
-\`/stones\` what you've earned so far
-\`/stones list\` how to get each one
-\`/stones top\` who has the most
+  games: `*🎮 GAMES & COINS*
+\`/hangman\`
+  word game, just text letters to guess
+\`/flag\`
+  guess the country flag first to win
+\`/whosaid\`
+  guess who sent an old message
+\`/bomb\` or \`/fuse\`
+  name things before the bomb blows
+\`/bomb me\`
+  same game, but against me
+\`/act\`
+  act out a movie using only emojis
+\`/wyr\`
+  friends guess what you'd pick
+\`/daily\`
+  free coins every day (streak bonus)
+\`/bet 50\` or \`/bet all\`
+  gamble your coins
+\`/rob @someone\`
+  try stealing coins (can backfire)
+\`/coins\`
+  shows your coin balance
+\`/rich\`
+  shows the richest people
+\`/rules\`
+  explains all games and coin limits`,
 
-*🎮 POKE*
-\`/poke\` your own journey, text the numbers
-\`/poke team\` picture of your team
-\`/poke battle @someone\` fight a friend
-\`/poke trade @someone\` swap one each
-\`/poke help\` the rest
+  cards: `*🃏 HERO CARDS & STONES*
+\`/card\`
+  shows pictures of all your cards
+\`/deck\`
+  shows off your best 6 cards
+\`/pack\`
+  buys 3 random cards for 200 coins
+\`/claim spiderman\`
+  name the dropped hero to win it
+\`/card help\`
+  trades, fights and the card market
+\`/stones\`
+  shows the stones you've earned
+\`/stones list\`
+  shows how to unlock each stone
+\`/stones top\`
+  shows who has the most stones`,
 
-*🪙 GAMES & COINS*
-\`/hangman\` just text letters to guess
-\`/flag\` name the country first
-\`/whosaid\` guess who wrote an old message
-\`/bomb\` or \`/fuse\` name things before it blows
-\`/bomb me\` same, but against me
-\`/act\` act out a movie with only emojis
-\`/wyr\` friends guess what you'd pick
-\`/daily\` free coins, more on a streak
-\`/bet 50\` or \`all\`
-\`/rob @someone\` can backfire
-\`/coins\` what you have
-\`/rich\` leaderboard
-\`/rules\` how games and coins work
+  poke: `*⚡ POKE*
+\`/poke\`
+  play your journey by texting numbers
+\`/poke team\`
+  shows a picture of your team
+\`/poke battle @someone\`
+  challenge a friend to a fight
+\`/poke trade @someone\`
+  swap one pokemon each
+\`/poke help\`
+  shows all other poke commands`,
 
-*👥 GROUP*
-\`/poll goa or manali? | goa | manali\`
-\`/delete\` reply to a message
-\`/delete 5\` my last 5 messages
-\`/tagall\` admins only
-\`/info\` my settings here
+  admin: `*🔨 GROUP ADMINS*
+\`/add 9876543210\`
+  adds that number to the group
+\`/remove @someone\`
+  kicks them out of the group
+\`/warn @someone\`
+  gives them a warning (3 max)
+\`/unwarn @someone\`
+  clears their warnings
+\`/promote @someone\`
+  makes them a group admin
+\`/demote @someone\`
+  removes their admin role
+\`/mute\`
+  only admins can message
+\`/unmute\`
+  lets everyone message again
+\`/tagall\`
+  tags everyone in the group
+\`/delete\`
+  reply to a message to delete it
+\`/delete 5\`
+  deletes my last 5 messages
+\`/language hinglish\`
+  switches chat to hinglish or english
+\`/language off\`
+  resets language back to english
+> reply to someone instead of tagging
+> make me admin for mod commands`
+}
 
-*🔨 GROUP ADMINS*
-\`/add 9876543210\` adds that number
-\`/remove @someone\` kicks them out
-\`/warn @someone\` counts warnings
-\`/unwarn @someone\` clears them
-\`/promote @someone\` makes admin
-\`/demote @someone\` removes admin
-\`/mute\` only admins can text
-\`/unmute\` everyone can again
-> or reply to their message. i need to be admin
+const OWNER_HELP = `*👑 OWNER SETUP (only you)*
+\`/register\`
+  turns me on in this group
+\`/register hinglish\`
+  same, in hinglish (or english)
+\`/register weebmode=on\`
+  turns anime stickers on or off
+\`/r card\`
+  turns hero cards on (\`off\` stops it)
+\`/register @someone\`
+  lets that person use me
+\`/register @all\`
+  lets everyone in this group use me
+\`/unregister\`
+  turns me off here
+\`/unregister hinglish\`
+  just resets the language
+\`/unregister weebmode\`
+  just turns off anime stickers
+\`/registered\`
+  lists who and where i work
+\`/update\`
+  updates me from github (dm only)
+\`/backup\`
+  saves coins, settings & lore (dm)
+\`/health\`
+  checks if everything works (dm)
+\`/recap off\`
+  stops recaps and new year here
+\`/newyear\`
+  previews the midnight message
+> tag me: everyone on/off, forget`
 
-*🗣️ LANGUAGE*
-\`/language hinglish\` or \`english\`
-\`/language off\` back to english
-> in groups only admins can change it
+const HELP_ALIASES = {
+  tool: 'tools', pdf: 'tools', pdfs: 'tools', file: 'tools', files: 'tools', util: 'tools', utils: 'tools', utility: 'tools',
+  sticker: 'media', stickers: 'media', music: 'media', song: 'media', songs: 'media', sound: 'media', sounds: 'media', audio: 'media',
+  social: 'fun', chat: 'fun', group: 'fun', groups: 'fun', lang: 'fun', language: 'fun',
+  game: 'games', coin: 'games', coins: 'games', play: 'games',
+  card: 'cards', hero: 'cards', heroes: 'cards', stone: 'cards', stones: 'cards',
+  pokemon: 'poke',
+  admins: 'admin', mod: 'admin', moderation: 'admin',
+  setup: 'owner', bot: 'owner', system: 'owner',
+  full: 'all'
+}
 
-*💬 OR JUST TALK*
-> tag me, reply to me or dm me
-> send a sticker, get one back
-> "sticker with vine boom"`
+const helpMenu = isOwner => [
+  '*📖 COMMANDS*',
+  'pick a category:',
+  '',
+  '`/help tools` pdfs, photos, qr & voice',
+  '`/help media` stickers, reels & audio',
+  '`/help fun` quotes, lore, polls & chat',
+  '`/help games` mini games & coins',
+  '`/help cards` hero cards & stones',
+  '`/help poke` pokemon journey & fights',
+  '`/help admin` group tools & moderation',
+  ...(isOwner ? ['`/help owner` setup, updates & health'] : []),
+  '',
+  '`/help all` shows everything at once',
+  '> tag me, reply to me, or dm to chat'
+].join('\n')
 
-const OWNER_HELP = `*👑 SETUP (only you)*
-\`/register\` i talk in this group
-\`/register hinglish\` or \`english\`
-\`/register weebmode=on\` or \`off\`
-\`/r card\` hero cards here, \`/r card off\`
-\`/register @someone\` lets them in
-\`/register @all\` lets this group in
-\`/unregister\` i go quiet here
-\`/unregister hinglish\` just the language
-\`/unregister weebmode\` just the stickers
-\`/registered\` who and where
-
-\`/update\` new version from github, in dms
-\`/backup\` coins, settings and lore, in dms
-\`/health\` check if everything works, in dms
-\`/recap off\` no recap or new year here
-\`/newyear\` see what comes at midnight
-
-> tag me with: everyone on, everyone off, forget`
-
-/** The setup commands are only shown to the owner. */
-export const help = isOwner => isOwner ? `${HELP}\n\n${OWNER_HELP}` : HELP
+/** Category-wise help. Owner setup commands are only shown to the owner. */
+export function help(isOwner = false, rawTopic = '') {
+  const clean = String(rawTopic ?? '').trim().toLowerCase().replace(/^\/+/, '').split(/\s+/)[0] ?? ''
+  if (!clean) return helpMenu(isOwner)
+  const topic = HELP_ALIASES[clean] ?? clean
+  if (topic === 'all') {
+    const pages = [...Object.values(HELP_PAGES), ...(isOwner ? [OWNER_HELP] : [])]
+    return pages.join('\n\n')
+  }
+  if (topic === 'owner') return isOwner ? OWNER_HELP : helpMenu(false)
+  if (Object.hasOwn(HELP_PAGES, topic)) return HELP_PAGES[topic]
+  return `no category called "${clean.slice(0, 20)}".\n\n${helpMenu(isOwner)}`
+}
 
 /** Coins someone won, or why there are none. */
 const plus = (who, coins) => coins ? `${who} +${coins} 🪙` : `${who} already hit today's max, so no coins`
