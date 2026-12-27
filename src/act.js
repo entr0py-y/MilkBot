@@ -46,7 +46,7 @@ const OBSCURE = new Set(HEROES.filter(({ stars }) => stars < 3).map(({ name }) =
  * to name it wins. The lists are the ones /bomb uses, so there's no AI. `say(chat, text)` sends something, and `pay(chat, ids, amount)` returns
  * how many coins someone really got.
  */
-export function createAct({ say, pay, random = randomInt, later = setTimeout, now = Date.now }) {
+export function createAct({ say, pay, mark = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
   const games = new Map()
   const used = new Map()
   /** Who was acting last in each group, and until when. */
@@ -131,6 +131,7 @@ export function createAct({ say, pay, random = randomInt, later = setTimeout, no
       if (!this.isGuess(chat, ids, text)) return null
       const game = games.get(chat)
       end(chat)
+      mark(chat, ids, name, 'actWins')
       return LINES.actWon(game.secret, name, pay(chat, ids, ACT_PRIZE), game.name, pay(chat, game.ids, ACT_PRIZE))
     },
     /** Whether a text gives it away. */

@@ -4,6 +4,13 @@ const HINT_MS = 20_000
 const END_MS = 45_000
 const REMEMBER = 60
 const MAX_WRONG = 3
+export const RACE_ROUNDS = 15
+export const RACE_PRIZES = [120, 70, 40]
+export const RACE_PARTICIPATION = 15
+const RACE_JOIN_MS = 30_000
+const RACE_HINT_MS = 10_000
+const RACE_ROUND_MS = 22_000
+const RACE_GAP_MS = 1800
 
 // Code, name, then other names people use. Chad and Monaco are left out: nobody can tell them from Romania and Indonesia.
 const COUNTRIES = `IN india,bharat|PK pakistan|BD bangladesh|LK sri lanka|NP nepal|BT bhutan|MV maldives|AF afghanistan|CN china|JP japan|KR south korea,korea|KP north korea|MN mongolia
@@ -47,9 +54,10 @@ export function asksForAnswer(text) {
     /^(?:so |ok |bro |bhai )?(?:what|whats|which|kya|konsa|kaunsa)(?: one)?(?: is| was| hai)? ?(?:it|this|that|ye|yeh|hai)?(?: hai| bro| bhai)?$/.test(said)
 }
 
-/** Name the country, first one wins. One flag at a time per chat. */
+/** Name the country, first one wins. Supports single flags and 15-flag reaction races. */
 export function createFlags({ pick = list => list[randomInt(list.length)], later = setTimeout } = {}) {
   const games = new Map()
+  const races = new Map()
   const used = new Map()
 
   const matches = (names, text) => {
@@ -58,12 +66,51 @@ export function createFlags({ pick = list => list[randomInt(list.length)], later
     return names.includes(said) || (!known.has(said) && said.length >= 6 && names.some(name => name.length >= 6 && almost(name, said)))
   }
 
+  const activeNames = chat => games.get(chat)?.names ?? races.get(chat)?.current?.names ?? null
+  const pickCountry = exclude => {
+    const pool = COUNTRIES.filter(({ code }) => !exclude.includes(code))
+    return pick(pool.length ? pool : COUNTRIES)
+  }
+
+  function finishRace(chat, race) {
+    if (races.get(chat) !== race) return
+    races.delete(chat)
+    race.phase = 'done'
+    const ranked = [...race.players.values()].sort((a, b) => b.score - a.score || a.lastAt - b.lastAt)
+    race.finish(ranked)
+  }
+
+  function nextRaceRound(chat, race) {
+    if (races.get(chat) !== race || race.phase === 'done') return
+    if (race.round >= race.rounds) return finishRace(chat, race)
+    race.phase = 'playing'
+    race.round++
+    const { code, names } = pickCountry(race.used)
+    race.used.push(code)
+    const current = { names, wrong: new Map() }
+    race.current = current
+    const round = race.round
+    const stillRound = act => () => { if (races.get(chat) === race && race.current === current) act() }
+    Promise.resolve(race.onRound({ flag: emoji(code), round, total: race.rounds })).catch(() => {})
+    later(stillRound(() => {
+      Promise.resolve(race.onHint(names[0].replace(/\B[a-z]/g, '_').split('').join(' '), round, race.rounds)).catch(() => {})
+    }), RACE_HINT_MS).unref?.()
+    later(stillRound(() => {
+      race.current = null
+      race.phase = 'between'
+      Promise.resolve(race.onTimeout(names[0], round, race.rounds)).catch(() => {})
+      later(() => nextRaceRound(chat, race), RACE_GAP_MS)?.unref?.()
+    }), RACE_ROUND_MS).unref?.()
+  }
+
   return {
-    isOn: chat => games.has(chat),
+    isOn: chat => games.has(chat) || races.has(chat),
+    isRaceOn: chat => races.has(chat),
+    isRaceStarter: (chat, ids) => Boolean(races.get(chat)?.starter.some(id => ids.includes(id))),
     /** Returns the flag. `hint` and `end` are called later, unless someone got it by then. */
     start(chat, { hint, end }) {
       const recent = used.get(chat) ?? []
-      const { code, names } = pick(COUNTRIES.filter(({ code }) => !recent.includes(code)))
+      const { code, names } = pickCountry(recent)
       used.set(chat, [...recent, code].slice(-REMEMBER))
       const game = { names, wrong: new Map() }
       games.set(chat, game)
@@ -72,21 +119,89 @@ export function createFlags({ pick = list => list[randomInt(list.length)], later
       later(stillOn(() => { games.delete(chat); end(names[0]) }), END_MS).unref?.()
       return emoji(code)
     },
+    /** Opens a 15-flag race lobby where people join by reacting to the lobby message. */
+    async startRace(chat, { starter = [], rounds = RACE_ROUNDS, openLobby, onEmpty, onBegin, onRound, onHint, onTimeout, finish }) {
+      const race = {
+        phase: 'lobby', starter, rounds, messageId: null, players: new Map(),
+        round: 0, used: [], current: null, scoreOrder: 0,
+        onRound, onHint, onTimeout, finish
+      }
+      races.set(chat, race)
+      const sent = await openLobby()
+      if (races.get(chat) !== race) return
+      race.messageId = sent?.key?.id ?? null
+      later(() => {
+        if (races.get(chat) !== race || race.phase !== 'lobby') return
+        if (!race.players.size) { races.delete(chat); Promise.resolve(onEmpty()).catch(() => {}); return }
+        Promise.resolve(onBegin([...race.players.values()])).catch(() => {})
+        later(() => nextRaceRound(chat, race), RACE_GAP_MS)?.unref?.()
+      }, RACE_JOIN_MS)?.unref?.()
+    },
+    /** Records or removes a player when someone reacts to the race lobby message. */
+    reacted(chat, ids, name, messageId, emojiText) {
+      const race = races.get(chat)
+      if (!race || race.phase !== 'lobby' || !race.messageId || messageId !== race.messageId) return false
+      const key = ids.find(id => id.endsWith('@lid')) ?? ids[0]
+      if (!key) return false
+      if (!emojiText) race.players.delete(key)
+      else race.players.set(key, { ids, name: name || 'player', score: 0, lastAt: 0 })
+      return true
+    },
+    /** Stops an active race and returns true if there was one. */
+    stopRace(chat) {
+      const race = races.get(chat)
+      if (!race) return false
+      race.phase = 'done'
+      race.current = null
+      races.delete(chat)
+      return true
+    },
     /** Ends the game without a winner and returns the country. */
     giveUp(chat) {
+      const race = races.get(chat)
+      if (race?.current) {
+        const name = race.current.names[0]
+        race.current = null
+        race.phase = 'between'
+        later(() => nextRaceRound(chat, race), RACE_GAP_MS)?.unref?.()
+        return name
+      }
       const name = games.get(chat)?.names[0]
       games.delete(chat)
       return name
     },
     /** Whether a text gives the current answer away. */
-    isSpoiled: (chat, text) => Boolean(games.get(chat)?.names.some(name => name !== 'us' && ` ${clean(text)} `.includes(` ${name} `))),
+    isSpoiled: (chat, text) => Boolean(activeNames(chat)?.some(name => name !== 'us' && ` ${clean(text)} `.includes(` ${name} `))),
     /** Any country counts as a guess. Everything else is just people talking. */
-    isGuess: (chat, text) => games.has(chat) && (known.has(clean(text)) || matches(games.get(chat).names, text)),
+    isGuess: (chat, text) => {
+      const names = activeNames(chat)
+      return Boolean(names && (known.has(clean(text)) || matches(names, text)))
+    },
     /**
-     * Plays a guess. Returns { country } for the winner, { out: true } once when someone has used up their wrong answers,
+     * Plays a guess. Returns { country } for a round/game winner, { out: true } once when someone has used up their wrong answers,
      * and null when there is nothing to say.
      */
     guess(chat, person, text) {
+      const race = races.get(chat)
+      if (race) {
+        if (race.phase !== 'playing' || !race.current) return null
+        const player = race.players.get(person)
+        if (!player) return null
+        const current = race.current
+        const wrong = current.wrong.get(person) ?? 0
+        if (wrong >= MAX_WRONG) return null
+        if (!matches(current.names, text)) {
+          current.wrong.set(person, wrong + 1)
+          return wrong + 1 === MAX_WRONG ? { out: true } : null
+        }
+        const country = current.names[0]
+        race.current = null
+        race.phase = 'between'
+        player.score++
+        player.lastAt = ++race.scoreOrder
+        later(() => nextRaceRound(chat, race), RACE_GAP_MS)?.unref?.()
+        return { country, isRace: true, round: race.round, total: race.rounds, score: player.score }
+      }
       const game = games.get(chat)
       const wrong = game?.wrong.get(person) ?? 0
       if (!game || wrong >= MAX_WRONG) return null

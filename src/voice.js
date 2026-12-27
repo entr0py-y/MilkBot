@@ -202,7 +202,9 @@ ${SONG_HELP}
 \`/hangman\`
   word game, just text letters to guess
 \`/flag\`
-  guess the country flag first to win
+  15-flag race — react to join
+\`/flag quick\`
+  one quick flag round
 \`/whosaid\`
   guess who sent an old message
 \`/bomb\` or \`/fuse\`
@@ -223,6 +225,8 @@ ${SONG_HELP}
   shows your coin balance
 \`/rich\`
   shows the richest people
+\`/wins\`
+  all-game win leaderboard
 \`/rules\`
   explains all games and coin limits`,
 
@@ -586,6 +590,25 @@ export const LINES = {
   whoNone: 'nothing to stop. /whosaid starts one',
   flagOver: name => `time's up, it was *${name}*. geography teachers are crying`,
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
+  flagRaceLobby: (rounds, prizes) => [
+    `*FLAG RACE — ${rounds} flags*`,
+    'react to this message to join (30s)',
+    `1st +${prizes[0]} 🪙 · 2nd +${prizes[1]} 🪙 · 3rd +${prizes[2]} 🪙`
+  ].join('\n'),
+  flagRaceEmpty: 'nobody reacted, flag race cancelled',
+  flagRaceBegin: (names, rounds) => `game on (${names.join(', ')}). ${rounds} flags coming up`,
+  flagRaceRound: (flag, round, total) => `*${round}/${total}*\n${flag}`,
+  flagRaceHint: (letters, round, total) => `hint (${round}/${total}): ${letters}`,
+  flagRacePoint: (country, who, score, round, total) => `*${country}* — ${who} gets a point (${score} total) [${round}/${total}]`,
+  flagRaceTimeout: (country, round, total) => `time's up (${round}/${total}): *${country}*`,
+  flagRaceStopped: 'flag race stopped',
+  flagRaceDone: rows => {
+    const medals = ['🥇', '🥈', '🥉']
+    const lines = rows.map((r, i) => `${medals[i] ?? `${i + 1}.`} ${r.name} — *${r.score}*${r.paid ? ` (+${r.paid} 🪙)` : ''}`)
+    return ['*🏁 FLAG RACE OVER*', ...lines].join('\n')
+  },
+  winsTitle: '*🏆 ALL-GAME WINNERS*',
+  winsEmpty: 'no game wins yet. play a game first',
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
   bombLobby: ({ names, seconds, most, open, withBot }) => `*💣 BOMB*\n\ni name a category. whoever holds the bomb names one thing from it and passes it on. nobody knows when it blows. 2 ❤️ each\n\n${open ? `text *in* to join, ${seconds} seconds. up to ${most} people${withBot ? '' : "\nor reply *you join too* and i'm in"}\n\n` : ''}*in:* ${names.join(', ')}${open ? '' : `\n${names.length} playing, no more joining`}`,

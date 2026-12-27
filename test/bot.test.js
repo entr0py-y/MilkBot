@@ -1429,7 +1429,7 @@ test('flag takes the first right answer, forgives a typo, and gives up by itself
   const timers = [], sent = [], coins = createCoins(path.join(dir, 'flag.coins'))
   let code = 'ZM'
   const flags = createFlags({ pick: list => list.find(country => country.code === code) ?? list[0], later: act => { timers.push(act); return {} } })
-  const start = () => { sent.length = timers.length = 0; const send = async content => { sent.push(content.text) }; return playCommands({ request: { sender: ['a@lid'] }, args: '', chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true }, coins, flags }).flag() }
+  const start = () => { sent.length = timers.length = 0; const send = async content => { sent.push(content.text) }; return playCommands({ request: { sender: ['a@lid'] }, args: 'quick', chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true }, coins, flags }).flag() }
   const win = (id, text) => playFlag({ flags, coins, chatId: 'g', sender: [id], name: 'Bo', text })
   await start()
   assert.deepEqual(sent, [LINES.flagStart(FLAG_PRIZE), '🇿🇲'])
@@ -1494,8 +1494,11 @@ test('stop ends only what is there to end', async () => {
   const run = async (name, args) => { sent.length = 0; await playCommands({ request: { sender: ['a@lid'] }, args, chatId: 'g', send: async ({ text }) => { sent.push(text) }, say, chat: { isGroup: true, group: async () => ({ people: [['a@lid']] }) }, flags, whoSaid: { isOn: () => false } })[name](); return sent }
   assert.deepEqual(await run('flag', 'stop'), [LINES.flagNone])
   assert.deepEqual(await run('whosaid', 'stop'), [LINES.whoNone])
-  assert.equal((await run('flag', '')).length, 2)
+  assert.equal((await run('flag', 'quick')).length, 2)
   assert.deepEqual(await run('flag', 'stop'), [LINES.flagOn])
+  flags.giveUp('g')
+  assert.equal((await run('flag', '')).length, 1)
+  assert.deepEqual(await run('flag', 'stop'), [LINES.flagRaceStopped])
 })
 test('the bot does not solve hangman for anyone', async () => {
   const sent = [], hangman = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') })

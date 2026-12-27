@@ -89,11 +89,12 @@ const pay = (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())
 const lore = createLore({ store: openStore(path.join(DATA_DIR, 'lore.json')) })
 // Games against the clock have their own queue, so a slow answer to something else can't make anyone run out of time.
 const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }))
-const act = createAct({ say: sayInGame, pay })
+const act = createAct({ say: sayInGame, pay, mark: (...about) => mark(...about) })
 const wyr = createWyr({ say: sayInGame, pay })
 const bomb = createBomb({
   say: (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content)))),
   pay,
+  mark: (...about) => mark(...about),
   check: (category, answer) => gemini.isOne(category, answer)
 })
 const fuse = createFuse({
@@ -470,7 +471,7 @@ async function respond(message, request) {
     if (silenced && !(request.admin && owner.length)) return
     const jid = silenced ? owner[0] : chat
 
-    await timed('send', post(jid, content, !silenced && quote ? { quoted: message } : {}))
+    return timed('send', post(jid, content, !silenced && quote ? { quoted: message } : {}))
   }
   // What commands like /delete and /tagall need to know about, and do in, this chat.
   const chatTools = {
@@ -718,7 +719,9 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   }
   const reaction = normalizeMessageContent(message)?.reactionMessage
   if (reaction?.key?.id) {
-    fuse.reacted(chat, userIds(key.participant, key.participantAlt), reaction.key.id, reaction.text ?? '')
+    const reactor = userIds(key.participant, key.participantAlt)
+    fuse.reacted(chat, reactor, reaction.key.id, reaction.text ?? '')
+    flags.reacted(chat, reactor, cleanName(pushName), reaction.key.id, reaction.text ?? '')
     return false
   }
   const { text, media, context } = readMessage(message)
@@ -816,7 +819,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     return true
   }
   if (whoSaid.isGuess(chat, sender, said)) {
-    const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
+    const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
     if (played) inOrder(`bomb ${chat}`, () => played.wrong ? tell(chat, { react: { text: '❌', key } }) : reveal(chat, played.message, played.line))
     return true
   }

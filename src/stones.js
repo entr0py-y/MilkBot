@@ -114,6 +114,27 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     },
     owners: (chat, name, people) => (data[chat] ?? []).filter(({ ids, have }) => have[name] && (!people || people.some(each => each.some(id => ids.includes(id))))).map(player => player.name || 'someone'),
     ranking: chat => (data[chat] ?? []).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
+    /** Overall game-win leaderboard across flag races, hangman, whosaid, act, bomb, cards and poke. */
+    winsRanking(chat, limit = 10) {
+      const KEYS = [
+        ['flagWins', 'flag'],
+        ['words', 'hangman'],
+        ['whoWins', 'whosaid'],
+        ['actWins', 'act'],
+        ['bombWins', 'bomb'],
+        ['cardWins', 'cards'],
+        ['pokeWins', 'poke']
+      ]
+      return (data[chat] ?? []).map(({ name, ids, counts = {} }) => {
+        const games = {}
+        let total = 0
+        for (const [key, label] of KEYS) {
+          const n = counts[key] ?? 0
+          if (n > 0) { games[label] = n; total += n }
+        }
+        return { name: name || 'someone', ids, total, games }
+      }).filter(({ total }) => total > 0).sort((a, b) => b.total - a.total).slice(0, limit)
+    },
     save() { if (changed) { store.save(); changed = false } }
   }
 }

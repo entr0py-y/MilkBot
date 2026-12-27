@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { ACT_PRIZE, readKind } from './act.js'
 import { dayOf } from './activity.js'
 import { duration } from './afk.js'
+import { RACE_PARTICIPATION, RACE_PRIZES, RACE_ROUNDS } from './flags.js'
 import { oneOf, tag } from './fun.js'
 import { LINES } from './voice.js'
 
@@ -20,7 +21,7 @@ export const FLAG_PRIZE = 30
 export const WHO_PRIZE = 20
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, lore, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -93,14 +94,58 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
 
     async flag() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
-      if (isStop) return say(flags.isOn(chatId) ? LINES.flagOn : LINES.flagNone)
+      if (isStop) {
+        if (!flags.isOn(chatId)) return say(LINES.flagNone)
+        if (flags.isRaceOn?.(chatId)) {
+          if (!flags.isRaceStarter(chatId, sender) && !isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.hangNotYours)
+          flags.stopRace(chatId)
+          return say(LINES.flagRaceStopped)
+        }
+        return say(LINES.flagOn)
+      }
       if (flags.isOn(chatId)) return say(LINES.flagOn)
       if (busy('act')) return say(LINES.finishFirst('act'))
       const later = text => send({ text }, { quote: false }).catch(error => console.error('Could not finish a flag game:', error.message))
-      await say(LINES.flagStart(FLAG_PRIZE))
-      // On its own, WhatsApp shows the flag big.
-      await send({ text: flags.start(chatId, { hint: letters => later(LINES.flagHint(letters)), end: name => later(LINES.flagOver(name)) }) }, { quote: false })
+      if (/^quick$/i.test(args)) {
+        await say(LINES.flagStart(FLAG_PRIZE))
+        // On its own, WhatsApp shows the flag big.
+        return send({ text: flags.start(chatId, { hint: letters => later(LINES.flagHint(letters)), end: name => later(LINES.flagOver(name)) }) }, { quote: false })
+      }
+      const post = text => send({ text }, { quote: false }).catch(error => { console.error('Flag race send failed:', error.message); return null })
+      await flags.startRace(chatId, {
+        starter: sender,
+        rounds: RACE_ROUNDS,
+        openLobby: () => post(LINES.flagRaceLobby(RACE_ROUNDS, RACE_PRIZES)),
+        onEmpty: () => post(LINES.flagRaceEmpty),
+        onBegin: players => post(LINES.flagRaceBegin(players.map(p => p.name), RACE_ROUNDS)),
+        onRound: ({ flag, round, total }) => post(LINES.flagRaceRound(flag, round, total)),
+        onHint: (letters, round, total) => post(LINES.flagRaceHint(letters, round, total)),
+        onTimeout: (country, round, total) => post(LINES.flagRaceTimeout(country, round, total)),
+        finish: ranked => {
+          const day = dayOf(now())
+          const rows = ranked.map((player, index) => {
+            const prize = player.score > 0 ? (RACE_PRIZES[index] ?? RACE_PARTICIPATION) : 0
+            const paid = prize ? coins.earn(chatId, player.ids, prize, day).paid : 0
+            return { ...player, rank: index + 1, paid }
+          })
+          if (rows[0]?.score > 0) mark(chatId, rows[0].ids, rows[0].name, 'flagWins')
+          return post(LINES.flagRaceDone(rows))
+        }
+      })
     },
+
+    wins: inGroup(async () => {
+      const board = stones?.winsRanking?.(chatId, 10) ?? []
+      if (!board.length) return say(LINES.winsEmpty)
+      const mentions = []
+      const show = ({ ids, name }) => name || (mentions.push(ids[0]), tag(ids[0]))
+      const rows = board.map((entry, idx) => {
+        const medal = ['🥇', '🥈', '🥉'][idx] ?? `${idx + 1}.`
+        const parts = Object.entries(entry.games).map(([g, n]) => `${g} ${n}`).join(', ')
+        return `${medal} ${show(entry)} — *${entry.total}* win${entry.total === 1 ? '' : 's'}\n   _${parts}_`
+      })
+      await send({ text: [LINES.winsTitle, ...rows].join('\n'), mentions })
+    }),
 
     whosaid: inGroup(async ({ group }) => {
       if (isStop) return say(whoSaid.isOn(chatId) ? LINES.whoOn : LINES.whoNone)
@@ -211,22 +256,25 @@ export function playGuess({ hangman, coins, chatId, sender, name, text, mark = (
 
 /** Plays an answer to /flag. Returns what to say, which for a wrong one or a late one is nothing. */
 export function playFlag({ flags, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
-  const { country, out } = flags.guess(chatId, personOf(sender), text) ?? {}
+  const result = flags.guess(chatId, personOf(sender), text) ?? {}
+  const { country, out, isRace, round, total, score } = result
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
   if (out) return LINES.flagOut(who)
   if (!country) return ''
-  const earned = coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))
-  // After the coins, because they can earn a stone too.
+  // Count individual flags toward Compass/Atlas stones either way.
   mark(chatId, sender, who, 'flags')
+  if (isRace) return LINES.flagRacePoint(country, who, score, round, total)
+  const earned = coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))
   return LINES.flagWon(country, LINES.earned(who, earned))
 }
 
 /** Plays a guess in /whosaid. Returns what to say and the message it's about, `wrong` for a wrong one, or null when it's over. */
-export function playWho({ whoSaid, coins, chatId, sender, name, text, now = Date.now }) {
+export function playWho({ whoSaid, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
   const played = whoSaid.guess(chatId, sender, text)
   if (!played) return null
   if (played.result === 'wrong') return { wrong: true }
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
+  if (played.result === 'won') mark(chatId, sender, who, 'whoWins')
   const line = {
     over: () => LINES.whoAllWrong(played.name),
     told: () => LINES.whoTold(who),

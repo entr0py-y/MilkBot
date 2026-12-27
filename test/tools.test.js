@@ -6,13 +6,18 @@ import { test } from 'node:test'
 import sharp from 'sharp'
 import { fetchAnimeGif } from '../src/anime.js'
 import { createBot } from '../src/bot.js'
+import { createCoins } from '../src/coins.js'
 import { readCommand } from '../src/commands.js'
+import { createFlags } from '../src/flags.js'
 import { createGemini } from '../src/gemini.js'
 import { gifToMp4 } from '../src/media.js'
 import { compressPdf, makePdf } from '../src/pdf.js'
+import { playCommands, playFlag } from '../src/play.js'
 import { qrPicture } from '../src/qr.js'
 import { createSeen } from '../src/seen.js'
 import { createState } from '../src/state.js'
+import { createStones } from '../src/stones.js'
+import { openStore } from '../src/store.js'
 import { formatSize, parseResize, readQrCode, resizeImage } from '../src/tools.js'
 import { LINES } from '../src/voice.js'
 
@@ -331,6 +336,84 @@ test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () =
     assert.deepEqual([meta.format, meta.width, meta.height], ['png', 800, 440])
     assert.equal(prof.caption, "@b's profile")
     assert.deepEqual(prof.mentions, ['b@lid'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('15-flag reaction race pays ranking-wise coins and /wins shows all-game leaderboard', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-race-'))
+  try {
+    const coins = createCoins(path.join(dir, 'coins.json'))
+    const stones = createStones({ store: openStore(path.join(dir, 'stones.json')) })
+    const timers = []
+    const sent = []
+    let pickIdx = 0
+    const flags = createFlags({
+      pick: list => list[0],
+      later: act => { timers.push(act); return {} }
+    })
+    const flushNext = async () => {
+      const fn = timers.shift()
+      if (fn) await fn()
+    }
+    const send = async content => { sent.push(content.text); return { key: { id: `m${sent.length}` } } }
+    const cmd = playCommands({
+      request: { sender: ['a@lid'], targets: [], isOwner: false }, args: '', chatId: 'g', send, say: text => send({ text }),
+      chat: { isGroup: true, group: async () => ({ people: [['a@lid'], ['b@lid'], ['c@lid'], ['d@lid']] }) },
+      activity: { nameOf: () => '' }, coins, flags, stones, mark: (...about) => stones.mark(...about)
+    })
+
+    await cmd.flag()
+    assert.match(sent[0], /FLAG RACE — 15 flags/)
+    // React to join (d joins then un-reacts to leave).
+    assert.equal(flags.reacted('g', ['a@lid'], 'A', 'm1', '👍'), true)
+    assert.equal(flags.reacted('g', ['b@lid'], 'B', 'm1', '❤️'), true)
+    assert.equal(flags.reacted('g', ['c@lid'], 'C', 'm1', '🔥'), true)
+    assert.equal(flags.reacted('g', ['d@lid'], 'D', 'm1', '👍'), true)
+    assert.equal(flags.reacted('g', ['d@lid'], 'D', 'm1', ''), true)
+    assert.equal(flags.reacted('g', ['z@lid'], 'Z', 'wrong-id', '👍'), false)
+
+    // Lobby closes -> begins -> starts round 1.
+    await flushNext()
+    assert.match(sent.at(-1), /game on \(A, B, C\)/)
+    await flushNext()
+    assert.match(sent.at(-1), /^\*1\/15\*/)
+
+    // Non-joined player can't score.
+    assert.equal(playFlag({ flags, coins, chatId: 'g', sender: ['d@lid'], name: 'D', text: 'india', mark: stones.mark }), '')
+
+    // Play all 15 rounds: A gets 8, B gets 4, C gets 3.
+    const answers = ['india', 'pakistan', 'bangladesh', 'sri lanka', 'nepal', 'bhutan', 'maldives', 'afghanistan', 'china', 'japan', 'south korea', 'north korea', 'mongolia', 'vietnam', 'thailand']
+    const order = [...Array(8).fill(['a@lid', 'A']), ...Array(4).fill(['b@lid', 'B']), ...Array(3).fill(['c@lid', 'C'])]
+    for (let r = 0; r < 15; r++) {
+      const [id, name] = order[r]
+      const res = playFlag({ flags, coins, chatId: 'g', sender: [id], name, text: answers[r], mark: stones.mark })
+      assert.match(res, new RegExp(`\\[${r + 1}/15\\]`))
+      // Drain stale hint/timeout timers + trigger next round / finish.
+      const pending = timers.splice(0)
+      for (const fn of pending) await fn()
+    }
+    const finalMsg = sent.at(-1)
+    assert.match(finalMsg, /FLAG RACE OVER/)
+    assert.match(finalMsg, /🥇 A — \*8\* \(\+120/)
+    assert.match(finalMsg, /🥈 B — \*4\* \(\+70/)
+    assert.match(finalMsg, /🥉 C — \*3\* \(\+40/)
+    assert.equal(coins.balance('g', ['a@lid']), 220)
+    assert.equal(coins.balance('g', ['b@lid']), 170)
+    assert.equal(coins.balance('g', ['c@lid']), 140)
+
+    // Record other game wins and check /wins overall leaderboard.
+    stones.mark('g', ['b@lid'], 'B', 'words')
+    stones.mark('g', ['b@lid'], 'B', 'bombWins')
+    stones.mark('g', ['a@lid'], 'A', 'actWins')
+    sent.length = 0
+    await cmd.wins()
+    assert.match(sent[0], /ALL-GAME WINNERS/)
+    assert.match(sent[0], /🥇 A — \*2\* wins/)
+    assert.match(sent[0], /flag 1, act 1/)
+    assert.match(sent[0], /🥈 B — \*2\* wins/)
+    assert.match(sent[0], /hangman 1, bomb 1/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

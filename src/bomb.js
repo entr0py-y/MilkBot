@@ -30,7 +30,7 @@ const tagOf = ({ ids, bot }) => bot ? 'me' : `@${ids[0].split('@')[0]}`
  * The lists decide, so it needs no AI. Only for things nobody can list, like movies, `check(category, answer)` has a last look at what isn't on them.
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`. `pay(chat, ids, amount)` returns how many coins someone really got.
  */
-export function createBomb({ say, pay, check = async () => false, random = randomInt, later = setTimeout, now = Date.now }) {
+export function createBomb({ say, pay, check = async () => false, mark = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
   const games = new Map()
   /** Does something later, unless the game is over by then. */
   const after = (chat, game, ms, act) => { later(() => { if (games.get(chat) === game) act() }, ms)?.unref?.() }
@@ -152,6 +152,7 @@ export function createBomb({ say, pay, check = async () => false, random = rando
       const prize = person.right * PER_ANSWER + (person !== winner || !person.right ? 0 : people.length > 1 ? WINNER : BEAT_BOT)
       return { tag: tagOf(person), person, coins: prize ? pay(chat, person.ids, prize) : 0 }
     })
+    if (winner && !winner.bot && winner.right > 0) mark(chat, winner.ids, winner.name, 'bombWins')
     tell(chat, LINES.bombWon(tagOf(winner), winner.bot, paid), [winner, ...people.filter(person => person !== winner)])
   }
 
