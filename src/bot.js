@@ -4,6 +4,7 @@ import { labelSticker } from './label.js'
 import { createCoins } from './coins.js'
 import { FOR_ADMINS, runCommand } from './commands.js'
 import { asksForAnswer, createFlags } from './flags.js'
+import { isBombMessage, wantsCompany } from './bomb.js'
 import { readFuse, wantsBomb } from './fuse.js'
 import { createHangman } from './hangman.js'
 import { createWhoSaid } from './whosaid.js'
@@ -219,6 +220,11 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       }
     }
 
+    // "play with me", as a reply to the bot's own game or while people can still join it. That's never about the other bot's.
+    if (chat?.isGroup && bomb && wantsCompany(prompt) && (request.quotedKey ? request.quotedKey.fromMe && (bomb.isLobby(chatId) || isBombMessage(quotedText)) : addressed && bomb.isLobby(chatId))) {
+      if (bomb.isLobby(chatId)) return bomb.addBot(chatId)
+      return bomb.isOn(chatId) ? send({ text: LINES.bombOn }) : bomb.open(chatId, request.sender, name, { alone: true })
+    }
     if (addressed && chat?.isGroup && fuse) {
       const wants = readFuse(prompt)
       // Another bot runs that one, so only the owner decides whether the two should talk.

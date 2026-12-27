@@ -129,7 +129,7 @@ const HELP = `*🎨 STICKERS*
 \`/hangman\` just text letters to guess
 \`/flag\` name the country first
 \`/whosaid\` guess who wrote an old message
-\`/bomb\` name things before it blows up
+\`/bomb\` or \`/fuse\` name things before it blows
 \`/bomb me\` same, but against me
 \`/wyr\` would you rather, as a poll
 \`/daily\` free coins, more on a streak
@@ -286,7 +286,7 @@ export const LINES = {
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
-  bombLobby: (seconds, most) => `*💣 BOMB*\n\ntext *in* to join, you have ${seconds} seconds. up to ${most} people\n\ni name a category. whoever holds the bomb names one thing from it and passes it on. nobody knows when it blows. 2 ❤️ each`,
+  bombLobby: ({ names, seconds, most, open, withBot }) => `*💣 BOMB*\n\ni name a category. whoever holds the bomb names one thing from it and passes it on. nobody knows when it blows. 2 ❤️ each\n\n${open ? `text *in* to join, ${seconds} seconds. up to ${most} people${withBot ? '' : "\nor reply *you join too* and i'm in"}\n\n` : ''}*in:* ${names.join(', ')}${open ? '' : `\n${names.length} playing, no more joining`}`,
   bombJoin: 'one is about to start. text *in*',
   bombOn: "there's already a bomb going around",
   bombNone: 'no bomb here. /bomb starts one',
@@ -297,9 +297,9 @@ export const LINES = {
   bombBoom: (who, isBot, hearts) => `💥 *BOOM*\n${isBot ? (hearts ? `that was me. ${'❤️'.repeat(hearts)} left` : "that was me, and i'm out") : hearts ? `${who} blew up. ${'❤️'.repeat(hearts)} left` : `${who} blew up and is out`}`,
   bombWon: (who, isBot, paid) => `🏆 ${isBot ? 'i win. was that supposed to be hard' : `${who} wins`}${paid.some(({ coins }) => coins) ? `\n\n${paid.filter(({ coins }) => coins).map(({ tag, coins }) => `${tag} +${coins} 🪙`).join('\n')}` : ''}`,
   bombHelp: `*💣 BOMB*
-\`/bomb\` start one, others text *in*
+\`/bomb\` or \`/fuse\` start one, others text *in*
 \`/bomb go\` don't wait for the full minute
-\`/bomb me\` just you against me
+\`/bomb me\` just you against me, or reply *play with me*
 \`/bomb stop\` whoever started it, or an admin
 
 > only the one who's tagged can answer

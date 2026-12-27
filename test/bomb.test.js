@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createBomb } from '../src/bomb.js'
+import { createBomb, isBombMessage, wantsCompany } from '../src/bomb.js'
+import { createBot } from '../src/bot.js'
 import { readCommand } from '../src/commands.js'
 import { createFuse, readFuse, tidy, wantsBomb } from '../src/fuse.js'
 import { CATEGORIES, categoryIn, findThing } from '../src/things.js'
+import { LINES } from '../src/voice.js'
 
 const [a, b, c] = ['a', 'b', 'c'].map(id => [`${id}@lid`, `${id}@s.whatsapp.net`])
 const category = name => CATEGORIES.find(each => each.name === name)
@@ -26,10 +28,11 @@ function clock() {
   }
   return world
 }
-function bombSetup(random = () => 0) {
-  const world = clock(), sent = [], paid = []
-  const bomb = createBomb({ say: (_, content) => { sent.push(content) }, pay: (_, ids, amount) => { paid.push([ids[0], amount]); return amount }, random, later: world.later, now: () => world.time })
-  return { world, sent, paid, bomb, last: () => sent.at(-1).text, play: (ids, text) => bomb.play('g', ids, ids[0][0], text) }
+function bombSetup(random = () => 0, check) {
+  const world = clock(), sent = [], paid = [], edits = []
+  // Changes to the message people join with are kept apart.
+  const bomb = createBomb({ say: async (_, content) => { (content.edit ? edits : sent).push(content); return { key: { id: `s${sent.length}` } } }, pay: (_, ids, amount) => { paid.push([ids[0], amount]); return amount }, check, random, later: world.later, now: () => world.time })
+  return { world, sent, edits, paid, bomb, last: () => sent.at(-1).text, play: (ids, text) => bomb.play('g', ids, ids[0][0], text) }
 }
 
 test('categories: long enough, and answers are found whatever they look like', () => {
@@ -61,12 +64,50 @@ test('bomb: joining, passing, wrong answers and only the holder counts', async (
   assert.deepEqual(sent.at(-1).mentions, ['a@lid'])
   assert.equal(bomb.isInput('g', b, 'kenya'), false)
   assert.equal(bomb.isInput('g', a, '/coins'), false)
-  assert.equal(play(a, 'france'), '❌')
+  assert.equal(await play(a, 'france'), '❌')
   assert.equal(play(['a@s.whatsapp.net'], 'Kenya'), null)
   assert.match(last(), /\*kenya\* ✓\n💣 @b, a country in Africa/)
   assert.equal(play(b, 'kenya'), '🔁')
   assert.equal(play(b, 'egypt'), null)
   assert.match(last(), /@a,/)
+})
+
+test('bomb: something missing from an open list gets a second look, and only there', async () => {
+  const asked = []
+  let answer = async () => true
+  const { bomb, last, play, world } = bombSetup(() => 0, async (...about) => { asked.push(about); return answer() })
+  const start = name => {
+    bomb.stop('g')
+    bomb.open('g', a, 'A'); play(b, 'in')
+    const at = CATEGORIES.findIndex(each => each.name === name), [first] = CATEGORIES.splice(at, 1)
+    CATEGORIES.unshift(first)
+    bomb.go('g')
+    CATEGORIES.shift()
+    CATEGORIES.splice(at, 0, first)
+  }
+  start('a country in Africa')
+  assert.equal(await play(a, 'wakanda'), '❌')
+  assert.equal(asked.length, 0)
+  start('a movie')
+  assert.equal(await play(a, 'Some *Tiny* Film'), null)
+  assert.deepEqual(asked, [['a movie', 'some tiny film']])
+  assert.match(last(), /^\*some tiny film\* ✓\n💣 @b/)
+  assert.equal(await play(b, 'some tiny film!'), '🔁')
+  answer = async () => false
+  assert.deepEqual([await play(b, 'lol'), await play(b, 'what'), await play(b, 'hmm'), await play(b, 'idk')], ['❌', '❌', '❌', '❌'])
+  assert.equal(asked.length, 4)
+  // Its own list still works, and an answer that comes too late changes nothing.
+  assert.equal(play(b, 'titanic'), null)
+  let decide
+  answer = () => new Promise(resolve => { decide = resolve })
+  const late = play(a, 'another tiny film')
+  await world.wait(30_000)
+  decide(true)
+  assert.equal(await late, null)
+  assert.ok(!/another tiny film/.test(last()))
+  start('a movie')
+  answer = async () => { throw new Error('offline') }
+  assert.equal(await play(a, 'yet another film'), '❌')
 })
 
 test('bomb: hearts, being out, winning and who gets paid', async () => {
@@ -125,6 +166,67 @@ test('bomb: against the bot, until someone wins', async () => {
   assert.match(last(), /🏆 (?:@a wins|i win)/)
   assert.ok(sent.some(({ text }) => /my turn/.test(text)) && sent.some(({ text }) => /that was me/.test(text)))
   assert.equal(paid.length, 1)
+})
+
+test('/fuse, and then replying "play with me", is a game against the bot', async () => {
+  assert.equal(readCommand('/fuse').name, 'bomb')
+  for (const text of ['play with me', 'bro play with me', 'you play too', 'join me', 'mere saath khel, play with me', 'tu bhi khel', 'again', 'play fuse with me']) assert.ok(wantsCompany(text), text)
+  for (const text of ['how do i play this', "don't play with me", 'in', 'lol', 'this is boring', 'can i play too']) assert.ok(!wantsCompany(text), text)
+
+  const { bomb, sent, edits, last, play, world } = bombSetup(), said = [], begun = []
+  const fuse = { isOn: () => false, begin: async () => { begun.push(1); return '' } }
+  const handle = createBot({ gemini: { isForBot: async () => false }, state: { isOpen: () => true }, limit: () => 'ok', bomb, fuse })
+  const say = (prompt, { quotedText = '', from = a, mine = true, addressed = false } = {}) => handle({
+    chatId: 'g', chat: { isGroup: true, me: [], seen: () => null }, send: async ({ text }) => { said.push(text) }, download: async () => {},
+    request: { prompt, isOwner: true, allowed: true, addressed, sender: from, name: 'A', quotedText, quotedKey: quotedText ? { id: 'x', fromMe: mine } : null, attachments: [], command: readCommand(prompt) }
+  })
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  await say('/fuse', { addressed: true })
+  const lobby = last()
+  assert.ok(isBombMessage(lobby) && /\*in:\* A$/.test(lobby))
+  await say('you join too', { quotedText: lobby })
+  await say('you join too', { quotedText: lobby })
+  await settle()
+  // It only shows up in the list, in the same message.
+  assert.deepEqual([said.length, sent.length, edits.length, edits[0].edit.id], [0, 1, 1, 's1'])
+  assert.ok(/you join too/.test(lobby) && !/you join too/.test(edits[0].text))
+  assert.match(edits[0].text, /10 seconds[\s\S]*\*in:\* A, me$/)
+  await world.wait(10_000)
+  assert.match(last(), /ROUND 1/)
+  assert.match(edits.at(-1).text, /\*in:\* A, me\n2 playing, no more joining$/)
+  play(a, 'kenya')
+  assert.match(last(), /my turn/)
+  await say('play with me', { quotedText: lobby })
+  assert.equal(said.at(-1), LINES.bombOn)
+
+  // With others in it, the minute goes on, whoever joined first.
+  for (const joins of [[() => play(b, 'in'), () => say('you play too', { quotedText: 'any of its messages', from: b })], [() => say('join us', { addressed: true }), () => play(b, 'in')]]) {
+    bomb.stop('g')
+    said.length = 0
+    await say('/fuse', { addressed: true })
+    for (const act of joins) await act()
+    await settle()
+    assert.match(edits.at(-1).text, /60 seconds[\s\S]*\*in:\* A, (?:b, me|me, b)$/)
+    await world.wait(50_000)
+    assert.deepEqual([bomb.isLobby('g'), said.length], [true, 0])
+    await world.wait(10_000)
+    assert.match(last(), /ROUND 1/)
+  }
+
+  // After a game, a reply to the result starts the next one. The other bot's game stays its own thing.
+  bomb.stop('g')
+  await say('again', { quotedText: LINES.bombWon('@a', false, []) })
+  assert.equal(bomb.isOn('g') && !bomb.isLobby('g'), true)
+  bomb.stop('g')
+  await say('play fuse with me', { quotedText: lobby })
+  assert.deepEqual([bomb.isOn('g'), begun.length], [true, 0])
+  bomb.stop('g')
+  await say('play fuse with me', { quotedText: '💣 *Bo* lit a fuse', mine: false, addressed: true })
+  assert.deepEqual([bomb.isOn('g'), begun.length], [false, 1])
+  // A normal reply to something else is left alone.
+  await say('play with me', { quotedText: 'cope' })
+  assert.equal(bomb.isOn('g'), false)
+  assert.ok(sent.length)
 })
 
 /** Another bot's #fuse, worded like the real one. */

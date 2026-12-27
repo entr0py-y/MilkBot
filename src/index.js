@@ -64,8 +64,9 @@ const flags = createFlags()
 const whoSaid = createWhoSaid()
 // Both have their own queue, so a slow answer to something else can't make anyone blow up.
 const bomb = createBomb({
-  say: (jid, content) => inOrder(`bomb ${jid}`, () => tell(jid, content)),
-  pay: (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid
+  say: (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content)))),
+  pay: (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid,
+  check: (category, answer) => gemini.isOne(category, answer)
 })
 const fuse = createFuse({
   say: async (jid, text) => (await tell(jid, { text }))?.key.id,
@@ -515,8 +516,9 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   }
   if (!tooOld && !media && mayPlay && bomb.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))) {
     wroteAt.set(chat, Date.now())
-    const emoji = bomb.play(chat, sender, cleanName(pushName), withoutTag(text, userIds(sock.user.id, sock.user.lid)))
-    if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } }))
+    // Not awaited: looking twice at one answer shouldn't hold up anything else.
+    Promise.resolve(bomb.play(chat, sender, cleanName(pushName), withoutTag(text, userIds(sock.user.id, sock.user.lid))))
+      .then(emoji => { if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } })) })
     return true
   }
   if (!tooOld) {
