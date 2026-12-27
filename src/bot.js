@@ -4,6 +4,7 @@ import { labelSticker } from './label.js'
 import { createCoins } from './coins.js'
 import { FOR_ADMINS, runCommand } from './commands.js'
 import { asksForAnswer, createFlags } from './flags.js'
+import { readFuse, wantsBomb } from './fuse.js'
 import { createHangman } from './hangman.js'
 import { createWhoSaid } from './whosaid.js'
 import { downloadPost } from './posts.js'
@@ -23,7 +24,7 @@ const STICKER_EVERY_MS = 5000
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), bomb = null, fuse = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -208,7 +209,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, whoSaid, asked, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, whoSaid, bomb, asked, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, postSticker,
           mode: { language, weeb, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
@@ -217,6 +218,15 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
         return send({ text: /^(?:That|Sound search|The downloader) [^/\\]{5,130}\.$/.test(error.message) ? error.message.replace(/ Ask for .*$/, '').toLowerCase() : LINES.failed })
       }
     }
+
+    if (addressed && chat?.isGroup && fuse) {
+      const wants = readFuse(prompt)
+      // Another bot runs that one, so only the owner decides whether the two should talk.
+      if (wants && !isOwner) return send({ text: LINES.fuseOwner })
+      if (wants === 'stop') return send({ text: fuse.stop(chatId) ? LINES.fuseStopped : LINES.fuseNone })
+      if (wants) return fuse.isOn(chatId) ? send({ text: LINES.fuseOn }) : fuse.begin(chatId, chat.me)
+    }
+    if (addressed && chat?.isGroup && bomb && wantsBomb(prompt)) return bomb.isOn(chatId) ? send({ text: bomb.isLobby(chatId) ? LINES.bombJoin : LINES.bombOn }) : bomb.open(chatId, request.sender, name, { alone: true })
 
     // Telling costs the round, or people would ask, type it back and get paid.
     if (flags.isOn(chatId) && asksForAnswer(prompt)) return send({ text: LINES.flagTold(flags.giveUp(chatId)) })

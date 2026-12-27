@@ -129,6 +129,8 @@ const HELP = `*🎨 STICKERS*
 \`/hangman\` just text letters to guess
 \`/flag\` name the country first
 \`/whosaid\` guess who wrote an old message
+\`/bomb\` name things before it blows up
+\`/bomb me\` same, but against me
 \`/wyr\` would you rather, as a poll
 \`/daily\` free coins, more on a streak
 \`/bet 50\` or \`all\`
@@ -284,6 +286,31 @@ export const LINES = {
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
+  bombLobby: (seconds, most) => `*💣 BOMB*\n\ntext *in* to join, you have ${seconds} seconds. up to ${most} people\n\ni name a category. whoever holds the bomb names one thing from it and passes it on. nobody knows when it blows. 2 ❤️ each`,
+  bombJoin: 'one is about to start. text *in*',
+  bombOn: "there's already a bomb going around",
+  bombNone: 'no bomb here. /bomb starts one',
+  bombStopped: 'bomb defused. boring, but ok',
+  bombRound: (number, category, who, isBot) => `*💣 ROUND ${number}*\nname *${category}*\n\n${isBot ? "i've got it" : `${who} you've got it`}`,
+  bombPass: (thing, who, isBot, category) => `*${thing}* ✓\n💣 ${isBot ? 'my turn' : `${who}, ${category}`}`,
+  bombEmpty: thing => `*${thing}* ✓\nthat was the last one there is. do you lot not have jobs`,
+  bombBoom: (who, isBot, hearts) => `💥 *BOOM*\n${isBot ? (hearts ? `that was me. ${'❤️'.repeat(hearts)} left` : "that was me, and i'm out") : hearts ? `${who} blew up. ${'❤️'.repeat(hearts)} left` : `${who} blew up and is out`}`,
+  bombWon: (who, isBot, paid) => `🏆 ${isBot ? 'i win. was that supposed to be hard' : `${who} wins`}${paid.some(({ coins }) => coins) ? `\n\n${paid.filter(({ coins }) => coins).map(({ tag, coins }) => `${tag} +${coins} 🪙`).join('\n')}` : ''}`,
+  bombHelp: `*💣 BOMB*
+\`/bomb\` start one, others text *in*
+\`/bomb go\` don't wait for the full minute
+\`/bomb me\` just you against me
+\`/bomb stop\` whoever started it, or an admin
+
+> only the one who's tagged can answer
+> ❌ means wrong, 🔁 means already said, try again
+> the fuse gets shorter every round
+> 5 🪙 per answer, 50 for winning, 20 for beating me`,
+  fuseOwner: 'i only play that one with my owner. /bomb me is right there though',
+  fuseOn: "i'm already in",
+  fuseNone: "i'm not even playing",
+  fuseStopped: "fine, i'm out",
+  fuseNobody: "i sent #fuse and nothing happened. either that bot isn't here or it's ignoring me",
   whoStart: ({ text, options }, prize) => `*WHO SAID IT?*\n\n“${text}”\n\n${options.map(({ letter, name }) => `*${letter}* ${name}`).join('\n')}\n\ntext the letter. one guess each, first right one gets ${prize} 🪙`,
   whoOn: "one's already up. text a letter",
   whoHangman: 'finish the hangman first, both use letters',
@@ -518,6 +545,11 @@ export const LINES = {
 > first right answer gets 30
 > 3 wrong countries and you're out of the round
 > asking me for it ends the round, no coins
+
+*💣 BOMB*
+> 2 hearts each, the last one left wins
+> 5 per answer, 50 for winning, 20 for beating me
+> /bomb help for the rest
 
 *🗣️ WHO SAID IT*
 > one guess each, first right one gets 20

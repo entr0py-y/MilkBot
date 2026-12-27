@@ -1,4 +1,5 @@
 import { duration } from './afk.js'
+import { bombCommands } from './bomb.js'
 import { cardCommands } from './cardgame.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
 import { makePdf } from './pdf.js'
@@ -11,7 +12,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', newyear: 'newyear', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', newyear: 'newyear', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -45,7 +46,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, asked, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, bomb, asked, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -74,6 +75,7 @@ export async function runCommand({ command: { name, word = name, args }, request
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker, stones, mark: stones?.mark }),
     ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, asked, sendPoll, mark: stones?.mark }),
+    ...bombCommands({ request, args, chatId, say, chat, bomb }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
     kick: () => moderate({ sparesAdmins: true }, async (member, who) => {
