@@ -37,20 +37,21 @@ export function createWhoSaid({ random = randomInt, later = setTimeout, now = Da
     isOn: chat => games.has(chat),
     /**
      * Picks a message and returns { text, options }, or null when there aren't enough to pick from.
-     * `messages` are oldest first, `people` lists of ids, and `end` is called when time runs out.
+     * `messages` are oldest first, `saved` are lines of /lore, `people` lists of ids, and `end` is called when time runs out.
+     * `isActive(ids)` tells who talked this week, also before the bot was started.
      */
-    start(chat, { messages, people, nameOf, end }) {
+    start(chat, { messages, saved = [], people, nameOf, isActive = () => false, end }) {
       const named = people.map(ids => ({ ids, name: nameOf(ids) })).filter(({ name }) => name)
-      const wrote = ({ ids }, message) => message.ids.some(id => ids.includes(id))
+      const wrote = ({ ids }, message) => message.ids.some(id => ids.includes(id)), all = [...saved, ...messages]
       // Two people with the same name can't be told apart, and someone who never talks is no real option.
-      const talkers = named.filter(person => named.filter(({ name }) => clean(name) === clean(person.name)).length === 1 && messages.some(message => wrote(person, message)))
+      const talkers = named.filter(person => named.filter(({ name }) => clean(name) === clean(person.name)).length === 1 && (isActive(person.ids) || all.some(message => wrote(person, message))))
       if (talkers.length < FEWEST) return null
       const recent = used.get(chat) ?? []
-      const riddles = messages.slice(0, -LATEST).filter(({ id, text, at }) => now() - at >= OLD_ENOUGH_MS && !recent.includes(id) && isRiddle(text))
+      const riddles = [...saved, ...messages.slice(0, -LATEST)].filter(({ id, text, at }) => now() - at >= OLD_ENOUGH_MS && !recent.includes(id) && isRiddle(text))
       const authors = talkers.map(person => ({
         person,
         own: riddles.filter(message => wrote(person, message) && !` ${clean(message.text)} `.includes(` ${clean(person.name).split(' ')[0]} `) &&
-          !messages.some(other => !wrote(person, other) && clean(other.text) === clean(message.text)))
+          !all.some(other => !wrote(person, other) && clean(other.text) === clean(message.text)))
       })).filter(({ own }) => own.length)
       if (!authors.length) return null
       // The person first and then the message, or it would nearly always be whoever talks the most.
@@ -63,7 +64,7 @@ export function createWhoSaid({ random = randomInt, later = setTimeout, now = Da
       games.set(chat, game)
       used.set(chat, [...recent, message.id].slice(-REMEMBER))
       later(() => { if (games.get(chat) === game) { games.delete(chat); end({ name: person.name, message }) } }, END_MS).unref?.()
-      return { text: message.text.replace(/\s+/g, ' ').trim(), options: options.map(({ name }, index) => ({ letter: LETTERS[index], name })) }
+      return { id: message.id, text: message.text.replace(/\s+/g, ' ').trim(), options: options.map(({ name }, index) => ({ letter: LETTERS[index], name })) }
     },
     /** Whether a plain message is a guess. After their one guess, people are just talking again. */
     isGuess(chat, sender, text) {

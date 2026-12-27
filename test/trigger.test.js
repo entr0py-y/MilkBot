@@ -152,7 +152,11 @@ test('commands need no tag, but still need a registered group and an allowed per
   assert.equal(run({ key, message }).addressed, true)
   assert.equal(run({ key: other, message }), null)
   assert.equal(run({ key, message, isGroupOn: false }), null)
-  for (const conversation of ['/unknown', '/downloads x', 'use /download', '/']) assert.equal(run({ key, message: { conversation } }), null, conversation)
+  for (const conversation of ['use /download', '/r/india', '/10', '/ yaar', '/srs', '/claim x', '/register']) assert.equal(run({ key, message: { conversation } }), null, conversation)
+  // One that doesn't exist gets a suggestion, but only from people who may use the bot, where it's on.
+  const wrong = { message: { conversation: '/downloads x' } }
+  assert.deepEqual([run({ key, ...wrong }).unknown, run({ key, ...wrong }).command, run({ key, ...wrong }).addressed], [{ word: 'downloads', args: 'x' }, null, true])
+  assert.deepEqual([run({ key: other, ...wrong }), run({ key, ...wrong, isGroupOn: false })], [null, null])
   const quoted = participant => text('/delete', { stanzaId: 'Q', participant, quotedMessage: { conversation: 'x' } })
   assert.deepEqual(run({ key, message: quoted('555@lid') }).quotedKey, { remoteJid: group, id: 'Q', fromMe: false, participant: '555@lid' })
   assert.equal(run({ key, message: quoted('999@lid') }).quotedKey.fromMe, true)

@@ -101,6 +101,8 @@ const HELP = `*🎨 STICKERS*
 \`/quote sticker\` or as a sticker
 \`/ship @a @b\` love score
 \`/couple\` couple of the day
+\`/lore\` reply to save a legendary message
+\`/lore\` alone brings back a random one
 \`/top\` who yaps the most
 \`/recap\` the week, also every sunday 8 pm
 \`/afk sleeping\` i tell whoever tags you
@@ -131,7 +133,8 @@ const HELP = `*🎨 STICKERS*
 \`/whosaid\` guess who wrote an old message
 \`/bomb\` or \`/fuse\` name things before it blows
 \`/bomb me\` same, but against me
-\`/wyr\` would you rather, as a poll
+\`/act\` act out a movie with only emojis
+\`/wyr\` friends guess what you'd pick
 \`/daily\` free coins, more on a streak
 \`/bet 50\` or \`all\`
 \`/rob @someone\` can backfire
@@ -180,7 +183,7 @@ const OWNER_HELP = `*👑 SETUP (only you)*
 \`/registered\` who and where
 
 \`/update\` new version from github, in dms
-\`/backup\` coins and settings, in dms
+\`/backup\` coins, settings and lore, in dms
 \`/recap off\` no recap or new year here
 \`/newyear\` see what comes at midnight
 
@@ -188,6 +191,10 @@ const OWNER_HELP = `*👑 SETUP (only you)*
 
 /** The setup commands are only shown to the owner. */
 export const help = isOwner => isOwner ? `${HELP}\n\n${OWNER_HELP}` : HELP
+
+/** Coins someone won, or why there are none. */
+const plus = (who, coins) => coins ? `${who} +${coins} 🪙` : `${who} already hit today's max, so no coins`
+const day = time => new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export const LINES = {
   everyoneOn: "ok everyone here can use me now. be normal about it",
@@ -252,6 +259,7 @@ export const LINES = {
   recapOff: 'ok, no sunday recap here',
   recapOn: 'recap is back, sundays at 8 pm',
   ownerOnly: 'only my boss can do that',
+  didYouMean: lines => lines.length ? `did you mean ${lines.map(line => `\`${line}\``).join(' or ')}?` : 'never heard of that one. did you mean `/help`?',
   dmOnly: 'do that in my dms',
   updateNone: 'already on the newest version',
   updateFound: title => `new version: ${title}\nback in a minute`,
@@ -260,11 +268,78 @@ export const LINES = {
   updateBroken: "couldn't get the new version. nothing changed, still running the old one",
   updateWorked: title => `updated: ${title}`,
   updateFailed: title => `that update crashed, so i went back to the old version. it was: ${title}`,
-  backupCaption: 'coins and settings. keep it private, it has phone numbers in it',
+  backupCaption: "coins, settings and lore. keep it private, it has phone numbers and people's messages in it",
   afkSet: reason => reason ? `ok. i'll tell them: ${reason}` : "ok. i'll tell them you're away",
   afkAway: (name, reason, time) => `${name || 'they'}${name ? "'s" : "'re"} away${reason ? `: ${reason}` : ''}${time === '0m' ? '' : ` (${time} now)`}`,
   afkBack: (name, time) => `${name ? `${name} is` : "look who's"} back${time === '0m' ? '. that lasted long' : ` after ${time}. nobody noticed`}`,
-  wyr: 'would you rather',
+  ownNumber: "play this one from your own number, i can't text myself",
+  dmFailed: "couldn't text you in private. send me a hi in dm first, then try again",
+  finishFirst: game => `finish /${game} first, those two don't mix`,
+  tooLate: 'too late, that round is over',
+  actHow: 'what do you want to act? /act movie, game, show, hero, food, job or animal',
+  actSecret: (secret, category, skips) => `🎭 you got *${secret}* (${category})\n\ngo act it out in the group with *only emojis*. no words, no stickers, no voice notes${skips ? `\n\ndon't know it? text *skip* here, ${skips} left` : ''}`,
+  actStart: (name, category, prize) => `🎭 *${name}* is acting out *${category}*, with nothing but emojis\n\njust text your guesses. first right one gets ${prize} 🪙, and so does ${name}. you have 2 minutes`,
+  actOn: 'someone is already acting. guess that one first',
+  actNone: 'nobody is acting. /act starts it',
+  actStopped: secret => `stopped. it was *${secret}*`,
+  actHint: letters => `still nothing? here: \`\`\`${letters}\`\`\``,
+  actOver: (name, secret) => `time's up, it was *${secret}*. ${name}, don't quit your day job`,
+  actFroze: (name, secret) => `${name} got stage fright and sent nothing. it was *${secret}*`,
+  actWarn: 'only emojis. do that again and the round is over',
+  actCheated: (name, secret) => `that's not acting, that's talking. round over, it was *${secret}*. no coins, ${name}`,
+  actTooLate: 'too late, you already started acting',
+  actNoSkips: 'no skips left. go act',
+  actWon: (secret, who, coins, actor, actorCoins) => `*${secret}*, correct\n\n${plus(who, coins)}\n${plus(actor, actorCoins)}`,
+  actNoHelp: "not helping. they act, you guess",
+  wyrAsk: ([a, b]) => `🤔 would you rather\n\n*A* ${a}\n*B* ${b}\n\ntext A or B here. then your friends guess what you picked, so don't tell anyone`,
+  wyrStart: 'check your dm and pick one there. then everyone here guesses what you picked',
+  wyrOn: 'one is already going. wait for it',
+  wyrNone: 'nothing to stop. /wyr starts one',
+  wyrStopped: 'ok, cancelled',
+  wyrLocked: (letter, option) => `*${letter}*, ${option}. locked. now act normal in the group`,
+  wyrUnclear: 'just text A or B',
+  wyrFinal: 'already locked, no take backs',
+  wyrGuess: (name, [a, b], seconds, prize) => `🤔 would *${name}* rather\n\n*A* ${a}\n*B* ${b}\n\nthey already picked. text A or B, one guess each, ${seconds} seconds. ${prize} 🪙 if you know them`,
+  wyrSilent: name => `${name} couldn't pick between two things. cancelled`,
+  wyrReveal: ({ name, letter, picked, knew, wrong, coins }) => [
+    `*${name}* picked *${letter}*: ${picked}\n`,
+    knew.length ? `knew it: ${knew.map(({ name, coins }) => coins ? `${name} +${coins} 🪙` : name).join(', ')}` : wrong.length ? `not one of you knows ${name}` : 'and nobody even guessed',
+    wrong.length ? `no clue: ${wrong.join(', ')}` : '',
+    coins ? `${name} +${coins} 🪙 for being hard to read` : ''
+  ].filter(Boolean).join('\n'),
+  loreHow: 'reply to a text with /lore and i keep it forever',
+  loreSaved: n => `📜 saved, that's lore *#${n}*`,
+  loreOwn: n => `📜 you saved your own message as lore *#${n}*. confident`,
+  loreAlready: n => `that's already lore *#${n}*`,
+  loreFull: '500 is enough lore. delete something first',
+  loreLong: "that's an essay, not lore. pick something shorter",
+  loreDeleted: 'they took that one back. let it go',
+  loreEmpty: 'no lore here yet. reply to something legendary with /lore',
+  loreNobody: 'nothing legendary from them yet',
+  loreNone: n => `there's no lore *#${n}*`,
+  loreNotSaved: "that one isn't lore, so there's nothing to delete",
+  loreNotYours: 'only whoever wrote it, whoever saved it or an admin can delete it',
+  loreRemoved: n => `lore *#${n}* is gone`,
+  /** `isReply` when it hangs onto the original, which already shows a short one in full. */
+  loreShow: ({ n, name, text, at, saved, checked }, isReply) => `📜 *LORE #${n}*${isReply && text.length <= 90 && !text.includes('\n') ? '' : `\n\n“${text}”`}\n\n${name}, ${day(checked ? at : saved)}${checked ? '' : "\n> i didn't see the original, so no promises"}`,
+  loreList: (lines, count) => `📜 *LORE* (${count})\n\n${lines.map(({ n, name, text }) => { const line = text.replace(/\s+/g, ' '); return `*${n}* ${line.length > 60 ? `${line.slice(0, 57)}...` : line} (${name})` }).join('\n')}\n\n/lore ${lines[0].n} shows one, /lore delete ${lines[0].n} removes it`,
+  loreHelp: `*📜 LORE*
+\`/lore\` as a reply saves that message
+\`/lore\` alone brings back a random one
+\`/lore @someone\` one of theirs
+\`/lore list\` the latest ones
+\`/lore 12\` that one
+\`/lore delete 12\` removes it
+
+> if you delete or edit the message itself, it's gone here too`,
+  loreNo: {
+    sexual: 'not saving that. keep it horny somewhere else',
+    hate: "nah, that's going at who people are. not saving it",
+    tragedy: "not saving that one. some things shouldn't come back on a random tuesday",
+    threat: "that's just cruel, not legendary. not saving it",
+    private: "that has someone's private info in it. not saving it",
+    unsure: "couldn't check that one right now. try again in a bit"
+  },
   hangStart: '*HANGMAN*. just text a letter, or the whole word',
   hangOn: "one's already going. text a letter",
   hangNone: 'no game going. /hangman starts one',
@@ -313,8 +388,7 @@ export const LINES = {
   fuseNobody: "i sent #fuse and nothing happened. either that bot isn't here or it's ignoring me",
   whoStart: ({ text, options }, prize) => `*WHO SAID IT?*\n\n“${text}”\n\n${options.map(({ letter, name }) => `*${letter}* ${name}`).join('\n')}\n\ntext the letter. one guess each, first right one gets ${prize} 🪙`,
   whoOn: "one's already up. text a letter",
-  whoHangman: 'finish the hangman first, both use letters',
-  whoEmpty: "not enough old messages yet. i only know what's been said since i was last started, so talk for a while and try later",
+  whoEmpty: "not enough old messages yet. i only know what's been said since i was last started, so talk for a while, or save some with /lore",
   whoNoHelp: "you're the one who's supposed to guess",
   whoOver: name => `time's up. *${name}* wrote this and nobody noticed`,
   whoAllWrong: name => `all wrong. it was *${name}*. do you even read this chat`,
@@ -545,6 +619,14 @@ export const LINES = {
 > first right answer gets 30
 > 3 wrong countries and you're out of the round
 > asking me for it ends the round, no coins
+
+*🎭 ACT*
+> only emojis. use words twice and it's over
+> 30 for a right guess, and 30 for the actor
+
+*🤔 WYR*
+> 15 if you guess what they picked
+> they get 5 for everyone who got it wrong
 
 *💣 BOMB*
 > 2 hearts each, the last one left wins

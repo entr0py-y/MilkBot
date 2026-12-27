@@ -927,6 +927,13 @@ test('quote shows a message the way it was written, and hangs it onto the origin
   const { run: offline } = funSetup({ getEmoji: async () => { throw Object.assign(new Error('x'), { emoji: true }) } })
   assert.deepEqual(await offline('/quote', { quotedText: 'hi 😭' }), { text: LINES.quoteEmoji })
 })
+test('a quote carries the name of who really wrote it, whatever the reply says', async () => {
+  const pictures = [], { run, activity } = funSetup({ seen: () => ({ ids: ['b@lid'], text: 'hello there', at: 0 }), sendOnto: async (key, text, { image }) => { pictures.push(image) } })
+  activity.count('1@g.us', ['b@lid'], 'Rahul')
+  for (const [quotedName, author, fromMe] of [['Rahul', 'b@lid', false], ['Someone Else', 'c@lid', false], ['your own', 'bot@lid', true]]) await run('/quote', { quotedText: 'hello there', quotedName, quotedAuthor: [author], quotedKey: { id: 'm1', fromMe } })
+  assert.equal(pictures.length, 3)
+  assert.ok(pictures.every(picture => picture.equals(pictures[0])))
+})
 test('the original of a message is kept for a while, and only its writer can edit it', () => {
   let time = 0
   const seen = createSeen({ now: () => time })
@@ -1071,7 +1078,7 @@ test('an English chat stays English, even with Hinglish all around', async () =>
 
 /** Coin commands with a loaded dice and a clock that can be moved. */
 function playSetup() {
-  const people = ['a', 'b', 'c'].map(id => [`${id}@lid`, `${id}@s.whatsapp.net`]), sent = [], polls = [], asked = new Map()
+  const people = ['a', 'b', 'c'].map(id => [`${id}@lid`, `${id}@s.whatsapp.net`]), sent = []
   const file = path.join(dir, `${Math.random()}.coins`), coins = createCoins(file)
   const world = { time: new Date('2026-12-26T12:00').getTime(), dice: 0 }
   const hangman = createHangman({ now: () => world.time, pick: list => list.find(({ word }) => word === 'pizza') ?? list[0] })
@@ -1079,12 +1086,12 @@ function playSetup() {
     sent.length = 0
     const send = async content => { sent.push(content) }
     await playCommands({
-      request: { sender, targets, isOwner: false }, args, chatId: 'g', send, say: text => send({ text }), activity: { nameOf: () => '' }, coins, hangman, asked,
-      chat: { isGroup, group: async () => ({ people, isAdmin: ids => ids.includes('c@lid') }) }, sendPoll: async poll => { polls.push(poll) }, random: () => world.dice, now: () => world.time
+      request: { sender, targets, isOwner: false }, args, chatId: 'g', send, say: text => send({ text }), activity: { nameOf: () => '' }, coins, hangman,
+      chat: { isGroup, group: async () => ({ people, isAdmin: ids => ids.includes('c@lid') }) }, random: () => world.dice, now: () => world.time
     })[name]()
     return sent[0]?.text
   }
-  return { run, sent, polls, coins, hangman, world, file, has: id => coins.balance('g', [id]) }
+  return { run, sent, coins, hangman, world, file, has: id => coins.balance('g', [id]) }
 }
 test('coins: daily, bets and robbing add up', async () => {
   const { run, sent, coins, world, file, has } = playSetup()
@@ -1218,13 +1225,6 @@ test('games pay at most 200 a day, and only games count', async () => {
   time += 86_400_000
   assert.match(flag(), /\+30 🪙$/)
 })
-test('would you rather sends a fresh poll each time', async () => {
-  const { run, polls } = playSetup()
-  for (let i = 0; i < 30; i++) await run('wyr', '', { isGroup: i % 2 === 0 })
-  assert.equal(new Set(polls.map(({ options }) => options[0])).size, 30)
-  assert.ok(polls.every(({ options }) => options.length === 2 && options.every(option => option.length <= 100)))
-})
-
 test('flag takes the first right answer, forgives a typo, and gives up by itself', async () => {
   const timers = [], sent = [], coins = createCoins(path.join(dir, 'flag.coins'))
   let code = 'ZM'

@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
+import { ACT_PRIZE, readKind } from './act.js'
 import { dayOf } from './activity.js'
 import { duration } from './afk.js'
-import { DILEMMAS } from './content.js'
 import { oneOf, tag } from './fun.js'
 import { LINES } from './voice.js'
 
@@ -20,43 +20,81 @@ export const FLAG_PRIZE = 30
 export const WHO_PRIZE = 20
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, sendPoll, asked, mark = () => {}, random = randomInt, now = Date.now }) {
-  const { sender, targets = [], isOwner } = request
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, lore, mark = () => {}, random = randomInt, now = Date.now }) {
+  const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
-  const inGroup = act => async () => {
+  const inGroup = play => async () => {
     if (!chat.isGroup) return say(LINES.groupsOnly)
     const group = await chat.group()
     const idsOf = id => group.people.find(ids => ids.includes(id))
-    return act({ group, idsOf, me: idsOf(sender[0]) ?? sender })
+    return play({ group, idsOf, me: idsOf(sender[0]) ?? sender })
   }
+  /** For games that start with a private message. The bot can't send one to itself. */
+  const inPrivate = play => inGroup(({ group, idsOf }) => {
+    const me = idsOf(sender[0])
+    return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
+  })
+  const running = { hangman: () => hangman.board(chatId), whosaid: () => whoSaid?.isOn(chatId), wyr: () => wyr?.isOn(chatId), act: () => act?.isOn(chatId), flag: () => flags?.isOn?.(chatId), bomb: () => bomb?.isOn(chatId) }
+  /** The first of these games that's on right now. Two that are played with letters would take each other's answers, and whoever acts can't play anything with words. */
+  const busy = (...games) => games.find(name => running[name]())
+  /** Someone's name without the characters WhatsApp formats with. */
+  const who = (request.name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
   const nameOf = ids => activity.nameOf(chatId, ids) || tag(ids[0])
   const balance = ids => coins.balance(chatId, ids)
 
   return {
-    async wyr() {
-      const recent = asked.get(chatId) ?? []
-      const [index, options] = oneOf([...DILEMMAS.entries()].filter(([index]) => !recent.includes(index)))
-      asked.set(chatId, [...recent, index].slice(-Math.floor(DILEMMAS.length * 0.7)))
-      await sendPoll({ question: LINES.wyr, options })
-    },
+    act: inPrivate(async ({ group, me }) => {
+      if (isStop) {
+        if (!act.isOn(chatId)) return say(LINES.actNone)
+        if (!act.isActor(chatId, sender) && !isOwner && !group.isAdmin(sender)) return say(LINES.hangNotYours)
+        return say(LINES.actStopped(act.stop(chatId)))
+      }
+      if (act.isOn(chatId)) return say(LINES.actOn)
+      const other = busy('hangman', 'whosaid', 'wyr', 'flag', 'bomb')
+      if (other) return say(LINES.finishFirst(other))
+      const kind = args ? readKind(args) : undefined
+      if (kind === null) return say(LINES.actHow)
+      const { secret, category, skips } = act.start(chatId, me, who, kind)
+      if (!await chat.dm(me, LINES.actSecret(secret, category, skips))) { act.stop(chatId); return say(LINES.dmFailed) }
+      act.go(chatId)
+      await say(LINES.actStart(who, category, ACT_PRIZE))
+    }),
+
+    wyr: inPrivate(async ({ group, me }) => {
+      if (isStop) {
+        if (!wyr.isOn(chatId)) return say(LINES.wyrNone)
+        if (!wyr.isStarter(chatId, sender) && !isOwner && !group.isAdmin(sender)) return say(LINES.hangNotYours)
+        wyr.stop(chatId)
+        return say(LINES.wyrStopped)
+      }
+      if (wyr.isOn(chatId)) return say(LINES.wyrOn)
+      const other = busy('hangman', 'whosaid', 'act')
+      if (other) return say(LINES.finishFirst(other))
+      if (!await chat.dm(me, LINES.wyrAsk(wyr.start(chatId, me, who)))) { wyr.stop(chatId); return say(LINES.dmFailed) }
+      wyr.go(chatId)
+      await say(LINES.wyrStart)
+    }),
 
     rules: () => say(LINES.rules),
 
     async hangman() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
       const board = hangman.board(chatId)
-      if (/^(?:stop|end|quit)$/i.test(args)) {
+      if (isStop) {
         if (!board) return say(LINES.hangNone)
         if (!hangman.isStarter(chatId, sender) && !isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.hangNotYours)
         return say(LINES.hangStopped(hangman.stop(chatId)))
       }
       if (board) return say(`${LINES.hangOn}\n${board}`)
+      const other = busy('whosaid', 'wyr', 'act')
+      if (other) return say(LINES.finishFirst(other))
       await say(`${LINES.hangStart}\n${hangman.start(chatId, sender)}`)
     },
 
     async flag() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
       if (flags.isOn(chatId)) return say(LINES.flagOn)
+      if (busy('act')) return say(LINES.finishFirst('act'))
       const later = text => send({ text }, { quote: false }).catch(error => console.error('Could not finish a flag game:', error.message))
       await say(LINES.flagStart(FLAG_PRIZE))
       // On its own, WhatsApp shows the flag big.
@@ -65,13 +103,15 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
 
     whosaid: inGroup(async ({ group }) => {
       if (whoSaid.isOn(chatId)) return say(LINES.whoOn)
-      // Both are played with letters.
-      if (hangman.board(chatId)) return say(LINES.whoHangman)
+      const other = busy('hangman', 'wyr', 'act')
+      if (other) return say(LINES.finishFirst(other))
       const riddle = whoSaid.start(chatId, {
-        messages: chat.messages(), people: group.people, nameOf: ids => activity.nameOf(chatId, ids),
+        messages: chat.messages(), saved: lore?.riddles(chatId), people: group.people, nameOf: ids => activity.nameOf(chatId, ids),
+        isActive: ids => activity.ranking(chatId, [ids])[0].count > 0,
         end: ({ name, message }) => chat.reveal(message, LINES.whoOver(name))
       })
       if (!riddle) return say(LINES.whoEmpty)
+      lore?.asked(chatId, riddle.id)
       await send({ text: LINES.whoStart(riddle, WHO_PRIZE) })
     }),
 

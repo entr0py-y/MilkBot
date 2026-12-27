@@ -1,6 +1,7 @@
 import { duration } from './afk.js'
 import { bombCommands } from './bomb.js'
 import { cardCommands } from './cardgame.js'
+import { loreCommands } from './lore.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
 import { makePdf } from './pdf.js'
 import { pokeCommands } from './poke.js'
@@ -8,12 +9,13 @@ import { playCommands, personOf } from './play.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { toOpus, toPicture } from './media.js'
 import { isVariant } from './songs.js'
+import { suggest } from './suggest.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', newyear: 'newyear', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', newyear: 'newyear', pdf: 'pdf', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ping: 'ping', info: 'info', help: 'help',
   kick: 'kick', remove: 'kick', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -33,6 +35,30 @@ export function readCommand(prompt) {
   return name ? { name, word: word.toLowerCase(), args: args.trim() } : null
 }
 
+/** Everything after a slash that means something somewhere, also what other parts of the bot answer or only the owner may use. */
+const KNOWN = [...Object.keys(ALIASES), 'deck', 'pack', 'claim', 'register', 'unregister']
+/** What people put behind a joke. That's no command. */
+const TONES = new Set('j hj srs gen lh nm neu pos neg jk'.split(' '))
+
+/** Reads "/hangmn stop" into { word, args }, when it looks like a command but isn't one. Null for everything else, like "/r/india" or "/10". */
+export function readUnknown(prompt) {
+  const [whole, space, word = '', marks, args = ''] = /^\/(\s*)([a-z][a-z0-9_-]*)?([!?.,]*)(?:(?:\s+|(?=@))(.*))?$/is.exec(prompt) ?? [], typed = word.toLowerCase()
+  if (!whole || (!word && (marks || args)) || TONES.has(typed) || typed === 'registered' || typed === 'r') return null
+  const isKnown = KNOWN.includes(typed)
+  // "/ hangman" and "/hangman!" are commands with something in the way. "/ anything else" is just someone writing.
+  if (isKnown ? !space && !marks && !/^\/\w+@/.test(prompt) : space && word) return null
+  // "/bet50" is short for "/bet 50".
+  const [, name = '', number] = /^([a-z]+)(\d+)$/.exec(typed) ?? []
+  if (!isKnown && KNOWN.includes(name)) return { word: name, args: `${number} ${args}`.trim() }
+  return { word: typed.replace(/[_-]/g, ''), args: args.trim() }
+}
+/** The lines to suggest for it, with what was typed behind it. */
+export function suggestionsFor({ word, args }, isOwner) {
+  // A tag is a bare number in here, which nobody wants to read.
+  const rest = /@\d{5,}/.test(args) ? '' : args.replace(/[`\s]+/g, ' ').slice(0, 60).trim()
+  return (word ? suggest(word, KNOWN, isOwner) : []).map(name => `/${name}${rest && name !== 'help' ? ` ${rest}` : ''}`)
+}
+
 /** The best match without asking the AI: the first result, but originals before remixes nobody asked for. */
 const best = (results, kind, query) => {
   const fitting = results.filter(result => result.kind === kind)
@@ -46,7 +72,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, bomb, asked, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, postSticker }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -74,8 +100,9 @@ export async function runCommand({ command: { name, word = name, args }, request
 
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker, stones, mark: stones?.mark }),
-    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, asked, sendPoll, mark: stones?.mark }),
-    ...bombCommands({ request, args, chatId, say, chat, bomb }),
+    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, lore, mark: stones?.mark }),
+    ...loreCommands({ request, args, chatId, say, chat, activity, lore, whoSaid, judgeQuote }),
+    ...bombCommands({ request, args, chatId, say, chat, bomb, act }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
     kick: () => moderate({ sparesAdmins: true }, async (member, who) => {

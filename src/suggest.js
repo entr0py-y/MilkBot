@@ -1,0 +1,54 @@
+/** Other words people use for a command. Letters alone wouldn't lead there. */
+const MEANS = {
+  ban: 'remove', kickout: 'remove', invite: 'add', clear: 'delete', unsend: 'delete', everyone: 'tagall', all: 'tagall', tag: 'tagall',
+  hero: 'card', heroes: 'card', collection: 'card', achievements: 'stones', badges: 'stones',
+  money: 'coins', wallet: 'coins', cash: 'coins', gamble: 'bet', steal: 'rob', leaderboard: 'rich', richest: 'rich', reward: 'daily',
+  music: 'song', gaana: 'song', meme: 'sound', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
+  love: 'ship', couples: 'couple', random: 'pick', vote: 'poll', scan: 'qr', yap: 'top', yappers: 'top', brb: 'afk', busy: 'afk', summary: 'recap',
+  wouldyourather: 'wyr', emoji: 'act', charade: 'act', legend: 'lore', save: 'lore', country: 'flag', set: 'language', hindi: 'language', settings: 'info',
+  menu: 'help', commands: 'help', command: 'help', cmd: 'help', cmds: 'help', start: 'help', bot: 'help', games: 'help', game: 'help'
+}
+/** The short and other forms of a command, and the one to suggest instead. */
+const BETTER = {
+  mp3: 'audio', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', who: 'whosaid', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
+  del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act', kick: 'remove'
+}
+const FOR_OWNER = new Set(['update', 'backup', 'newyear', 'register', 'unregister'])
+
+/** How many letters have to be typed, removed, changed or swapped with the next one to turn one word into the other. */
+function distance(a, b) {
+  const rows = [Array.from({ length: b.length + 1 }, (_, index) => index)]
+  for (let i = 1; i <= a.length; i++) {
+    rows[i] = [i]
+    for (let j = 1; j <= b.length; j++) {
+      const same = a[i - 1] === b[j - 1]
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (same ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1)
+    }
+  }
+  return rows[a.length][b.length]
+}
+
+/** How far a typed word is from a command, or Infinity when they have nothing to do with each other. */
+function farFrom(typed, name) {
+  // The start of a command, or a command with something stuck to it.
+  if (typed.length >= 3 && name.startsWith(typed)) return 0.5 + (name.length - typed.length) * 0.05
+  if (typed.startsWith(name) && typed.length <= name.length + 3) return 0.5 + (typed.length - name.length) * 0.1
+  const off = distance(typed, name)
+  if (off > (typed.length <= 4 ? 1 : typed.length <= 7 ? 2 : 3)) return Infinity
+  // Typos are rarely in the first letter.
+  return off + (typed[0] === name[0] ? 0 : 0.4)
+}
+
+/** The commands someone may have meant with a word that isn't one: at most two, and only when both are equally close. */
+export function suggest(typed, commands, isOwner = false) {
+  if (Object.hasOwn(MEANS, typed)) return [MEANS[typed]]
+  const near = new Map()
+  for (const name of commands) {
+    if (name.length < 3 && typed !== name) continue
+    const shown = BETTER[name] ?? name, far = farFrom(typed, name)
+    if (far < (near.get(shown) ?? Infinity) && (isOwner || !FOR_OWNER.has(shown))) near.set(shown, far)
+  }
+  const closest = Math.min(...near.values())
+  return [...near].filter(([, far]) => far === closest).map(([name]) => name).slice(0, 2)
+}

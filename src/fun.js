@@ -32,8 +32,9 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       // Tags arrive as bare numbers, which nobody wants to read or have shown around.
       const text = raw.replace(/@(\d{8,})/g, (_, number) => `@${nameOf([`${number}@lid`, `${number}@s.whatsapp.net`]) || 'someone'}`)
       if (!isQuotable(text)) return say(LINES.quoteHow)
-      const author = seen?.ids ?? quotedAuthor, own = quotedKey?.fromMe
-      const who = own ? chat.botName : author.some(id => sender.includes(id)) ? name : request.quotedName || nameOf(author)
+      // Who wrote it is what the bot saw. The reply only says so itself, and a changed app can name anyone in there.
+      const author = seen?.ids ?? quotedAuthor, own = quotedKey?.fromMe && !seen
+      const who = own ? chat.botName : author.some(id => sender.includes(id)) ? name : (seen ? '' : request.quotedName) || nameOf(author)
       // Without an answer it isn't made: a picture can't be taken back once people have saved it.
       const [verdict, photo] = await Promise.all([
         judgeQuote(raw).catch(error => { console.error('Could not check a quote:', error.message); return 'unsure' }),

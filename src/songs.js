@@ -11,7 +11,7 @@ const DWARFED = 5
 const KNOWN = 50_000_000
 
 /** The words in a text, so that "K.K." is "kk", "We're" is "were" and "Beyoncé" is "beyonce". */
-export const wordsOf = text => text.normalize('NFKD').toLowerCase().replace(/[̀-ͯ'’‘`´]/g, '')
+export const wordsOf = text => text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f'’‘`´]/g, '')
   .replace(/(?<![\p{L}\p{N}])(?:\p{L}\.\s?){2,}/gu, initials => `${initials.replace(/[.\s]/g, '')} `).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
 
 /** What stands next to a name: "(Live)", "[Remix]" and " - Acoustic". */

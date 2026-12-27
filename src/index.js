@@ -4,6 +4,7 @@ import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSigna
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import { createActivity, dayOf } from './activity.js'
+import { createAct } from './act.js'
 import { runAdmin } from './admin.js'
 import { createAfk } from './afk.js'
 import { createAway } from './away.js'
@@ -16,6 +17,7 @@ import { createFuse } from './fuse.js'
 import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
 import { createLimit } from './limit.js'
+import { createLore } from './lore.js'
 import { createMemory } from './memory.js'
 import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPhotos } from './photos.js'
@@ -36,6 +38,7 @@ import { createStones } from './stones.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
 import { createWhoSaid } from './whosaid.js'
+import { createWyr } from './wyr.js'
 
 const MAX_AGE_SECONDS = 120
 const ACTIVE_MS = 5 * 60_000
@@ -62,10 +65,15 @@ const photos = createPhotos()
 const seenTexts = createSeen()
 const flags = createFlags()
 const whoSaid = createWhoSaid()
-// Both have their own queue, so a slow answer to something else can't make anyone blow up.
+const pay = (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid
+const lore = createLore({ store: openStore(path.join(DATA_DIR, 'lore.json')) })
+// Games against the clock have their own queue, so a slow answer to something else can't make anyone run out of time.
+const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }))
+const act = createAct({ say: sayInGame, pay })
+const wyr = createWyr({ say: sayInGame, pay })
 const bomb = createBomb({
   say: (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content)))),
-  pay: (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid,
+  pay,
   check: (category, answer) => gemini.isOne(category, answer)
 })
 const fuse = createFuse({
@@ -104,7 +112,7 @@ const stones = createStones({
     inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name, all) }) })
   }
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, bomb, fuse, photos, poke, cards, portrait, stones, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, photos, poke, cards, portrait, stones, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 
 /** A map that forgets its oldest entries. */
 class Recent extends Map {
@@ -351,6 +359,7 @@ async function respond(message, request) {
       if (isGroup(chat) && !state.isGroupOn(chat)) return
       await sock.sendMessage(chat, { delete: key })
       seenTexts.remove(chat, key.id)
+      lore.forget(chat, key.id)
       if (sentIn.has(chat)) sentIn.set(chat, sentIn.get(chat).filter(id => id !== key.id))
     },
     /** Adds, removes, promotes or demotes one person. Returns WhatsApp's status, where 200 means done. */
@@ -364,6 +373,8 @@ async function respond(message, request) {
     seen: id => seenTexts.find(chat, id),
     messages: () => seenTexts.list(chat),
     reveal: (original, text) => reveal(chat, original, text),
+    /** Texts one person in private. Returns nothing when that didn't work. The phone number is the id WhatsApp has known the longest. */
+    dm: (ids, text) => tell(ids.find(id => id.endsWith('@s.whatsapp.net')) ?? ids[0], { text }),
     /** Sends something as a reply to an earlier message instead of the command. */
     sendOnto: ({ id, fromMe, participant }, text, content) => tell(chat, content, { quoted: { key: { remoteJid: chat, id, fromMe, participant }, message: { conversation: text } } }),
     botName: cleanName(sock.user.name) || 'me',
@@ -481,12 +492,14 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   const chat = key.remoteJid
   if (!isGroup(chat ?? '') || !state.isGroupOn(chat)) return false
   const change = normalizeMessageContent(message)?.protocolMessage
-  if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) seenTexts.remove(chat, change.key.id)
+  if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) { seenTexts.remove(chat, change.key.id); lore.forget(chat, change.key.id) }
   if (key.fromMe || noticed.has(key.id) || isExtraCopy(message)) return false
   if (change?.editedMessage && change.key?.id) {
     const { text: now } = readMessage(change.editedMessage)
     if (now) seenTexts.edit(chat, change.key.id, userIds(key.participant, key.participantAlt), now)
-    if (now) fuse.edited(chat, change.key.id, now)
+    if (now) { fuse.edited(chat, change.key.id, now); lore.forget(chat, change.key.id, userIds(key.participant, key.participantAlt)) }
+    // An emoji that turns into a word is still a word.
+    if (now && !tooOld && act.isActor(chat, userIds(key.participant, key.participantAlt))) { const line = act.edited(chat, now, seenTexts.find(chat, change.key.id)?.at); if (line) sayInGame(chat, line) }
     return false
   }
   const reaction = normalizeMessageContent(message)?.reactionMessage
@@ -544,9 +557,26 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     if (line) await tell(chat, { text: line }, { quoted: { key, message } })
   })
 
+  // Whoever is acting may only use emojis. Commands are fine, unless the answer is behind them.
+  if (!tooOld && act.isActor(chat, sender) && (!command || act.isSpoiled(chat, said))) {
+    const line = act.perform(chat, said, Boolean(media))
+    if (line) sayInGame(chat, line)
+    // Never on to the AI, which would guess along.
+    return true
+  }
   // Only people who may use the bot can play, like with everything else.
   if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media)
   if (tooOld || media || !mayPlay) return false
+  const player = cleanName(pushName).replace(/[*_~`]/g, '').trim() || 'someone'
+  const guessed = act.guess(chat, sender, player, said)
+  if (guessed) {
+    inOrder(`bomb ${chat}`, () => tell(chat, { text: guessed }, { quoted: { key, message } }))
+    return true
+  }
+  if (wyr.guess(chat, sender, player, said)) {
+    inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: '🔒', key } }))
+    return true
+  }
   if (whoSaid.isGuess(chat, sender, said)) {
     inOrder(chat, async () => {
       const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said })
@@ -566,6 +596,17 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   return true
 }
 
+/** What someone sends the bot in private for a game that runs in a group. Returns whether it was that. */
+function playInPrivate({ key, message }) {
+  const jid = key.remoteJid ?? ''
+  if (key.fromMe || isGroup(jid)) return false
+  const { text, media } = readMessage(message)
+  if (!text || media) return false
+  const ids = userIds(jid, key.remoteJidAlt), line = act.skip(ids, text) ?? wyr.answer(ids, text)
+  if (line) inOrder(jid, () => tell(jid, { text: line }))
+  return Boolean(line)
+}
+
 /** One thing at a time per chat, so replies stay in order. */
 function inOrder(chat, work) {
   queues.set(chat, (queues.get(chat) ?? Promise.resolve()).then(work).catch(error => console.error('Could not reply:', error.message)))
@@ -577,7 +618,7 @@ sock.ev.on('messages.upsert', ({ messages }) => {
     if (!message.message || sent.has(key.id) || seen.has(key.id)) continue
     const sentAt = Number(message.messageTimestamp) * 1000
     const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000
-    if (notice(message, sentAt, tooOld)) {
+    if (notice(message, sentAt, tooOld) || (!tooOld && playInPrivate(message))) {
       seen.set(key.id, true)
       continue
     }

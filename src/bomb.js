@@ -196,7 +196,7 @@ export const wantsCompany = prompt => prompt.length <= 80 && !/\b(?:how|kaise|do
   /\b(?:play|khel\w*)\b.*\b(?:me|us|too|also|saath|sath)\b|\b(?:you|u|tu|tum|aap)\b.*\b(?:play|join|khel\w*)\b|\bjoin (?:me|us|in|too)\b|^\W*(?:play|join|khel\w*|again|rematch)\W*$/i.test(prompt)
 
 /** The commands around it. */
-export function bombCommands({ request, args, chatId, say, chat, bomb }) {
+export function bombCommands({ request, args, chatId, say, chat, bomb, act }) {
   const { sender, isOwner, name = '' } = request
   return {
     async bomb() {
@@ -214,6 +214,7 @@ export function bombCommands({ request, args, chatId, say, chat, bomb }) {
         return say(bomb.isLobby(chatId) ? LINES.bombJoin : LINES.bombOn)
       }
       if (/^(?:stop|end|quit)$/.test(word)) return say(LINES.bombNone)
+      if (act?.isOn(chatId)) return say(LINES.finishFirst('act'))
       bomb.open(chatId, sender, name, { alone: /^(?:me|bot|solo|alone|you)$/.test(word) })
     }
   }

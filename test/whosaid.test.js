@@ -95,18 +95,19 @@ test('who said it leaves out deleted, disappeared, new and self-explaining messa
 
 test('/whosaid pays the winner and hangs the answer onto the original message', async () => {
   assert.equal(readCommand('/who').name, 'whosaid')
-  const { whoSaid, seen, world } = setup(), coins = createCoins(path.join(dir, 'coins')), sent = [], revealed = []
+  const { whoSaid, seen, world } = setup(), coins = createCoins(path.join(dir, 'coins')), sent = [], revealed = [], active = []
+  const saved = [], asked = [], lore = { riddles: () => saved, asked: (_, id) => { asked.push(id) } }
   let hanging = false
   const run = async () => {
     await playCommands({
-      request: { sender: ['b@lid'] }, args: '', chatId: 'g', send: async content => { sent.push(content.text) }, say: async text => { sent.push(text) }, activity: { nameOf: (_, ids) => nameOf(ids) }, coins, whoSaid, asked: new Map(),
+      request: { sender: ['b@lid'] }, args: '', chatId: 'g', send: async content => { sent.push(content.text) }, say: async text => { sent.push(text) }, activity: { nameOf: (_, ids) => nameOf(ids), ranking: (_, [ids]) => [{ ids, count: active.includes(ids[0]) ? 5 : 0 }] }, coins, whoSaid, lore,
       hangman: { board: () => hanging }, chat: { isGroup: true, group: async () => ({ people }), messages: () => seen.list('g'), reveal: async (message, text) => { revealed.push([message.id, text]) } }
     }).whosaid()
     return sent.at(-1)
   }
   const guess = (id, text) => playWho({ whoSaid, coins, chatId: 'g', sender: [`${id}@lid`], name: 'Bo*', text })
   hanging = true
-  assert.equal(await run(), LINES.whoHangman)
+  assert.equal(await run(), LINES.finishFirst('hangman'))
   hanging = false
   assert.match(await run(), /“i once ate nine samosas in a row”[\s\S]*\*A\* [\s\S]*\*D\* /)
   assert.equal(await run(), LINES.whoOn)
@@ -121,4 +122,13 @@ test('/whosaid pays the winner and hangs the answer onto the original message', 
   await run()
   world.timers.at(-1)()
   assert.deepEqual(revealed, [['x', LINES.whoOver('Chris')]])
+
+  // Right after a restart there's only what was saved with /lore, and who was active this week.
+  const again = createWhoSaid({ random: () => 0, later: () => ({}), now: () => world.time }), start = () => again.start('g', { messages: [], saved, people, nameOf, isActive: ids => active.includes(ids[0]), end() {} })
+  saved.push({ id: 'old', ids: ['d@lid'], text: 'i would fight a goose for free food', at: 5 })
+  assert.equal(start(), null)
+  active.push('a@lid', 'b@lid')
+  const { id, options } = start()
+  assert.deepEqual([id, options.map(({ name }) => name).sort()], ['old', ['Aman', 'Bo Singh', 'Dev']])
+  assert.equal(asked.at(-1), 'x')
 })

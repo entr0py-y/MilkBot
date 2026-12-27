@@ -1,5 +1,5 @@
 import { jidNormalizedUser, normalizeMessageContent, proto } from 'baileys'
-import { FOR_ADMINS, readCommand } from './commands.js'
+import { FOR_ADMINS, readCommand, readUnknown } from './commands.js'
 
 const MEDIA = { imageMessage: 'image', stickerMessage: 'sticker', videoMessage: 'video', audioMessage: 'audio' }
 
@@ -77,7 +77,9 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
   const isOwner = Boolean(key.fromMe) || sender.some(id => owner.includes(id))
   // Where the card game is on, everyone in the group can play it, but nothing else.
   const cardCommand = isGroup && isGroupOn && isCardOn && ['cards', 'stones'].includes(readCommand(withoutTag(text, mine))?.name)
-  const allowed = isOwner || (isGroup && isOpen) || isRegistered(sender) || cardCommand
+  // Whoever wrote a line of lore can take it out, even if they may not use the bot. Whether it's theirs is checked later.
+  const loreCommand = isGroup && isGroupOn ? readCommand(withoutTag(text, mine)) : null, removesLore = loreCommand?.name === 'lore' && /^(?:delete|remove|del)\b/i.test(loreCommand.args)
+  const isGuest = !isOwner && !(isGroup && isOpen) && !isRegistered(sender), allowed = !isGuest || cardCommand || removesLore
   // Whether someone is an admin is only looked up for a mod command, and later. Everything else from them is ignored.
   const adminCommand = isGroup && isGroupOn && FOR_ADMINS.has(readCommand(withoutTag(text, mine))?.name)
   if (!allowed && !adminCommand) return null
@@ -120,7 +122,11 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
   // In a private chat every message is for the bot. Reactions, edits and the like have no text or media.
   const calledDirectly = isDirect && Boolean(text || media)
   const command = readCommand(prompt)
-  if (!calledDirectly && !mentioned && !repliedToBot && !command) return null
+  // Only a command gets a guest this far. Typing one behind the bot's number doesn't make the rest of it a question for the AI.
+  if (isGuest && !command) return null
+  // A mistyped command gets a suggestion instead of silence.
+  const unknown = command ? null : readUnknown(prompt)
+  if (!calledDirectly && !mentioned && !repliedToBot && !command && !unknown) return null
 
   const quoted = context?.quotedMessage ? readMessage(context.quotedMessage) : null
   return {
@@ -128,8 +134,9 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     isOwner,
     allowed,
     // An untagged reply in a group may be about the bot, or meant for the others, so it still has to be judged.
-    addressed: calledDirectly || mentioned || Boolean(command),
+    addressed: calledDirectly || mentioned || Boolean(command || unknown),
     command,
+    unknown,
     sender,
     // Who a command like /kick is about: the people tagged, or the author of the message it replies to.
     targets: mentions.some(id => !mine.includes(id)) ? mentions.filter(id => !mine.includes(id)) : quotedAuthor.filter(id => !mine.includes(id)),
