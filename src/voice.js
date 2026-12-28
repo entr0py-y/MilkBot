@@ -90,284 +90,141 @@ What you do:
 
 const HELP_PAGES = {
   tools: `*🧰 TOOLS*
-\`/pdf\`
-  send photos, then /pdf makes one file
-\`/pdf physics notes\`
-  same, with a custom file name
-\`/pdf3\`
-  only photos from the last 3 minutes.
-  any number works, up to 60
-\`/strip\`
-  your last 4 photos as a booth strip
-\`/strip beach day\`
-  same, with your own words on it
-\`/rename new name\`
-  reply to a pdf to change its name
-\`/compress\`
-  reply to a pdf or photo to shrink it
-\`/resize 200kb\`
-  shrink a photo under that size
-\`/resize 800x600\`
-  exact width and height
-\`/ocr\`
-  copies text out of a photo
-\`/qr link or text\`
-  turns text or a link into a qr code
-\`/transcribe\`
-  turns a voice note or video into text
-\`/tldr\`
-  sums up a long message in bullets`,
+\`/pdf\` your recent photos as one pdf
+\`/pdf3\` only photos from the last 3 min
+\`/strip\` your last 4 photos as a booth strip
+\`/rename name\` reply to a pdf to rename it
+\`/compress\` reply to a pdf or photo
+\`/resize 200kb\` or \`800x600\` for a photo
+\`/ocr\` copies the text out of a photo
+\`/qr text\` turns it into a qr code
+\`/transcribe\` voice note or video to text
+\`/tldr\` sums up a long message
+> \`/pdf notes\` or \`/strip beach day\` adds a name`,
 
   media: `*🎬 MEDIA & STICKERS*
-\`/sticker\`
-  reply to a photo or video
-\`/sticker MONDAY\`
-  makes a sticker with text on it
-\`/image\`
-  turns a sticker back into a photo
-\`/download link\`
-  saves photos or video from a link
-\`/audio\`
-  reply to a video to get its sound
-\`/sound vine boom\`
-  sends a meme sound effect
-\`/song kesariya\`
-  the whole song as an mp3
-\`/flac kesariya\`
-  the song in flac, or mp3 if there is none
-\`/say happy birthday\`
-  reads it out as a voice note
-\`/kiss @someone\`
-  anime kiss sticker (weeb mode only)
-\`/hug @someone\`
-  anime hug sticker (weeb mode only)
-\`/pat @someone\`
-  anime pat sticker (weeb mode only)
-\`/punch @someone\`
-  anime punch sticker (weeb mode only)
-\`/kick @someone\`
-  anime kick sticker (weeb mode only)
-\`/slap @someone\`
-  anime slap sticker (weeb mode only)
-\`/bonk @someone\`
-  anime bonk sticker (weeb mode only)
-\`/cuddle @someone\`
-  anime cuddle sticker (weeb mode only)
-\`/bite @someone\`
-  anime bite sticker (weeb mode only)
-\`/cry\`, \`/blush\`, \`/wave\`
-  anime mood stickers (weeb mode only)
-\`/copify\`
-  reply to anything for a code and qr
-\`/steal pack | author\`
-  re-pack a sticker with your own name
-
-> you can also say "sticker with vine boom"`,
+\`/sticker\` reply to a photo or video
+\`/sticker MONDAY\` same, with text on it
+\`/image\` turns a sticker back into a photo
+\`/steal\` reply to a sticker to make it yours
+\`/download link\` saves a reel or video
+\`/audio\` reply to a video for its sound
+\`/song kesariya\` the whole song
+\`/flac kesariya\` the same song in flac
+\`/sound vine boom\` a meme sound effect
+\`/say hi\` reads it out as a voice note
+\`/copify\` reply to anything for a code
+anime stickers, in weeb mode:
+\`/kiss\` \`/hug\` \`/pat\` \`/punch\` \`/kick\` \`/slap\`
+\`/bonk\` \`/cuddle\` \`/bite\` \`/cry\` \`/blush\` \`/wave\`
+> or just say "sticker with vine boom"`,
 
   fun: `*🎲 FUN & CHAT*
-\`/quote\`
-  reply to a text to make a quote pic
-\`/quote sticker\`
-  same, sent as a sticker
-\`/ship @a @b\`
-  checks their love score
-\`/lore\`
-  reply to save a legendary message
-\`/lore\`
-  alone shows a random saved one
-\`/top\`
-  who talks the most this week
-\`/recap\`
-  weekly summary (also sundays 8 pm)
-\`/afk sleeping\`
-  i tell anyone who tags you
-\`/pick 3 clowns\`
-  tags 3 random people in the group
-\`/poll question | a | b\`
-  starts a group poll
-\`/info\`
-  shows my settings in this chat
-\`/profile @someone\`
-  your card, the same in every group
-\`/bday 14 march\`
-  i wish you on the day
-\`/week\`
-  the week in this group, as a card
-\`/paper\`
-  today as a newspaper front page
-\`/wanted @someone\`
-  puts them on a wanted poster
-\`/marry @someone\`
-  they have to say yes. /divorce costs 200
-\`/snipe\`
-  shows the last deleted text message
-\`/roast @someone\`
-  a friendly dig at them
-\`/score arsenal\`
-  football scores, or \`/score epl\` for a league
-\`/globalstat\`
-  how much i get used, everywhere
-\`/ping\`
-  checks if i'm awake`,
+\`/quote\` reply to a text for a quote pic
+\`/ship @a @b\` their love score
+\`/lore\` saves a legend, alone shows one
+\`/roast @someone\` a friendly dig
+\`/wanted @someone\` a wanted poster
+\`/marry @someone\` they have to say yes
+\`/profile\` your card, same in every group
+\`/top\` who talks the most this week
+\`/week\` the week here, as a card
+\`/recap\` weekly summary, sundays 8 pm
+\`/paper\` today as a newspaper
+\`/snipe\` the last deleted message
+\`/afk sleeping\` i tell anyone who tags you
+\`/bday 14 march\` i wish you on the day
+\`/pick 3 clowns\` tags 3 random people
+\`/poll q | a | b\` starts a poll
+\`/score arsenal\` football scores
+\`/info\` my settings in this chat
+\`/globalstat\` how much i get used
+\`/ping\` checks if i'm awake
+> \`/quote sticker\` sends it as a sticker`,
 
   games: `*🎮 GAMES & COINS*
-\`/hangman\`
-  word game, just text letters to guess
-\`/flag\`
-  15-flag race — react to join
-\`/flag quick\`
-  one quick flag round
-\`/pokeguess\` (or \`/whosthat\`)
-  who's that pokemon? 15 rounds
-\`/zoom\`
-  name 20 pokemon from way too close
-\`/closest\`
-  guess a number, the nearest one wins
-\`/math\`
-  quick sums, first right answer scores
-\`/cancel\`
-  stops whatever game is running
-\`/whosaid\`
-  guess who sent an old message
-\`/bomb\` or \`/fuse\`
-  name things before the bomb blows
-\`/bomb me\`
-  same game, but against me
-\`/act\`
-  act out a movie using only emojis
-\`/wyr\`
-  friends guess what you'd pick
-\`/daily\`
-  free coins every day (streak bonus)
-\`/bet 50\` or \`/bet all\`
-  gamble your coins
-\`/rob @someone\`
-  try stealing coins (can backfire)
-\`/coins\`
-  shows your coin balance
-\`/rich\`
-  shows the richest people
-\`/give @someone 50\`
-  send them coins
-\`/stats @someone\`
-  games won and lost
-\`/shame @someone\`
-  wall of shame card with their dp
-\`/shop\`
-  new looks for your /profile
-\`/wins\`
-  all-game win leaderboard
-\`/rules\`
-  explains all games and coin limits
-> one game only: \`/help zoom\`, \`/help flag\`...`,
+\`/hangman\` guess the word, letter by letter
+\`/flag\` flag race, react to join
+\`/pokeguess\` who's that pokemon
+\`/zoom\` name pokemon from way too close
+\`/closest\` the nearest number wins
+\`/math\` first right answer scores
+\`/whosaid\` guess who sent an old message
+\`/bomb\` name things before it blows
+\`/act\` a movie, in emojis
+\`/wyr\` friends guess what you'd pick
+\`/cancel\` stops the game
+\`/daily\` free coins every day
+\`/bet 50\` gamble your coins
+\`/rob @someone\` steal coins, can backfire
+\`/give @someone 50\` send them coins
+\`/coins\` your balance
+\`/rich\` the richest people
+\`/wins\` the all-game leaderboard
+\`/stats @someone\` games won and lost
+\`/shame @someone\` a wall of shame card
+\`/shop\` new looks for your /profile
+\`/rules\` every game and coin limit
+> one game in detail: \`/help zoom\``,
 
   cards: `*🃏 HERO CARDS & STONES*
-\`/card\`
-  shows pictures of all your cards
-\`/deck\`
-  shows off your best 6 cards
-\`/pack\`
-  buys 3 random cards for 200 coins
-\`/claim spiderman\`
-  name the dropped hero to win it
-\`/card help\`
-  trades, fights and the card market
-\`/stones\`
-  shows the stones you've earned
-\`/stones list\`
-  shows how to unlock each stone
-\`/stones top\`
-  shows who has the most stones`,
+\`/card\` all your cards
+\`/deck\` your best 6
+\`/pack\` 3 random cards for 200 coins
+\`/claim spiderman\` name the drop to win it
+\`/stones\` the stones you've earned
+\`/stones list\` how to get each one
+\`/stones top\` who has the most
+> trades, fights and the market: \`/card help\``,
 
   poke: `*⚡ POKE*
-\`/poke\`
-  play your journey by texting numbers
-\`/poke team\`
-  shows a picture of your team
-\`/poke battle @someone\`
-  challenge a friend to a fight
-\`/poke trade @someone\`
-  swap one pokemon each
-\`/poke help\`
-  shows all other poke commands`,
+\`/poke\` your journey, reply with numbers
+\`/poke team\` a picture of your team
+\`/poke battle @someone\` fight a friend
+\`/poke trade @someone\` swap one each
+> everything else: \`/poke help\``,
 
   admin: `*🔨 GROUP ADMINS*
-\`/add 9876543210\`
-  adds that number (or reply to one)
-\`/remove @someone\`
-  takes them out of the group
-\`/warn @someone\`
-  gives them a warning (3 max)
-\`/unwarn @someone\`
-  clears their warnings
-\`/promote @someone\`
-  makes them a group admin
-\`/demote @someone\`
-  removes their admin role
-\`/mute\`
-  only admins can message
-\`/unmute\`
-  lets everyone message again
-\`/tagall\`
-  tags everyone in the group
-\`/delete\`
-  reply to a message to delete it
-\`/delete 5\`
-  deletes my last 5 messages
-\`/language hinglish\`
-  switches chat to hinglish or english
-\`/language off\`
-  resets language back to english
-\`/ai off\`
-  stops freeform ai chat here
-\`/ai on\`
-  turns ai chat back on here
-\`/welcome on\` or \`off\`
-  greets new members who join
-\`/welcome hi {user}\`
-  sets a custom welcome message
+\`/add 9876543210\` adds that number
+\`/remove @someone\` takes them out
+\`/warn @someone\` a warning, 3 max
+\`/unwarn @someone\` clears their warnings
+\`/promote @someone\` makes them admin
+\`/demote @someone\` takes their admin away
+\`/mute\` only admins can message
+\`/unmute\` everyone can again
+\`/tagall\` tags everyone
+\`/delete\` reply to a message to delete it
+\`/delete 5\` deletes my last 5 messages
+\`/language hinglish\` or \`english\`
+\`/ai off\` or \`on\`, for ai chat here
+\`/welcome on\` or \`off\`, greets new people
+\`/welcome hi {user}\` your own greeting
 > reply to someone instead of tagging
 > make me admin for mod commands`
 }
 
 const OWNER_HELP = `*👑 OWNER SETUP (only you)*
-\`/register\`
-  turns me on in this group
-\`/register hinglish\`
-  same, in hinglish (or english)
-\`/register weebmode=on\`
-  turns anime stickers on or off
-\`/r card\`
-  turns hero cards on (\`off\` stops it)
-\`/register @someone\`
-  lets that person use me
-\`/register @all\`
-  lets everyone in this group use me
-\`/unregister\`
-  turns me off here
-\`/unregister hinglish\`
-  just resets the language
-\`/unregister weebmode\`
-  just turns off anime stickers
-\`/registered\`
-  lists who and where i work
-\`/groups\`
-  every group with its code (dm)
-\`/group g1\`
-  info and modes of that group (dm)
-\`/group g1 ai off\`
-  changes it from here. also language,
-  weeb, cards, everyone, welcome, recap
-\`/group g1 unregister\`
-  turns me off in that group
-\`/update\`
-  updates me from github (dm only)
-\`/backup\`
-  saves coins, settings & lore (dm)
-\`/health\`
-  checks if everything works (dm)
-\`/recap off\`
-  stops recaps and new year here
+\`/register\` turns me on in this group
+\`/register hinglish\` same, in hinglish
+\`/register weebmode=on\` anime stickers
+\`/r card\` hero cards on, \`off\` stops them
+\`/register @someone\` lets them use me
+\`/register @all\` lets everyone here use me
+\`/unregister\` turns me off here
+\`/unregister weebmode\` or \`hinglish\` only
+\`/registered\` who and where i work
+\`/recap off\` no recaps or new year here
+in a dm:
+\`/groups\` every group with its code
+\`/group g1\` that group's info and modes
+\`/group g1 ai off\` changes it from here
+\`/group g1 unregister\` turns me off there
+\`/update\` updates me from github
+\`/backup\` saves coins, settings and lore
+\`/health\` checks that everything works
+> /group also takes language, weeb, cards,
+> everyone, welcome and recap
 > tag me: everyone on/off, forget`
 
 /** "/help zoom" and the like: how one game is played. */
