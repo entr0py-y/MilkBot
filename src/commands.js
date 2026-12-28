@@ -207,7 +207,7 @@ export async function runCommand({ command: { name, word = name, args }, request
           format: 'mp3',
           onFound: async ({ title }) => { said = true; await say(LINES.songGetting(title || asked)) }
         })
-        await send({ document: song.data, fileName: songFileName(song), mimetype: song.mimetype, caption: songCaption(song) }, { quote: !said })
+        await send({ audio: song.data, mimetype: song.mimetype, ptt: false, ...(song.seconds > 0 && { seconds: Math.max(1, Math.round(song.seconds)) }) }, { quote: !said })
       } catch (error) {
         if (!(error instanceof SongError)) throw error
         if (error.tooBig) return say(LINES.songTooBig('over 80 MB'))

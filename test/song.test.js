@@ -75,7 +75,7 @@ test('a song is converted and named for the phone', async () => {
   assert.deepEqual([aac.ext, aac.mimetype], ['m4a', 'audio/mp4'])
 })
 
-test('/song sends the whole song as an mp3 document', async () => {
+test('/song sends the whole song in native audio player format', async () => {
   const asked = [], sent = []
   const fetchTrack = async (text, { format, onFound }) => {
     asked.push([text, format])
@@ -88,12 +88,19 @@ test('/song sends the whole song as an mp3 document', async () => {
   })
   assert.deepEqual(asked, [['kesariya arijit singh', 'mp3']])
   assert.equal(sent[0].text, LINES.songGetting('Kesariya'))
-  const file = sent[1]
-  assert.deepEqual([file.fileName, file.mimetype], ['Kesariya - Arijit Singh.mp3', 'audio/mpeg'])
-  assert.match(file.caption, /^\*Kesariya\*$/m)
-  assert.match(file.caption, /Arijit Singh · 4:29 · MP3 320 kbps · 2 KB/)
-  // The file answers the command, the note didn't.
-  assert.equal(file.quote, false)
+  const audio = sent[1]
+  assert.equal(audio.document, undefined)
+  assert.deepEqual([audio.audio, audio.mimetype, audio.ptt, audio.seconds], [Buffer.from('mp3'), 'audio/mpeg', false, 269])
+  // The audio answers the command, the note didn't.
+  assert.equal(audio.quote, false)
+
+  sent.length = 0
+  await runCommand({
+    command: readCommand('/song unknown'), request: { sender: ['a@lid'], quotedText: '', attachments: [] }, chatId: 'g',
+    send: async (content, options = {}) => { sent.push({ ...content, ...options }) }, chat: { isGroup: true },
+    fetchTrack: async () => ({ data: Buffer.from('mp3'), ext: 'mp3', mimetype: 'audio/mpeg', bytes: 1024, title: '', artist: '', album: '', seconds: 0, label: 'MP3 320 kbps' })
+  })
+  assert.equal('seconds' in sent[0], false)
 
   sent.length = 0
   await runCommand({ command: readCommand('/song'), request: { sender: ['a@lid'], quotedText: '', attachments: [] }, chatId: 'g', send: async (content, options = {}) => { sent.push({ ...content, ...options }) }, chat: { isGroup: true }, fetchTrack })
