@@ -98,7 +98,7 @@ how many balls are on a snooker table at the start, white included | 22 | balls
 how many km long is a marathon | 42.195 | km
 how many metres wide is a football goal | 7.32 | metres
 how many metres high is a basketball hoop | 3.05 | metres
-how many yards long is a cricket pitch, from stumps to stumps | 22 | yards
+how many holes are in a full round of golf | 18 | holes
 how many metres long is a tennis court | 23.77 | metres
 how many feathers are in a proper badminton shuttlecock | 16 | feathers
 how many seconds did usain bolt's 100 metre world record take | 9.58 | seconds
@@ -108,11 +108,11 @@ how many ballon d'or awards has cristiano ronaldo won | 5 | awards
 how many olympic gold medals did michael phelps win | 23 | golds
 how many olympic medals did michael phelps win in total | 28 | medals
 how many goals were scored at the 2022 football world cup, shootouts not counted | 172 | goals
-how many international centuries did sachin tendulkar score | 100 | centuries
-how many test runs did sachin tendulkar score | 15921 | runs
-how many runs did brian lara make in his record test innings | 400 | runs
-how many runs did rohit sharma make in his record odi innings | 264 | runs
-how many km/h was shoaib akhtar's fastest ball | 161.3 | km/h
+how many olympic gold medals did usain bolt finish with | 8 | golds
+how many players does a water polo team have in the water | 7 | players
+how many points is a touchdown worth in american football, before the extra kick | 6 | points
+how many squares are on a chessboard, counting only the small ones | 64 | squares
+how many players are on an ice hockey team on the ice, goalie included | 6 | players
 how many grand slam singles titles did roger federer win | 20 | titles
 how many grand slam singles titles did rafael nadal win | 22 | titles
 how many f1 world titles did michael schumacher win | 7 | titles
@@ -120,7 +120,7 @@ how many points did wilt chamberlain score in his record nba game | 100 | points
 how many points did kobe bryant score in his best game | 81 | points
 what year was the first modern olympics | 1896 | 
 what year was the first football world cup | 1930 | 
-what year was the first cricket world cup for men | 1975 | 
+what year was the first super bowl played | 1967 | 
 what year did youtube start | 2005 | 
 what year did facebook start | 2004 | 
 what year did instagram come out | 2010 | 

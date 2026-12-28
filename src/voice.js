@@ -2,7 +2,7 @@ import { config } from './config.js'
 
 /** How the bot talks. The tone comes from the owner's portfolio and the HalCam site. */
 const LANGUAGE_RULES = {
-  english: 'Reply in English, even when they write Hindi or Hinglish. You understand all of it, and an odd "bhai" or "yaar" is fine. Switch language only if they ask you to.',
+  english: 'Reply in English, even when they write Hindi or Hinglish. You understand all of it. Switch language only if they ask you to.',
   hinglish: 'Reply in Hinglish: Hindi written in Roman letters, mixed with English the way young Indians text ("bro kya scene hai", "ye toh mast hai", "tu serious hai kya"). Keep the English words where a friend would use them. Use Devanagari only if someone asks for it.'
 }
 
@@ -244,7 +244,8 @@ ${SONG_HELP}
 \`/wins\`
   all-game win leaderboard
 \`/rules\`
-  explains all games and coin limits`,
+  explains all games and coin limits
+> one game only: \`/help zoom\`, \`/help flag\`...`,
 
   cards: `*🃏 HERO CARDS & STONES*
 \`/card\`
@@ -357,6 +358,102 @@ const OWNER_HELP = `*👑 OWNER SETUP (only you)*
   previews the midnight message
 > tag me: everyone on/off, forget`
 
+/** "/help zoom" and the like: how one game is played. */
+const GAME_HELP = {
+  hangman: `*☠️ HANGMAN*
+\`/hangman\` starts it, \`/hangman stop\` ends it
+
+> text one letter, or the whole word
+> 6 wrong guesses and he's dead
+> a wrong one means a 10 second break for you
+> 10 🪙 per letter, +50 for finishing the word`,
+  flag: `*🏳️ FLAG RACE*
+\`/flag\` 15 flags, \`/flag quick\` just one
+
+> react to join, 30 seconds
+> text the country. first right one scores
+> 22 seconds a flag, a hint comes at 10
+> 3 wrong ones and you're out of that round
+> 🥇 120, 🥈 70, 🥉 40, rest who scored 15
+> quick: no joining, first right one gets 30`,
+  pokeguess: `*❓ WHO'S THAT POKÉMON?*
+\`/pokeguess\` or \`/whosthat\`, 15 rounds
+
+> react to join, 30 seconds
+> you see a shadow, text the name
+> 22 seconds each, a hint comes at 10
+> 3 wrong ones and you're out of that round
+> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
+  zoom: `*🔍 ZOOM*
+\`/zoom\` 20 pokemon, seen from way too close
+
+> react to join, 30 seconds
+> text the name. first right one scores
+> it zooms out at 7 seconds and again at 14
+> 22 seconds each
+> 3 wrong ones and you're out of that round
+> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
+  closest: `*🎯 CLOSEST*
+\`/closest\` 10 questions, answer with a number
+
+> react to join, 30 seconds, at least 2 people
+> just text a number. only your first one counts
+> nearest gets 1 point, exactly right gets 2
+> a tie goes to whoever was first
+> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
+  whosaid: `*🗣️ WHO SAID IT?*
+\`/whosaid\` shows an old message from this group
+
+> text the letter of who wrote it
+> one guess each, 45 seconds
+> first right one gets 20 🪙
+> if you wrote it and say so, nobody gets coins`,
+  act: `*🎭 ACT*
+\`/act\`, or pick: \`/act movie\`, game,
+show, hero, food, job, animal
+
+> the word comes in dm, act it in emojis only
+> using words twice ends the round
+> don't know it? text *skip* in dm, 2 skips
+> 2 minutes. guesser gets 30 🪙, actor gets 30`,
+  wyr: `*🤔 WOULD YOU RATHER*
+\`/wyr\` and you're the one being guessed
+
+> pick A or B in dm, don't tell anyone
+> the group gets 45 seconds to guess your pick
+> 15 🪙 for knowing you
+> you get 5 🪙 for everyone who got it wrong`,
+  bet: `*🎲 BET*
+\`/bet 50\` or \`/bet all\`
+
+> win or lose. you win a bit under half the time
+> max 500, one every 10 seconds`,
+  rob: `*🥷 ROB*
+\`/rob @someone\`
+
+> works 40% of the time, or you pay them
+> once an hour, and you both need 50 coins
+> you can't take more than you have yourself
+> someone who got robbed is safe for an hour
+> people who never played can't be robbed`,
+  daily: `*🪙 DAILY*
+\`/daily\` once a day
+
+> 100 coins, +20 per day in a row, max 220
+> games pay up to 200 a day on top`
+}
+const GAME_ALIASES = {
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', who: 'whosaid',
+  charades: 'act', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
+}
+/** The ones that already had a page of their own. */
+const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp' }
+function gameHelp(word) {
+  const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
+  if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
+  return Object.hasOwn(GAME_HELP, game) ? GAME_HELP[game] : null
+}
+
 const HELP_ALIASES = {
   tool: 'tools', pdf: 'tools', pdfs: 'tools', file: 'tools', files: 'tools', util: 'tools', utils: 'tools', utility: 'tools',
   sticker: 'media', stickers: 'media', music: 'media', song: 'media', songs: 'media', sound: 'media', sounds: 'media', audio: 'media',
@@ -387,12 +484,14 @@ const helpMenu = isOwner => [
 ].join('\n')
 
 /** Whether "help x" without a slash asks for a page. "help me with this" doesn't. */
-export const isHelpTopic = word => ['all', 'owner'].includes(word) || Object.hasOwn(HELP_ALIASES, word) || Object.hasOwn(HELP_PAGES, word)
+export const isHelpTopic = word => ['all', 'owner'].includes(word) || Boolean(gameHelp(word)) || Object.hasOwn(HELP_ALIASES, word) || Object.hasOwn(HELP_PAGES, word)
 
 /** Category-wise help. Owner setup commands are only shown to the owner. */
 export function help(isOwner = false, rawTopic = '') {
   const clean = String(rawTopic ?? '').trim().toLowerCase().replace(/^\/+/, '').split(/\s+/)[0] ?? ''
   if (!clean) return helpMenu(isOwner)
+  const rules = gameHelp(clean.replace(/\W/g, ''))
+  if (rules) return rules
   const topic = isOwner && /^groups?$/.test(clean) ? 'owner' : HELP_ALIASES[clean] ?? clean
   if (topic === 'all') {
     const pages = [...Object.values(HELP_PAGES), ...(isOwner ? [OWNER_HELP] : [])]
@@ -454,7 +553,7 @@ export const LINES = {
   transcribeEmpty: "couldn't hear any clear speech in that",
   qrHow: 'like /qr https://example.com, or reply to a link with it',
   qrLong: "that's an essay, not a qr code. keep it under 800 characters",
-  pollHow: 'like this: /poll goa or manali? | goa | manali',
+  pollHow: 'like this: /poll beach or mountains? | beach | mountains',
   pollMax: 'max 12 options. whatsapp makes the rules, not me',
   quoteHow: 'reply to a text with /quote',
   /** Below the picture: whether the bot saw the message itself. */
@@ -470,7 +569,7 @@ export const LINES = {
     private: "that has someone's private info in it. not putting it in a picture",
     unsure: "couldn't check that one right now. try again in a bit"
   },
-  quoteCant: "i can't write that alphabet. english and hindi only",
+  quoteCant: "i can't write that alphabet",
   tooFew: 'there are like two of us here. invite people',
   shipHow: 'tag one or two people. like /ship @a @b',
   shipSelf: "self love is nice but that's not what this is for",
@@ -1068,13 +1167,13 @@ export const LINES = {
   divorceNone: "you're not married. nothing to ruin",
   divorcePoor: (price, has) => `a divorce costs ${price} 🪙 and you have ${has}. looks like love wins`,
   divorced: (name, price) => `💔 you and *${name}* are divorced. the lawyer took ${price} 🪙`,
-  shop: (items, coins) => ['*🛍️ SHOP*, for your /profile', '', ...items.map(({ n, name, price, isOwned, isOn }) => `*${n}.* ${name}${isOn ? ' ✅' : isOwned ? ', yours' : ` *${price}* 🪙`}`), '', `/shop 3 buys number 3, or puts it on if it's yours`, '/shop 9 ravi puts your word on the beads', '/shop reset goes back to pink', `you have *${coins}* 🪙`].join('\n'),
+  shop: (items, coins) => ['*🛍️ SHOP*, for your /profile', '', ...items.map(({ n, name, price, isOwned, isOn }) => `*${n}.* ${name}${isOn ? ' ✅' : isOwned ? ', yours' : ` *${price}* 🪙`}`), '', `/shop 3 buys number 3, or puts it on if it's yours`, '/shop 9 milk puts your word on the beads', '/shop reset goes back to pink', `you have *${coins}* 🪙`].join('\n'),
   shopNo: 'there is no such number. /shop shows everything',
   shopPoor: (name, price, has) => `*${name}* costs ${price} 🪙 and you have ${has}. go win something`,
   shopBought: (name, price, left) => `bought *${name}* for ${price} 🪙, you have *${left}* left. it's on, check /profile`,
   shopOn: name => `*${name}* is on. check /profile`,
   shopReset: 'back to normal. what you bought is still yours',
-  beadsHow: most => `what should they say. like /shop 9 ravi, up to ${most} letters or numbers`,
+  beadsHow: most => `what should they say. like /shop 9 milk, up to ${most} letters or numbers`,
   beadsNo: "not putting that on a necklace. you keep your coins",
   beadsUnsure: "couldn't check that word right now. try again in a bit, you keep your coins",
   profileLine: ({ messages, coins, rank, people, cards, stones }) =>
@@ -1102,7 +1201,7 @@ export const LINES = {
   notHere: who => `${who} isn't even here`,
   isAdmin: who => `${who} is an admin. /demote them first`,
   refused: who => `whatsapp won't let me do that to ${who}`,
-  addHow: 'give me a number. like /add 9876543210, with country code if not indian',
+  addHow: 'give me a number with its country code. like /add +14155550123',
   added: {
     200: who => `${who} is in. be nice for five minutes`,
     403: who => `${who} doesn't let people add them. send them the group link`,

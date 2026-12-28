@@ -648,7 +648,8 @@ test('welcome greets everyone who joined within a moment in one message, and nev
 })
 
 test('/help opens the page of a command, and only a whole request for help opens anything', async () => {
-  assert.match(help(false, 'flag'), /GAMES/)
+  assert.match(help(false, 'flag'), /FLAG RACE/)
+  assert.match(help(false, 'daily'), /DAILY/)
   assert.match(help(false, 'language'), /GROUP ADMINS/)
   assert.match(help(false, 'update'), /no category/)
   assert.match(help(true, 'update'), /OWNER/)

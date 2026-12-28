@@ -19,7 +19,7 @@ import { config } from '../src/config.js'
 import { askNvidia } from '../src/nvidia.js'
 import { readStickerRequest } from '../src/shortcut.js'
 import { asksAboutIt, claimsHuman, givesAway } from '../src/secrets.js'
-import { LINES, systemPrompt } from '../src/voice.js'
+import { LINES, systemPrompt, help, isHelpTopic } from '../src/voice.js'
 import { readCommand } from '../src/commands.js'
 import { createMemory } from '../src/memory.js'
 import { createAway } from '../src/away.js'
@@ -218,6 +218,18 @@ test('a group keeps its language, and old groups default to english', async () =
   assert.equal(state.languageOf('1@g.us'), 'hinglish')
   assert.equal(state.languageOf('2@g.us'), 'english')
   assert.equal(state.languageOf('3@g.us'), 'english')
+})
+test('every game has a page with its rules', () => {
+  for (const game of ['hangman', 'hm', 'flag', 'pokeguess', 'whosthat', 'zoom', 'closest', 'whosaid', 'bomb', 'fuse', 'act', 'wyr', 'card', 'claim', 'poke', 'bet', 'rob', 'daily']) {
+    const page = help(false, `/${game}`)
+    assert.ok(isHelpTopic(game) && page.startsWith('*') && !page.startsWith('*📖') && !page.startsWith('*🎮 GAMES'), game)
+    // The ones written here fit on a phone without wrapping.
+    if (!['bomb', 'fuse', 'card', 'claim', 'poke'].includes(game)) for (const line of page.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+  }
+  assert.match(help(false, 'zoom'), /20 pokemon[\s\S]*zooms out/)
+  assert.match(help(false, 'games'), /GAMES & COINS/)
+  assert.match(help(false, 'cards'), /HERO CARDS & STONES/)
+  assert.equal(isHelpTopic('constructor'), false)
 })
 test('/help is answered in any chat', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'none' })
