@@ -231,6 +231,12 @@ const HELP_PAGES = {
   shows your coin balance
 \`/rich\`
   shows the richest people
+\`/give @someone 50\`
+  send them coins
+\`/stats @someone\`
+  games won and lost
+\`/shame @someone\`
+  boo them, with tomatoes
 \`/shop\`
   new looks for your /profile
 \`/wins\`
@@ -1037,6 +1043,7 @@ export const LINES = {
 > games pay up to 200 a day
 > /daily once a day, +20 per day in a row, max 220
 > /bet up to 500, one every 10 seconds
+> /give up to 500 a day, you keep your first 100
 
 *🥷 ROB*
 > works 40% of the time, or you pay them
@@ -1175,6 +1182,14 @@ export const LINES = {
     'for a 4 minute voice note', 'for starting plans and vanishing', 'for typing for ages and sending "ok"', 'for laughing at their own joke first',
     'for eating the last slice', 'for "i was asleep" while online', 'for spoiling the ending', 'for owing everyone and forgetting'
   ],
+  giveHow: 'like /give @someone 50',
+  giveSelf: 'moving coins from one pocket to the other. impressive',
+  givePoor: (spare, kept) => `you can give ${spare} right now. the first ${kept} coins stay with you`,
+  giveMax: (most, left) => `${most} a day is the limit. ${left} left today`,
+  gave: (who, amount) => `🎁 ${who} got ${amount} 🪙. someone's generous`,
+  sheetEmpty: who => `nothing on ${who} yet. i only started counting just now`,
+  shameMe: 'you throw tomatoes at me? i run this place',
+  boos: [who => `🍅 boo ${who}`, who => `🍅 ${who}, the tomatoes have spoken`, who => `🍅 everyone point at ${who}`, who => `🍅 ${who} this is for your own good`, who => `🍅 ${who} has been booed off stage`],
   marryHow: 'marry who. like /marry @someone',
   marrySelf: "that's just being single with extra steps",
   marryBot: "i'm flattered. no",

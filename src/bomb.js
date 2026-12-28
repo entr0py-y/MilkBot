@@ -157,6 +157,8 @@ export function createBomb({ say, draw, pay, check = async () => false, mark = (
       return { tag: tagOf(person), person, coins: prize ? pay(chat, person.ids, prize) : 0 }
     })
     if (winner && !winner.bot && winner.right > 0) mark(chat, winner.ids, winner.name, 'bombWins')
+    for (const person of people) mark(chat, person.ids, person.name, 'played:bomb')
+    if (winner && !winner.bot) mark(chat, winner.ids, winner.name, 'won:bomb')
     const ranked = [...game.players].sort((a, b) => (b === winner) - (a === winner) || b.right - a.right)
     tell(chat, LINES.bombWon(tagOf(winner), winner.bot, paid), [winner, ...people.filter(person => person !== winner)], winner && {
       title: 'bomb survivor', ids: winner.bot ? null : winner.ids,

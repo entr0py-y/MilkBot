@@ -16,6 +16,9 @@ const MAX_STREAK = 7
 const ROB_EVERY = 60 * 60_000
 const ROB_MIN = 50
 const BET_MAX = 500
+const GIVE_A_DAY = 500
+/** What everyone starts with can't be given away, or new people would be free money. */
+const KEPT = 100
 const BET_EVERY = 10_000
 const LISTED = 5
 const PER_LETTER = 10
@@ -76,6 +79,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         async done(ranked) {
           const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, PRIZES[at] ?? TOOK_PART, dayOf(now())).paid : 0 }))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, win)
+          rows.forEach((row, at) => mark(chatId, row.ids, row.name, `played:${name}`))
+          if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, `won:${name}`)
           const text = LINES.raceDone(lines.title, rows)
           if (!rows[0]?.score) return post({ text })
           return post(await pictured({ text }, chat.draw, {
@@ -90,6 +95,18 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
   const who = (request.name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
   const nameOf = ids => activity.nameOf(chatId, ids) || tag(ids[0])
   const balance = ids => coins.balance(chatId, ids)
+  /** A sheet about one person: whoever is tagged or replied to, and otherwise the one asking. */
+  const sheet = (title, rowsOf) => inGroup(async ({ idsOf, me }) => {
+    const { quotedKey, quotedAuthor = [] } = request
+    const asked = targets[0] ?? (quotedKey && !quotedKey.fromMe ? quotedAuthor[0] : null)
+    const them = asked ? idsOf(asked) : me
+    if (!them) return say(LINES.coinsNobody)
+    const person = activity.nameOf(chatId, them) || (them.some(id => sender.includes(id)) ? who : '') || 'someone'
+    const rows = rowsOf(stones?.countsOf?.(them) ?? {})
+    if (!rows.length) return say(LINES.sheetEmpty(person))
+    await send(await pictured({ text: [`*${title.toUpperCase()}*: ${person}`, ...rows.map(({ label, value }) => `${label}: *${value}*`)].join('\n') }, chat.draw,
+      { kind: 'sheet', ids: [asked ?? sender[0]], names: [person], title, rows }))
+  })
 
   return {
     act: inPrivate(async ({ group, me }) => {
@@ -255,6 +272,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const total = coins.add(chatId, me, won ? amount : -amount)
       if (won && amount === BET_MAX) mark(chatId, me, request.name, 'highRoll')
       if (!total) mark(chatId, me, request.name, 'broke')
+      mark(chatId, me, request.name, won ? 'betsWon' : 'betsLost')
       await say(oneOf(won ? LINES.betWon : LINES.betLost)(amount, total))
     }),
 
@@ -280,7 +298,45 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       coins.add(chatId, from, -amount)
       coins.add(chatId, to, amount)
       if (worked) mark(chatId, me, request.name, 'robberies')
+      else mark(chatId, me, request.name, 'robFails')
       await send({ text: oneOf(worked ? LINES.robbed : LINES.robFailed)(tag(victim[0]), amount), mentions: [victim[0]] })
+    }),
+
+    give: inGroup(async ({ idsOf, me }) => {
+      const amount = Number(/(?:^|\s)(\d{1,6})(?:\s|$)/.exec(args)?.[1] ?? 0)
+      if (!targets.length || !amount) return say(LINES.giveHow)
+      const them = idsOf(targets[0])
+      if (!them) return say(LINES.coinsNobody)
+      if (them.some(id => me.includes(id))) return say(LINES.giveSelf)
+      const spare = balance(me) - KEPT
+      if (amount > spare) return say(LINES.givePoor(Math.max(0, spare), KEPT))
+      const today = dayOf(now()), given = coins.get(chatId, me, 'givenOn') === today ? coins.get(chatId, me, 'given') ?? 0 : 0
+      if (given + amount > GIVE_A_DAY) return say(LINES.giveMax(GIVE_A_DAY, GIVE_A_DAY - given))
+      coins.set(chatId, me, { givenOn: today, given: given + amount })
+      coins.add(chatId, me, -amount)
+      coins.add(chatId, them, amount)
+      await send({ text: LINES.gave(tag(them[0]), amount), mentions: [them[0]] })
+    }),
+
+    stats: sheet('game stats', counts => {
+      const games = Object.keys(counts).filter(key => key.startsWith('played:')).map(key => key.slice(7)).sort((a, b) => counts[`played:${b}`] - counts[`played:${a}`])
+      const line = (played, won) => `${won} won, ${Math.max(0, played - won)} lost`
+      const bets = (counts.betsWon ?? 0) + (counts.betsLost ?? 0), robs = (counts.robberies ?? 0) + (counts.robFails ?? 0)
+      const rows = games.map(game => ({ label: game, value: line(counts[`played:${game}`], counts[`won:${game}`] ?? 0) }))
+      // Bets and robberies stay in view, however many games there are.
+      const money = [bets && { label: 'bets', value: line(bets, counts.betsWon ?? 0) }, robs && counts.robFails !== undefined && { label: 'robberies', value: line(robs, counts.robberies ?? 0) }].filter(Boolean)
+      return [...rows.slice(0, 6 - money.length), ...money]
+    }),
+
+    shame: inGroup(async ({ idsOf, me }) => {
+      const { quotedKey, quotedAuthor = [], tagsMe } = request
+      if (!targets.length && tagsMe) return say(LINES.shameMe)
+      const asked = targets[0] ?? (quotedKey && !quotedKey.fromMe ? quotedAuthor[0] : null)
+      const them = asked ? idsOf(asked) : me
+      if (!them) return say(LINES.coinsNobody)
+      const person = activity.nameOf(chatId, them) || (them.some(id => sender.includes(id)) ? who : '') || 'someone'
+      const id = asked ?? sender[0]
+      await send(await pictured({ text: oneOf(LINES.boos)(tag(id)), mentions: [id] }, chat.draw, { kind: 'shame', names: [person] }))
     }),
 
     rich: inGroup(async ({ group }) => {

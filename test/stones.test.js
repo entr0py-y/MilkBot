@@ -99,13 +99,15 @@ test('the games count what they should', async () => {
   let dice = 0
   const bet = async args => { clock.time += 60_000; await playCommands({ request: { sender: A, name: 'Asha' }, args, chatId: 'g', send: async () => {}, say: async () => {}, chat: { isGroup: true, group: async () => ({ people: [A, B] }) }, activity: {}, coins, asked: new Map(), mark, random: () => dice, now: () => clock.time }).bet() }
   coins.add('g', A, 500 - coins.balance('g', A))
+  // Wins and losses are counted for /stats and /shame, next to what earns stones.
+  const earned = () => marks.splice(0).filter(each => !/ (?:betsWon|betsLost)$/.test(each))
   await bet('499')
-  assert.deepEqual(marks.splice(0), [])
+  assert.deepEqual(earned(), [])
   await bet('500')
   dice = 99
   coins.add('g', A, 200 - coins.balance('g', A))
   await bet('all')
-  assert.deepEqual(marks.splice(0), ['Asha highRoll', 'Asha broke'])
+  assert.deepEqual(earned(), ['Asha highRoll', 'Asha broke'])
 })
 test('/stones shows them as a picture, as a list, one by one and ranked', async () => {
   const { stones, now } = setup(), sent = []

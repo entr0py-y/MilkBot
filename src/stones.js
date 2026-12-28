@@ -98,6 +98,8 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
 
   return {
     check,
+    /** Everything counted about someone so far. */
+    countsOf: ids => ({ ...playerOf(ids)?.counts }),
     /** Counts something that just happened. */
     mark(chat, ids, name, what, amount = 1) {
       if (!ids?.length) return []

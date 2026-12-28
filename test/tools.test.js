@@ -1044,7 +1044,7 @@ test('/zoom shows 20 pokemon from up close, zooms out twice, and pays the best',
     }
     for (const { act } of timers.splice(0)) await act()
     assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*19\* \(\+120/)
-    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins'], 220, false])
+    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins', 'played:zoom', 'won:zoom'], 220, false])
   } finally { clean() }
 })
 
@@ -1118,4 +1118,32 @@ test('/strip turns the last photos into one picture, and leaves them for a /pdf'
   const { width, height } = await sharp((await run()).image).metadata()
   assert.deepEqual([width, height], [1080, 1440])
   assert.equal(photos.of('s', 'a@lid').length, 6)
+})
+
+test('/give moves only spare coins, /stats counts from now on, and /shame only boos', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-gv-'))
+  try {
+    const coins = createCoins(path.join(dir, 'coins.json')), stones = createStones({ store: openStore(path.join(dir, 'stones.json')) })
+    const sent = [], people = [['a@lid'], ['b@lid']]
+    const command = (args = '', targets = []) => playCommands({
+      request: { sender: ['a@lid'], targets, name: 'Asha' }, args, chatId: 'g', say: async text => { sent.push(text) }, send: async ({ text }) => { sent.push(text) },
+      chat: { isGroup: true, group: async () => ({ people, isAdmin: () => false }) }, activity: { nameOf: () => '' }, coins, stones, mark: (...about) => stones.mark(...about), random: () => 99
+    })
+    await command().stats()
+    assert.equal(sent.at(-1), LINES.sheetEmpty('Asha'))
+    await command('@b 1', ['b@lid']).give()
+    assert.equal(sent.at(-1), LINES.givePoor(0, 100))
+    coins.add('g', ['a@lid'], 900)
+    await command('@b 300', ['b@lid']).give()
+    assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [700, 400])
+    await command('@b 201', ['b@lid']).give()
+    assert.equal(sent.at(-1), LINES.giveMax(500, 200))
+    await command('@a 5', ['a@lid']).give()
+    assert.equal(sent.at(-1), LINES.giveSelf)
+    await command('50').bet()
+    await command().stats()
+    assert.equal(sent.at(-1), '*GAME STATS*: Asha\nbets: *0 won, 1 lost*')
+    await command().shame()
+    assert.match(sent.at(-1), /^🍅 [^\n]*@a[^\n]*$/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
