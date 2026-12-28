@@ -5,6 +5,7 @@ import { duration } from './afk.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { oneOf, tag } from './fun.js'
 import { personOf, PRIZES, ROUNDS, TOOK_PART } from './race.js'
+import { MATH_ROUNDS } from './math.js'
 import { LINES } from './voice.js'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -24,13 +25,13 @@ export const WHO_PRIZE = 20
 export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, math, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -44,7 +45,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** A lobby, many questions, and coins for the best. `lines` and `win` are the ones of that game. */
   const race = async ({ game, name, lines, win, question, hint = ({ hint }, number, total) => ({ text: LINES.raceHint(hint, number, total) }), rounds = ROUNDS }) => {
@@ -166,6 +167,12 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       game: closest, name: 'closest', win: 'closestWins', rounds: CLOSEST_ROUNDS,
       lines: { ...LINES.closestRace, late: (asked, number, total, results) => ({ text: LINES.closestRace.late({ ...asked, said: inUnits(asked.answer, asked) }, results.map(result => ({ ...result, said: inUnits(result.value, asked, false) })), number, total) }) },
       question: ({ question }, number, total) => ({ text: LINES.closestRace.round(question, number, total) })
+    }),
+
+    math: () => race({
+      game: math, name: 'math', win: 'mathWins', rounds: MATH_ROUNDS,
+      lines: { ...LINES.mathRace, late: ({ question, answer }, number, total) => ({ text: LINES.mathRace.late(question, answer, number, total) }) },
+      question: ({ question }, number, total) => ({ text: LINES.mathRace.round(question, number, total) })
     }),
 
     /** Ends whatever game is running. */
@@ -312,6 +319,13 @@ export function playPokeGuess({ pokeGuess, chatId, sender, name, text }) {
   const { question, out, number, total, score } = pokeGuess.guess(chatId, sender, text) ?? {}, who = name.replace(/[*_~]/g, '').trim() || 'someone'
   if (out) return { text: LINES.pokeRace.out(who) }
   return question ? { image: question.picture, caption: LINES.pokeRace.point(question.title, who, score, number, total) } : null
+}
+
+/** Plays an answer to /math. Returns what to say, or nothing. */
+export function playMath({ math, chatId, sender, name, text }) {
+  const { question, out, number, total, score } = math.guess(chatId, sender, text) ?? {}, who = name.replace(/[*_~]/g, '').trim() || 'someone'
+  if (out) return LINES.mathRace.out(who)
+  return question ? LINES.mathRace.point(question.answer, who, score, number, total) : ''
 }
 
 /** Plays a guess in /whosaid. Returns what to say and the message it's about, `wrong` for a wrong one, or null when it's over. */

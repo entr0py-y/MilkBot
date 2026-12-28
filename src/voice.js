@@ -217,6 +217,8 @@ ${SONG_HELP}
   name 20 pokemon from way too close
 \`/closest\`
   guess a number, the nearest one wins
+\`/math\`
+  quick sums, first right answer scores
 \`/cancel\`
   stops whatever game is running
 \`/whosaid\`
@@ -393,6 +395,13 @@ const GAME_HELP = {
 > 22 seconds each
 > 3 wrong ones and you're out of that round
 > 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
+  math: `*➗ MATH RACE*
+\`/math\` 10 sums, they get harder
+
+> react to join, 30 seconds
+> first right answer gets the point
+> 3 wrong ones and you're out of that sum
+> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
   closest: `*🎯 CLOSEST*
 \`/closest\` 10 questions, answer with a number
 
@@ -443,7 +452,7 @@ show, hero, food, job, animal
 > games pay up to 200 a day on top`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', who: 'whosaid',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', who: 'whosaid',
   charades: 'act', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -761,6 +770,20 @@ export const LINES = {
     stopped: 'pokemon quiz stopped, nobody gets coins',
     broken: "couldn't get the pokemon pictures right now. try again later"
   },
+  mathRace: {
+    title: '*🏁 MATH OVER*',
+    lobby: (rounds, prizes) => raceLobby(`MATH RACE, ${rounds} sums`, prizes),
+    empty: 'nobody reacted. scared of numbers, fine',
+    begin: (names, rounds) => `${names.join(', ')}. ${rounds} sums, they get harder. no calculators, i can't check but still`,
+    round: (question, round, total) => `*${round}/${total}*\n${question}`,
+    point: (answer, who, score, round, total) => `*${answer}*, point for ${who} (${score} so far) [${round}/${total}]`,
+    late: (question, answer, round, total) => `time's up [${round}/${total}], ${question} = *${answer}*`,
+    out: who => `3 wrong ones. ${who} is out of this sum`,
+    on: "there's already a math race running",
+    none: 'no math race here. /math starts one',
+    stopped: 'math race stopped, nobody gets coins',
+    broken: 'ran out of numbers somehow. try again'
+  },
   closestRace: {
     title: '*🏁 CLOSEST OVER*',
     lobby: (rounds, prizes) => `${raceLobby(`CLOSEST, ${rounds} questions`, prizes)}\n\nyou don't need to know the answer, just be nearer than everyone else`,
@@ -1051,6 +1074,10 @@ export const LINES = {
 > react to join, 10 questions, at least 2 people
 > nearest number gets 1 point, exactly right gets 2
 > only your first number counts, first one wins a tie
+> same prizes as the flag race
+
+*➗ MATH*
+> react to join, 10 sums, first right answer scores
 > same prizes as the flag race
 
 *🎭 ACT*

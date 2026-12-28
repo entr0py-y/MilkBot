@@ -10,6 +10,7 @@ import { fetchAnimeGif } from '../src/anime.js'
 import { createBot } from '../src/bot.js'
 import { createCoins } from '../src/coins.js'
 import { createClosest, inUnits, judge, numberIn } from '../src/closest.js'
+import { createMath, sum } from '../src/math.js'
 import { readCommand, readNumber, runCommand } from '../src/commands.js'
 import { createFlags } from '../src/flags.js'
 import { createGemini } from '../src/gemini.js'
@@ -1064,4 +1065,29 @@ test('/zoom shows 20 pokemon from up close, zooms out twice, and pays the best',
     assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*19\* \(\+120/)
     assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins'], 220, false])
   } finally { clean() }
+})
+
+test('/math makes sums that are right, and the first right answer scores', async () => {
+  for (let round = 0; round < 10; round++) for (let n = 0; n < 200; n++) {
+    const { question, answer } = sum(round)
+    assert.equal(Function(`return ${question.replace(/×/g, '*').replace(/−/g, '-')}`)(), answer, question)
+    assert.ok(answer >= 0, question)
+  }
+  let timers = []
+  const math = createMath({ random: () => 0, later: (act, ms) => { timers.push({ act, ms }); return {} } })
+  const tick = async () => { const due = timers; timers = []; for (const { act } of due) await act() }
+  const sent = [], note = name => (...about) => { sent.push([name, ...about]) }
+  await math.race.start('g', { rounds: 2, on: { open: () => ({ key: { id: 'm1' } }), joined: note('joined'), empty: note('empty'), begin: note('begin'), round: note('round'), late: note('late'), done: note('done'), broken: note('broken') } })
+  math.race.reacted('g', ['a@lid'], 'A', 'm1', '🔥')
+  await tick(); await tick()
+  assert.equal(sent.at(-1)[1].question, '12 − 12')
+  assert.equal(math.isGuess('g', 'no idea'), false)
+  assert.equal(math.isGuess('g', ' = 0 '), true)
+  assert.equal(math.asksForHelp('g', 'what is 12 - 12'), true)
+  assert.equal(math.asksForHelp('g', 'you are slow'), false)
+  assert.equal(math.isSpoiled('g', 'obviously 0'), true)
+  assert.equal(math.isSpoiled('g', 'like 100 maybe'), false)
+  assert.equal(math.guess('g', ['x@lid'], '0'), null)
+  assert.equal(math.guess('g', ['a@lid'], '5'), null)
+  assert.equal(math.guess('g', ['a@lid'], '0').score, 1)
 })

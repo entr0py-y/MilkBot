@@ -37,7 +37,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, readQr = readQrCode, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, readQr = readQrCode, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -182,7 +182,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       if (claimsHuman(reply, prompt)) return oneOf(LINES.bot)
       // The AI can read the board and is good at it. For a flag, telling ends the round.
       if (hangman.isSpoiled(chatId, reply)) return LINES.hangNoHelp
-      if (pokeGuess?.isSpoiled(chatId, reply) || pokeZoom?.isSpoiled(chatId, reply) || closest?.isSpoiled(chatId, reply) || (flags.race?.isOn(chatId) && flags.isSpoiled(chatId, reply))) return LINES.raceNoHelp
+      if (pokeGuess?.isSpoiled(chatId, reply) || pokeZoom?.isSpoiled(chatId, reply) || closest?.isSpoiled(chatId, reply) || math?.isSpoiled(chatId, reply) || (flags.race?.isOn(chatId) && flags.isSpoiled(chatId, reply))) return LINES.raceNoHelp
       if (flags.isSpoiled(chatId, reply)) return `${reply}\n\n${LINES.flagTold(flags.giveUp(chatId))}`
       if (cards?.isSpoiled(chatId, reply)) return LINES.cardNoHelp
       if (act?.isSpoiled(chatId, reply)) return LINES.actNoHelp
@@ -259,7 +259,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, readQr, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, readQr, fetchReaction, postSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
@@ -273,7 +273,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       }
     }
 
-    const otherGame = () => runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, whoSaid, act, wyr, bomb }, chatId, 'bomb')
+    const otherGame = () => runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, whoSaid, act, wyr, bomb }, chatId, 'bomb')
     // "play with me", as a reply to the bot's own game or while people can still join it. That's never about the other bot's.
     if (chat?.isGroup && bomb && wantsCompany(prompt) && (request.quotedKey ? request.quotedKey.fromMe && (bomb.isLobby(chatId) || isBombMessage(quotedText)) : addressed && bomb.isLobby(chatId))) {
       if (bomb.isLobby(chatId)) return bomb.addBot(chatId)
@@ -296,7 +296,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
 
     // In a race that would spoil it for everyone who joined. The AI could also just look at the picture.
     if (flags.race?.isOn(chatId) && asksForAnswer(prompt)) return send({ text: LINES.raceNoHelp })
-    if (closest?.asksForHelp(chatId, prompt)) return send({ text: LINES.raceNoHelp })
+    if (closest?.asksForHelp(chatId, prompt) || math?.asksForHelp(chatId, prompt)) return send({ text: LINES.raceNoHelp })
     if (pokeGuess?.isOn(chatId) || pokeZoom?.isOn(chatId)) {
       const asks = asksForAnswer(prompt) || /\b(?:pok[eé]mon|silhouette|hint)\b|\b(?:who|whos|kaun|kon)\b.{0,12}\b(?:that|this|it|he|she|ye|yeh|hai)\b/i.test(prompt.replace(/['’]/g, ''))
       if (asks || (request.quotedKey?.fromMe && attachments.some(isVisual) && !readStickerRequest(prompt))) return addressed || asks ? send({ text: LINES.raceNoHelp }) : undefined

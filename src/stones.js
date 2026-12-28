@@ -122,6 +122,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
         ['pokeGuessWins', 'whosthat'],
         ['zoomWins', 'zoom'],
         ['closestWins', 'closest'],
+        ['mathWins', 'math'],
         ['words', 'hangman'],
         ['whoWins', 'whosaid'],
         ['actWins', 'act'],

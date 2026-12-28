@@ -220,7 +220,7 @@ test('a group keeps its language, and old groups default to english', async () =
   assert.equal(state.languageOf('3@g.us'), 'english')
 })
 test('every game has a page with its rules', () => {
-  for (const game of ['hangman', 'hm', 'flag', 'pokeguess', 'whosthat', 'zoom', 'closest', 'whosaid', 'bomb', 'fuse', 'act', 'wyr', 'card', 'claim', 'poke', 'bet', 'rob', 'daily']) {
+  for (const game of ['hangman', 'hm', 'flag', 'pokeguess', 'whosthat', 'zoom', 'closest', 'math', 'whosaid', 'bomb', 'fuse', 'act', 'wyr', 'card', 'claim', 'poke', 'bet', 'rob', 'daily']) {
     const page = help(false, `/${game}`)
     assert.ok(isHelpTopic(game) && page.startsWith('*') && !page.startsWith('*📖') && !page.startsWith('*🎮 GAMES'), game)
     // The ones written here fit on a phone without wrapping.
