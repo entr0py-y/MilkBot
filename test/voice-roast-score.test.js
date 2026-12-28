@@ -66,28 +66,30 @@ const event = (id, at, state, home, away, more = {}) => ({
   id, date: new Date(at).toISOString(),
   status: { type: { state, name: more.status ?? (state === 'pre' ? 'STATUS_SCHEDULED' : 'STATUS_X'), shortDetail: more.detail ?? (state === 'in' ? "67'" : 'FT') } },
   competitions: [{ altGameNote: more.league, competitors: [
-    { homeAway: 'home', score: more.home ?? '2', team: { displayName: home, shortDisplayName: home, abbreviation: home.slice(0, 3).toUpperCase() } },
-    { homeAway: 'away', score: more.away ?? '1', team: { displayName: away, shortDisplayName: away } }
+    { homeAway: 'home', score: more.home ?? '2', team: { id: home, displayName: home, shortDisplayName: home } },
+    { homeAway: 'away', score: more.away ?? '1', team: { id: away, displayName: away, shortDisplayName: away } }
   ] }]
 })
+/** The same match the way a team's schedule has it: the state inside, the score as an object. */
+const scheduled = (...about) => {
+  const { status, competitions: [game], ...rest } = event(...about)
+  return { ...rest, league: { shortName: about[5]?.league }, competitions: [{ status, competitors: game.competitors.map(side => ({ ...side, score: { displayValue: side.score } })) }] }
+}
 
-test('/score shows what is on, one league or one team', async () => {
+test('/score shows what is on or one league', async () => {
   const now = Date.parse('2026-12-28T18:00:00Z'), day = 24 * 60 * 60_000
   const boards = {
     'eng.1': [event('1', now - 3600_000, 'post', 'Arsenal', 'Chelsea'), event('2', now - 1800_000, 'in', 'Everton', 'Manchester City')],
     'esp.1': [event('4', now + 5 * day, 'pre', 'Atlético Madrid', 'Barcelona')],
     'uefa.champions': [event('8', now - 19 * day, 'post', 'Barcelona', 'Real Madrid')],
-    all: [event('1', now - 3600_000, 'post', 'Arsenal', 'Chelsea'), event('5', now + 3600_000, 'pre', 'Porto', 'Braga', { league: 'Liga Portugal' })],
-    // Only the list for that day has these.
-    'all 20270102': [event('3', now + 5 * day, 'pre', 'Leeds', 'Arsenal'), event('6', now + 5 * day, 'pre', 'Arsenal U21', 'Wycombe', { league: 'EFL Trophy' }), event('7', now + 2 * day, 'pre', 'Arsenal', 'Chelsea', { league: "Women's Super League" })]
+    all: [event('1', now - 3600_000, 'post', 'Arsenal', 'Chelsea'), event('5', now + 3600_000, 'pre', 'Porto', 'Braga', { league: 'Liga Portugal' })]
   }
   const ids = { 'eng.1': '700', 'esp.1': '740' }
   const asked = []
   const fetchImpl = async url => {
-    const [, slug, date] = /soccer\/([^/]+)\/scoreboard(?:\?dates=(\d+))?/.exec(url)
+    const [, slug] = /soccer\/([^/]+)\/scoreboard/.exec(url)
     asked.push(slug)
-    const key = date ? `all ${date}` : slug
-    return { ok: true, json: async () => ({ leagues: [{ id: ids[slug] }], events: (boards[key] ?? []).map(each => ({ ...each, uid: `s:600~l:${ids[slug] ?? (each.id === '1' ? '700' : '999')}~e:${each.id}` })) }) }
+    return { ok: true, json: async () => ({ leagues: [{ id: ids[slug] }], events: (boards[slug] ?? []).map(each => ({ ...each, uid: `s:600~l:${ids[slug] ?? (each.id === '1' ? '700' : '999')}~e:${each.id}` })) }) }
   }
   const scores = text => footballScores(text, { fetchImpl, now: () => now })
 
@@ -100,23 +102,52 @@ test('/score shows what is on, one league or one team', async () => {
   asked.length = 0
   assert.match(await scores('EPL'), /Arsenal \*2-1\* Chelsea/)
   assert.deepEqual(asked, ['eng.1'])
-  // A team: its last result and what's next, from the days around now. Not its youth side, and not a result from weeks ago.
-  const arsenal = await scores('arsenal')
-  assert.match(arsenal, /Chelsea · FT/)
-  assert.match(arsenal, /Leeds v Arsenal/)
-  assert.doesNotMatch(arsenal, /U21|Wycombe|Women/)
-  assert.match(await scores('barca'), /^\*La Liga\*\nAtlético Madrid v Barcelona[^\n]*$/)
-  assert.match(await scores('atletico'), /Atlético Madrid v/)
-  assert.match(await scores('man city'), /Everton \*2-1\* Manchester City/)
-  assert.equal(await scores('nobody fc'), '')
   // An old result on a league's board says its day.
   assert.match(await scores('ucl'), /Barcelona \*2-1\* Real Madrid · FT, 9 Dec/)
   // A board that fails is left out. Only when all of them do is it said.
-  const some = await footballScores('arsenal', { now: () => now, fetchImpl: async url => url.includes('eng.1') ? fetchImpl(url) : { ok: false, status: 500 } })
+  const some = await footballScores('', { now: () => now, fetchImpl: async url => url.includes('eng.1') ? fetchImpl(url) : { ok: false, status: 500 } })
   assert.match(some, /Arsenal/)
   await assert.rejects(footballScores('', { fetchImpl: async () => ({ ok: false, status: 500 }) }), /500/)
 
   assert.equal((await run('/score', { scores: async () => { throw new Error('down') } }))[0].text, LINES.scoreDown)
   assert.equal((await run('/football xyz', { scores: async () => '' }))[0].text, LINES.scoreNone('xyz'))
   assert.equal((await run('/score', { scores: async () => '*La Liga*\nx' }))[0].text, '⚽ *La Liga*\nx')
+})
+
+test('/score finds a team and asks only for its matches', async () => {
+  const now = Date.parse('2026-12-28T18:00:00Z'), day = 24 * 60 * 60_000
+  const found = new Map(), asked = []
+  const answers = {
+    search: { items: [
+      { id: 'Women', displayName: 'Arsenal', defaultLeagueSlug: 'eng.w.1' }, { id: 'Kids', displayName: 'Arsenal U21', defaultLeagueSlug: 'eng.trophy' },
+      { id: 'Arsenal', displayName: 'Arsenal', defaultLeagueSlug: 'eng.1' }
+    ] },
+    today: { events: [event('2', now - 1800_000, 'in', 'Arsenal', 'Spurs', { home: '1', league: 'League Cup' }), event('9', now, 'in', 'Porto', 'Braga')] },
+    played: { events: [
+      scheduled('0', now - 30 * day, 'post', 'Arsenal', 'Leeds', { league: 'FA Cup' }),
+      scheduled('1', now - 2 * day, 'post', 'Palace', 'Arsenal', { league: 'Premier League', home: '1' }),
+      scheduled('2', now - 1800_000, 'in', 'Arsenal', 'Spurs', { league: 'League Cup', home: '0' })
+    ] },
+    coming: { events: [3, 4, 5].map(days => scheduled(`n${days}`, now + days * day, 'pre', 'Arsenal', `Team ${days}`, { league: 'Premier League' })) }
+  }
+  const fetchImpl = async url => {
+    const what = url.includes('search') ? 'search' : url.includes('fixture=true') ? 'coming' : url.includes('/schedule') ? 'played' : 'today'
+    asked.push(what)
+    return { ok: true, json: async () => answers[what] }
+  }
+  const scores = text => footballScores(text, { fetchImpl, now: () => now, found })
+
+  const arsenal = await scores('Arsenal')
+  assert.deepEqual(asked, ['search', 'today', 'played', 'coming'])
+  // The live score from today's list, the last result, and the next two. Nothing older, and nobody else's match.
+  assert.match(arsenal, /🔴 Arsenal \*1-1\* Spurs · 67'/)
+  assert.match(arsenal, /Palace \*1-1\* Arsenal · FT, 26 Dec/)
+  assert.match(arsenal, /Arsenal v Team 3[\s\S]*Arsenal v Team 4/)
+  assert.doesNotMatch(arsenal, /Leeds|Team 5|Porto/)
+  // The second time the team is already known.
+  asked.length = 0
+  assert.equal(await scores('arsenal'), arsenal)
+  assert.deepEqual(asked, ['today', 'played', 'coming'])
+  assert.equal(await footballScores('nobody fc', { found, fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), '')
+  assert.equal(found.has('nobody fc'), false)
 })

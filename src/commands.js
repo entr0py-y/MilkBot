@@ -37,7 +37,7 @@ export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote',
 /** The ones that do something to people, and don't depend on what the bot said before. */
 export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 /** Commands that can take a while, mostly waiting on another website. */
-export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify'])
+export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify', 'score'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
