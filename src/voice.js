@@ -100,6 +100,7 @@ const HELP_PAGES = {
 \`/qr text\` turns it into a qr code
 \`/transcribe\` voice note or video to text
 \`/tldr\` sums up a long message
+\`/catchup\` what you missed while away
 > \`/pdf notes\` or \`/strip beach day\` adds a name`,
 
   media: `*🎬 MEDIA & STICKERS*
@@ -894,6 +895,10 @@ export const LINES = {
   sayHow: 'say what. like `/say happy birthday bhai`, or reply to a message with `/say`',
   sayLong: most => `too long to read out. keep it under ${most} letters`,
   roastMe: "nice try. i roast, i don't get roasted",
+  catchupHow: 'like `/catchup`, `/catchup 3h` or `/catchup 200`',
+  catchupFew: count => count ? `you only missed ${count === 1 ? '1 message' : `${count} messages`}. scroll up, or try \`/catchup 3h\`` : "you didn't miss anything since your last message. `/catchup 3h` looks further back",
+  catchupNone: "i haven't seen anything here yet. i only read what's sent while i'm on",
+  catchupTitle: (count, ago) => `*📬 WHAT YOU MISSED*\n${count} messages, last ${ago}\n`,
   scoreDown: "can't get the scores right now. try again in a bit",
   scoreNone: asked => asked ? `no match for *${asked}* around now. try a team like \`/score arsenal\`, or a league like \`/score epl\`` : 'no football on right now',
   fetching: usual => `getting it…${usually(usual)}`,

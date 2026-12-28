@@ -1,5 +1,5 @@
 const KEEP_MS = 48 * 60 * 60_000
-const MOST = 3000
+const MOST = 6000
 
 /**
  * What was really written, for /quote and /whosaid. A reply carries its own copy of the message it answers, and a changed app can put anything in there.

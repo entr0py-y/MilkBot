@@ -4,14 +4,14 @@ const MEANS = {
   hero: 'card', heroes: 'card', collection: 'card', achievements: 'stones', badges: 'stones',
   money: 'coins', wallet: 'coins', cash: 'coins', gamble: 'bet', loot: 'rob', richest: 'rich', reward: 'daily', buy: 'shop', beads: 'shop', wedding: 'marry', marriage: 'marry', wife: 'marry', husband: 'marry', breakup: 'divorce',
   meme: 'sound', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
-  copy: 'copify', transfer: 'copify', soccer: 'score', match: 'score', speak: 'say', voice: 'say', insult: 'roast',
+  copy: 'copify', transfer: 'copify', soccer: 'score', match: 'score', speak: 'say', voice: 'say', insult: 'roast', wimm: 'catchup',
   love: 'ship', couples: 'ship', couple: 'ship', random: 'pick', vote: 'poll', scan: 'qr', yap: 'top', yappers: 'top', brb: 'afk', busy: 'afk', summary: 'recap',
   wouldyourather: 'wyr', emoji: 'act', charade: 'act', legend: 'lore', save: 'lore', country: 'flag', set: 'language', hindi: 'language', settings: 'info',
   menu: 'help', commands: 'help', command: 'help', cmd: 'help', cmds: 'help', start: 'help', bot: 'help', games: 'help', game: 'help'
 }
 /** The short and other forms of a command, and the one to suggest instead. */
 const BETTER = {
-  mp3: 'audio', tts: 'say', scores: 'score', football: 'score', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', who: 'whosaid', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
+  mp3: 'audio', missed: 'catchup', catch: 'catchup', tts: 'say', scores: 'score', football: 'score', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', who: 'whosaid', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
   del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act', group: 'groups', nearest: 'closest', maths: 'math', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', propose: 'marry', store: 'shop'
 }
 const FOR_OWNER = new Set(['update', 'backup', 'health', 'register', 'unregister', 'groups', 'group'])
