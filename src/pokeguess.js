@@ -71,6 +71,30 @@ export async function makeReveal(art) {
   return sharp(BACKDROP_SVG(false)).composite([{ input: sprite, gravity: 'center' }]).png().toBuffer()
 }
 
+/** How much of a picture is to be seen in /zoom: at first, and after each time it zooms out. */
+const ZOOMS = [0.15, 0.32, 0.6]
+/** Close-ups of a Pokémon around the same spot, each showing more than the one before. */
+export async function makeCloseUps(art, random = randomInt) {
+  const { data, info: { width, height } } = await sharp(art).resize(480, 480, { fit: 'inside' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const side = Math.round(Math.min(width, height) * ZOOMS[0])
+  /** How much there is to see around a spot: little when it's next to the Pokémon, or all in one colour. */
+  const worth = ({ x, y }) => {
+    const seen = []
+    for (let row = 0; row < side; row += 4) for (let column = 0; column < side; column += 4) {
+      const at = ((y + row) * width + x + column) * 4
+      if (data[at + 3] > 200) seen.push(data[at] * 0.3 + data[at + 1] * 0.6 + data[at + 2] * 0.1)
+    }
+    const mean = seen.reduce((sum, light) => sum + light, 0) / (seen.length || 1), full = seen.length / Math.ceil(side / 4) ** 2
+    return full < 0.85 ? full : 1 + seen.reduce((sum, light) => sum + (light - mean) ** 2, 0) / seen.length
+  }
+  const spot = Array.from({ length: 40 }, () => ({ x: random(width - side + 1), y: random(height - side + 1) })).map(place => ({ ...place, worth: worth(place) })).sort((a, b) => b.worth - a.worth)[0]
+  return Promise.all(ZOOMS.map(part => {
+    const size = Math.round(Math.min(width, height) * part), inside = (from, most) => Math.min(Math.max(0, Math.round(from + side / 2 - size / 2)), most - size)
+    return sharp(data, { raw: { width, height, channels: 4 } }).extract({ left: inside(spot.x, width), top: inside(spot.y, height), width: size, height: size })
+      .resize(SIZE, SIZE).flatten({ background: '#fff4d6' }).jpeg({ quality: 85 }).toBuffer()
+  }))
+}
+
 /** Fetches and caches official Pokémon artwork locally. */
 export async function fetchPokemonArt(id, { dir = path.join(DATA_DIR, 'poke', 'art'), get = fetch } = {}) {
   const file = path.join(dir, `${id}.png`)
@@ -90,8 +114,11 @@ export async function fetchPokemonArt(id, { dir = path.join(DATA_DIR, 'poke', 'a
   return data
 }
 
-/** "Who's that Pokémon?", as a race with many of them. People see its shape and name it. */
-export function createPokeGuess({ pick = list => list[randomInt(list.length)], later = setTimeout, fetchArt = fetchPokemonArt, silhouette = makeSilhouette, reveal = makeReveal } = {}) {
+/** /zoom: the same as below, but people see a small part of it that gets bigger. */
+export const createPokeZoom = ({ closeUps = makeCloseUps, ...options } = {}) => createPokeGuess({ ...options, hintsAt: [7000, 14_000], draw: async art => ({ shots: await closeUps(art) }) })
+
+/** "Who's that Pokémon?", as a race with many of them. People see its shape and name it. `draw` makes what they get to see. */
+export function createPokeGuess({ pick = list => list[randomInt(list.length)], later = setTimeout, fetchArt = fetchPokemonArt, silhouette = makeSilhouette, reveal = makeReveal, draw = async art => ({ shape: await silhouette(art) }), hintsAt } = {}) {
   const matches = (target, text) => {
     const said = clean(text)
     if (!said) return false
@@ -105,12 +132,12 @@ export function createPokeGuess({ pick = list => list[randomInt(list.length)], l
       race.had.push(id)
       try {
         const art = await fetchArt(id)
-        return { name, title: DISPLAY(name), hint: hintFor(name), shape: await silhouette(art), picture: await reveal(art) }
+        return { name, title: DISPLAY(name), hint: hintFor(name), ...await draw(art), picture: await reveal(art) }
       } catch (error) { console.error('Could not get a Pokémon picture:', error.message) }
     }
     return null
   }
-  const race = createRaces({ ask, isRight: ({ name }, text) => matches(name, text), later })
+  const race = createRaces({ ask, isRight: ({ name }, text) => matches(name, text), hintsAt, later })
 
   return {
     race,

@@ -587,10 +587,6 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       if (p) { p.open = 0; store.save() }
     },
     hasTeam: (chat, ids) => Boolean(saveOf(chat, ids)?.party.length),
-    summary(chat, ids) {
-      const p = saveOf(chat, ids)
-      return p?.party.length ? { party: p.party.length, caught: p.caught.length } : null
-    },
     /** Deletes a journey. Whatever was going on with a friend ends with it, and what's returned says so. */
     reset(chat, sender) {
       const over = this.giveUp(chat, sender)
@@ -598,9 +594,10 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       store.save()
       return over
     },
-    progress(chat, ids) {
-      const p = saveOf(chat, ids)
-      return { badges: p ? badgesOf(p) : 0, dex: p?.caught.length ?? 0 }
+    /** What someone has done in all their journeys together: the most badges in one, and every kind they ever caught. */
+    progress(ids) {
+      const journeys = Object.keys(saves).map(chat => saveOf(chat, ids)).filter(Boolean)
+      return { badges: Math.max(0, ...journeys.map(badgesOf)), dex: new Set(journeys.flatMap(({ caught }) => caught)).size }
     },
     /** Everyone who plays, best first. */
     ranking: chat => Object.values(saves[chat] ?? {}).filter(({ party }) => party.length)

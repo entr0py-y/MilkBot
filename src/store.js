@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { lastCopy } from './backup.js'
 
@@ -30,5 +30,33 @@ export function writeSafely(file, content) {
 /** A small JSON file that is read once and written whole. */
 export function openStore(file) {
   const data = readSafely(file)
-  return { data, save() { writeSafely(file, JSON.stringify(data)) } }
+  return {
+    data,
+    save() { writeSafely(file, JSON.stringify(data)) },
+    /** Keeps a copy of how the file was before its shape changes, once. */
+    keepOld() { if (existsSync(file) && !existsSync(`${file}.per-group`)) copyFileSync(file, `${file}.per-group`) }
+  }
+}
+
+/** Coins and stones used to be separate for every group. This puts everything into one list of people, where whoever is in it twice still has to be merged. */
+export function openForEveryone(store) {
+  const { data } = store, groups = Object.keys(data).filter(key => key !== 'everyone')
+  if (groups.length) store.keepOld?.()
+  data.everyone ??= []
+  for (const group of groups) {
+    data.everyone.push(...data[group])
+    delete data[group]
+  }
+  return data.everyone
+}
+
+/** Finds someone by any of their ids. Seen under one id first and under the other one later, they are in the list twice, which `merge(first, other)` puts right. */
+export function findPerson(list, ids, merge) {
+  let person = list.find(each => each.ids.some(id => ids.includes(id)))
+  for (let other; person && (other = list.find(each => each !== person && each.ids.some(id => ids.includes(id) || person.ids.includes(id))));) {
+    merge(person, other)
+    person.ids = [...new Set([...person.ids, ...other.ids])]
+    list.splice(list.indexOf(other), 1)
+  }
+  return person
 }

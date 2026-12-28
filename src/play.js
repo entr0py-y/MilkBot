@@ -17,19 +17,20 @@ const BET_MAX = 500
 const BET_EVERY = 10_000
 const LISTED = 5
 const PER_LETTER = 10
+export const ZOOM_ROUNDS = 20
 const WORD_BONUS = 50
 export const FLAG_PRIZE = 30
 export const WHO_PRIZE = 20
 export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb', closest: 'closest' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, closest, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -43,10 +44,10 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** A lobby, many questions, and coins for the best. `lines` and `win` are the ones of that game. */
-  const race = async ({ game, name, lines, win, question, rounds = ROUNDS }) => {
+  const race = async ({ game, name, lines, win, question, hint = ({ hint }, number, total) => ({ text: LINES.raceHint(hint, number, total) }), rounds = ROUNDS }) => {
     if (!chat.isGroup) return say(LINES.groupsOnly)
     if (isStop) {
       if (!game.isOn(chatId)) return say(lines.none)
@@ -63,10 +64,11 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       starter: sender, rounds,
       on: {
         open: () => post({ text: lines.lobby(rounds, PRIZES) }),
+        joined: (players, key) => post({ text: LINES.raceIn(lines.lobby(rounds, PRIZES), players.map(({ name }) => name)), edit: key }),
         empty: () => post({ text: lines.empty }),
         begin: players => post({ text: lines.begin(players.map(({ name }) => name), rounds) }),
         round: (asked, { number, total }) => post(question(asked, number, total)),
-        hint: ({ hint }, { number, total }) => post({ text: LINES.raceHint(hint, number, total) }),
+        hint: (asked, { number, total }, at) => post(hint(asked, number, total, at)),
         late: (asked, { number, total, results }) => post(lines.late(asked, number, total, results)),
         broken: () => post({ text: lines.broken }),
         done(ranked) {
@@ -153,6 +155,13 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       question: ({ shape }, number, total) => ({ image: shape, caption: LINES.pokeRace.round(number, total) })
     }),
 
+    zoom: () => race({
+      game: pokeZoom, name: 'zoom', win: 'zoomWins', rounds: ZOOM_ROUNDS,
+      lines: { ...LINES.pokeRace, ...LINES.zoomRace, late: ({ title, picture }, number, total) => ({ image: picture, caption: LINES.pokeRace.late(title, number, total) }) },
+      question: ({ shots }, number, total) => ({ image: shots[0], caption: LINES.zoomRace.round(number, total) }),
+      hint: ({ shots }, number, total, at) => ({ image: shots[at + 1], caption: LINES.zoomRace.wider(number, total, at) })
+    }),
+
     closest: () => race({
       game: closest, name: 'closest', win: 'closestWins', rounds: CLOSEST_ROUNDS,
       lines: { ...LINES.closestRace, late: (asked, number, total, results) => ({ text: LINES.closestRace.late({ ...asked, said: inUnits(asked.answer, asked) }, results.map(result => ({ ...result, said: inUnits(result.value, asked, false) })), number, total) }) },
@@ -170,8 +179,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       await say(LINES.cancelled(name))
     },
 
-    wins: inGroup(async () => {
-      const board = stones?.winsRanking?.(chatId, 10) ?? []
+    wins: inGroup(async ({ group }) => {
+      const board = stones?.winsRanking?.(group.people, 10) ?? []
       if (!board.length) return say(LINES.winsEmpty)
       const mentions = []
       const show = ({ ids, name }) => name || (mentions.push(ids[0]), tag(ids[0]))
@@ -298,7 +307,7 @@ export function playFlag({ flags, coins, chatId, sender, name, text, mark = () =
   return number ? LINES.flagRace.point(country, who, score, number, total) : LINES.flagWon(country, LINES.earned(who, coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))))
 }
 
-/** Plays an answer to /pokeguess. Returns what to send, or null when there is nothing to say. */
+/** Plays an answer to /pokeguess or /zoom. Returns what to send, or null when there is nothing to say. */
 export function playPokeGuess({ pokeGuess, chatId, sender, name, text }) {
   const { question, out, number, total, score } = pokeGuess.guess(chatId, sender, text) ?? {}, who = name.replace(/[*_~]/g, '').trim() || 'someone'
   if (out) return { text: LINES.pokeRace.out(who) }

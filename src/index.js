@@ -26,7 +26,7 @@ import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPace, isTooMuch } from './pace.js'
 import { createPhotos } from './photos.js'
 import { personOf, playFlag, playGuess, playPokeGuess, playWho, runningGame, stopGame } from './play.js'
-import { createPokeGuess } from './pokeguess.js'
+import { createPokeGuess, createPokeZoom } from './pokeguess.js'
 import { buildRecap, isRecapTime } from './recap.js'
 import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
@@ -37,6 +37,8 @@ import { claimCard, claimOf, dealCard, pickStat } from './cardgame.js'
 import { createCards } from './cards.js'
 import { createClosest } from './closest.js'
 import { createCoins } from './coins.js'
+import { answerLine } from './marry.js'
+import { createPeople } from './people.js'
 import { FOR_ADMINS, MODERATION, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
@@ -87,7 +89,8 @@ const update = createUpdate()
 const photos = createPhotos()
 const seenTexts = createSeen()
 const flags = createFlags()
-const pokeGuess = createPokeGuess()
+const pokeGuess = createPokeGuess(), pokeZoom = createPokeZoom()
+const people = createPeople()
 const closest = createClosest({ store: openStore(path.join(DATA_DIR, 'closest.json')) })
 const whoSaid = createWhoSaid()
 const pay = (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid
@@ -122,12 +125,12 @@ const portrait = createPortraits(), claimLimit = createLimit()
 const found = new Map()
 const stones = createStones({
   store: openStore(path.join(DATA_DIR, 'stones.json')), today: () => dayOf(Date.now()),
-  lookUp(chat, ids) {
-    const own = cards.collection(chat, ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
+  lookUp(ids) {
+    const own = cards.everywhere(ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
     return {
       heroes: own.length, fives: withStars(5), sixes: withStars(6), both: Math.min(of('Marvel'), of('DC')), level: Math.max(0, ...own.map(({ level }) => level)),
-      royal: cards.hasDeck(chat, ids) ? cards.deck(chat, ids).filter(({ hero }) => hero.stars >= 5).length : 0,
-      coins: coins.balance(chat, ids), streak: [0, 1].some(ago => dayOf(Date.now() - ago * 24 * 60 * 60_000) === coins.get(chat, ids, 'daily')) ? coins.get(chat, ids, 'streak') ?? 0 : 0, ...poke.progress(chat, ids)
+      royal: cards.royals(ids),
+      coins: coins.balance(null, ids), streak: [0, 1].some(ago => dayOf(Date.now() - ago * 24 * 60 * 60_000) === coins.get(null, ids, 'daily')) ? coins.get(null, ids, 'streak') ?? 0 : 0, ...poke.progress(ids)
     }
   },
   earned(chat, name, fresh, ids) {
@@ -138,7 +141,7 @@ const stones = createStones({
     inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name || tag(ids[0]), all), ...(!name && { mentions: [ids[0]] }) }) })
   }
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, closest, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -497,9 +500,9 @@ async function respond(message, request) {
     botName: cleanName(sock.user.name) || 'me',
     me: userIds(sock.user.id, sock.user.lid),
     /** Someone's profile picture, or null when they have none, hide it, or WhatsApp is slow about it. */
-    async photoOf(id) {
+    async photoOf(id, { isBig = false } = {}) {
       try {
-        const url = await sock.profilePictureUrl(id, 'preview', 3000)
+        const url = await sock.profilePictureUrl(id, isBig ? 'image' : 'preview', 3000)
         if (!url || !new URL(url).hostname.endsWith('.whatsapp.net')) return null
         const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
         const data = response.ok ? Buffer.from(await response.arrayBuffer()) : null
@@ -522,7 +525,7 @@ async function respond(message, request) {
     show: view => showScreen(chat, view, message),
     group: options => groupInfo(chat, options),
     /** For the owner, who looks after the groups from the private chat. */
-    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, jid) } },
+    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, whoSaid, act, wyr, bomb }, jid) } },
     leaveBehind,
     /** It copies the language of its own last messages, so after a switch those have to go. */
     forgetTalk: jid => gemini.forget(jid, { keepNotes: true })
@@ -568,7 +571,7 @@ async function respond(message, request) {
 function leaveBehind(chat) {
   activity.drop(chat)
   gemini.forget(chat)
-  stopGame({ hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, chat)
+  stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, whoSaid, act, wyr, bomb }, chat)
 }
 
 /** Everything the bot sends goes through here, at a pace that doesn't look like spam. With `isUrgent` it doesn't wait. */
@@ -731,8 +734,11 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     const reactor = userIds(key.participant, key.participantAlt)
     const who = cleanName(pushName)
     fuse.reacted(chat, reactor, reaction.key.id, reaction.text ?? '')
+    // Anyone may be asked, so anyone may answer.
+    const answered = tooOld ? null : people.answer(chat, reactor, people.readReaction(reaction.text ?? ''), reaction.key.id, who.replace(/[*_~`]/g, '').trim())
+    if (answered) inOrder(chat, () => tell(chat, answerLine(answered)))
     // Only people who may use the bot can play, and one from before the bot was away would count as still wanting to.
-    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, closest.race, bomb]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
+    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, pokeZoom.race, closest.race, bomb]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
     return false
   }
   const { text, media, context } = readMessage(message)
@@ -848,8 +854,9 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     })
     return true
   }
-  if (pokeGuess.isGuess(chat, said)) {
-    const result = playPokeGuess({ pokeGuess, chatId: chat, sender, name: cleanName(pushName), text: said })
+  const quiz = [pokeGuess, pokeZoom].find(each => each.isGuess(chat, said))
+  if (quiz) {
+    const result = playPokeGuess({ pokeGuess: quiz, chatId: chat, sender, name: cleanName(pushName), text: said })
     if (result) inOrder(`bomb ${chat}`, () => tell(chat, result, { quoted: { key, message } }))
     return true
   }

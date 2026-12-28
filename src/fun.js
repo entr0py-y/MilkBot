@@ -133,14 +133,14 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       if (!chat.isGroup) return say(LINES.groupsOnly)
       const word = args.replace(/@\S+/g, ' ').trim().toLowerCase()
       if (word === 'top') {
-        const { people } = await chat.group(), ranking = stones.ranking(chatId).filter(({ ids }) => people.some(each => each.some(id => ids.includes(id)))).slice(0, 5)
+        const { people } = await chat.group(), ranking = stones.ranking(people).slice(0, 5)
         return say(ranking.length ? [LINES.stoneTop, ...ranking.map(({ name: who, count }, index) => `${index + 1}. ${who}: *${count}* 💎`)].join('\n') : LINES.stoneNobody)
       }
       const { people } = await chat.group(), other = targets.length ? people.find(ids => ids.includes(targets[0])) : null, ids = other ?? sender
       if (targets.length && !other) return say(LINES.coinsNobody)
       const them = other && !other.some(id => sender.includes(id)) ? nameOf(other) || 'they' : ''
       stones.check(chatId, ids, them ? nameOf(other) : name)
-      const all = stones.of(chatId, ids), count = all.filter(({ has }) => has).length
+      const all = stones.of(ids), count = all.filter(({ has }) => has).length
       if (word === 'list') {
         const kinds = [...new Set(all.map(({ kind }) => kind))]
         return say([LINES.stoneList(count, all.length, them), ...kinds.flatMap(kind => ['', `*${kind.toUpperCase()}*`, ...all.filter(stone => stone.kind === kind).map(stone => `${stone.has ? '💎' : '▫️'} *${stone.name}* ${stone.how}${stone.has || stone.goal === 1 ? '' : ` (${stone.at}/${stone.goal})`}`)])].join('\n'))
@@ -148,7 +148,7 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       if (word) {
         const stone = findStone(word)
         if (!stone) return say(LINES.stoneWho)
-        const { has, at, goal } = all.find(({ name: each }) => each === stone.name), owners = stones.owners(chatId, stone.name, people)
+        const { has, at, goal } = all.find(({ name: each }) => each === stone.name), owners = stones.owners(stone.name, people)
         return say(LINES.stoneOne(stone, has, at, goal, owners.slice(0, 5).join(', '), Math.max(0, owners.length - 5), them))
       }
       const who = other && !other.some(id => sender.includes(id)) ? nameOf(other) : name

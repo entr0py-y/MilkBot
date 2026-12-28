@@ -233,6 +233,14 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
     nameOf: (chat, ids) => playerOf(chat, ids)?.name ?? '',
     /** Best first. */
     collection: (chat, ids) => owned(playerOf(chat, ids)).sort((a, b) => b.hero.stars - a.hero.stars || b.level - a.level || a.hero.name.localeCompare(b.hero.name)),
+    /** Every hero someone has in any group, each once and at its best level. */
+    everywhere(ids) {
+      const best = new Map()
+      for (const chat of Object.keys(data)) for (const card of owned(playerOf(chat, ids))) if (card.level > (best.get(card.hero)?.level ?? 0)) best.set(card.hero, card)
+      return [...best.values()]
+    },
+    /** How many strong heroes are in the best deck someone has in any group. */
+    royals: ids => Math.max(0, ...Object.keys(data).map(chat => playerOf(chat, ids)).map(player => (player?.deck ?? []).filter(n => has(player, n) && heroOf(n)?.stars >= 5).length)),
     ranking: chat => (data[chat]?.players ?? []).map(player => {
       const cards = owned(player)
       return { name: player.name, ids: player.ids, unique: cards.length, score: cards.reduce((sum, { hero, level }) => sum + hero.stars ** 2 + (level - 1) * hero.stars, 0) }

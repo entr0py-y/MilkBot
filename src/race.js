@@ -17,9 +17,10 @@ export const hintFor = name => name.replace(/\B[a-z]/g, '_').split('').join(' ')
  * Many questions in a row, for everyone who joined by reacting to the first message. Whoever has the most points at the end wins.
  * `ask(race)` returns the next question, or a promise of it, or null when there is none. `isRight(question, text)` checks an answer.
  * When nobody is right or wrong on their own, `read(question, text)` gives what someone said, or null, and at the end of the round `judge(question, said)`
- * gets everyone's as { name, value }, first come first, and returns them best first with their `points`. `needs` is how many people it takes.
+ * gets everyone's as { name, value }, first come first, and returns them best first with their `points`. `needs` is how many people it takes, and
+ * `hintsAt` when the hints of a question come.
  */
-export function createRaces({ ask, isRight, read, judge, needs = 1, later = setTimeout }) {
+export function createRaces({ ask, isRight, read, judge, needs = 1, hintsAt = [HINT_MS], later = setTimeout }) {
   const races = new Map()
   const isOn = race => races.get(race.chat) === race
   const wait = (ms, act) => { later(async () => { try { await act() } catch (error) { console.error('A race got stuck:', error.message) } }, ms)?.unref?.() }
@@ -61,7 +62,7 @@ export function createRaces({ ask, isRight, read, judge, needs = 1, later = setT
     // The time only starts once people can see it.
     await tell(race, 'round', question, round)
     round.isShown = true
-    if (!read) wait(HINT_MS, isStill(() => tell(race, 'hint', question, round)))
+    if (!read) hintsAt.forEach((ms, at) => wait(ms, isStill(() => tell(race, 'hint', question, round, at))))
     wait(ROUND_MS, isStill(() => close(race, round)))
   }
 
@@ -76,15 +77,16 @@ export function createRaces({ ask, isRight, read, judge, needs = 1, later = setT
     hasSaid: (chat, ids) => [...races.get(chat)?.current?.said.keys() ?? []].some(player => same(player.ids, ids)),
     /** The question people are answering right now. */
     current: chat => races.get(chat)?.current?.question ?? null,
-    /** `on` has what to send: open, empty, begin, round, hint, late, done and broken. Only `open` has to return the sent message. */
+    /** `on` has what to send: open, joined (who's in, as a change to the first one), empty, begin, round, hint, late, done and broken. Only `open` has to return the sent message. */
     async start(chat, { starter = [], rounds = ROUNDS, on }) {
       const race = { chat, starter, rounds, on, lobby: null, players: [], round: 0, had: [], current: null, points: 0 }
       races.set(chat, race)
-      const id = (await tell(race, 'open'))?.key?.id
+      const key = (await tell(race, 'open'))?.key, id = key?.id
       if (!isOn(race)) return
       // Nobody can react to a message that never arrived.
       if (!id) return races.delete(chat)
       race.lobby = id
+      race.key = key
       wait(JOIN_MS, async () => {
         if (!isOn(race)) return
         race.lobby = null
@@ -98,8 +100,12 @@ export function createRaces({ ask, isRight, read, judge, needs = 1, later = setT
       const race = races.get(chat)
       if (!race?.lobby || messageId !== race.lobby || !ids.length) return false
       const at = race.players.findIndex(player => same(player.ids, ids))
-      if (!emoji) { if (at >= 0) race.players.splice(at, 1) }
-      else if (at < 0) race.players.push({ ids, name: name.replace(/[*_~`]/g, '').trim() || 'someone', score: 0, lastAt: 0 })
+      // Another emoji from someone who is already in changes nothing.
+      if (Boolean(emoji) === at >= 0) return true
+      if (emoji) race.players.push({ ids, name: name.replace(/[*_~`]/g, '').trim() || 'someone', score: 0, lastAt: 0 })
+      else race.players.splice(at, 1)
+      // The message people react to says who's in, right away.
+      tell(race, 'joined', race.players, race.key)
       return true
     },
     /** Ends it without a winner. */

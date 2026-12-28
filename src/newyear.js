@@ -26,7 +26,7 @@ export function awardsOf({ chat, people, activity, cards, coins, stones, poke })
   const first = ranking => ranking.map(each => ({ ...each, person: member(each.ids) })).find(({ person }) => person)
   const talkers = activity.ranking(chat, people), least = talkers.at(-1)?.count ?? 0
   const rich = people.filter(ids => coins.hasPlayed(chat, ids)).map(ids => ({ ids, has: coins.balance(chat, ids) })).sort((a, b) => b.has - a.has)
-  const collector = first(cards.ranking(chat)), gem = first(stones.ranking(chat)), trainer = first(poke.ranking(chat)), [yapper] = talkers
+  const collector = first(cards.ranking(chat)), gem = first(stones.ranking(people)), trainer = first(poke.ranking(chat)), [yapper] = talkers
   const quiet = talkers.slice(1).filter(({ count }) => count === least)
   return [
     yapper?.count && { person: yapper.ids, line: who => LINES.awardYapper(who, yapper.count) },

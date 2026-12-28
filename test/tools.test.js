@@ -18,8 +18,8 @@ import { labelSticker } from '../src/label.js'
 import { createPhotos } from '../src/photos.js'
 import { compressPdf, makePdf } from '../src/pdf.js'
 import { createRaces } from '../src/race.js'
-import { playCommands, playFlag, playPokeGuess } from '../src/play.js'
-import { createPokeGuess, makeReveal, makeSilhouette } from '../src/pokeguess.js'
+import { playCommands, playFlag, playPokeGuess, runningGame } from '../src/play.js'
+import { createPokeGuess, makeReveal, makeSilhouette, createPokeZoom, makeCloseUps } from '../src/pokeguess.js'
 import { NUMBERS } from '../src/numbers.js'
 import { hasMedia } from '../src/nvidia.js'
 import { renderProfileCard } from '../src/profile.js'
@@ -27,6 +27,10 @@ import { qrPicture } from '../src/qr.js'
 import { createSeen } from '../src/seen.js'
 import { createState } from '../src/state.js'
 import { createStones } from '../src/stones.js'
+import { createPeople } from '../src/people.js'
+import { answerLine } from '../src/marry.js'
+import { ITEMS } from '../src/shop.js'
+import { createActivity } from '../src/activity.js'
 import { openStore } from '../src/store.js'
 import { formatSize, parseResize, readQrCode, resizeImage } from '../src/tools.js'
 import { evaluate, readMessage } from '../src/trigger.js'
@@ -259,12 +263,17 @@ test('fetchAnimeGif and /kiss, /hug, /pat send animated stickers in weeb mode', 
   assert.equal((await run('/kiss @b', { weeb: false })).text, LINES.weebNeeded(false))
   assert.equal((await run('/hug', { targets: [] })).text, LINES.animeWho('hug'))
   assert.equal((await run('/pat @a', { targets: ['a@lid'] })).text, LINES.animeSelf('pat'))
-  for (const prompt of ['/kiss @b', '/hug @b', '/pat @b', '/punch @b', '/kick @b', '/slap @b', '/bonk @b', '/cuddle @b', '/bite @b', '/cry @b', '/blush @b', '/wave @b']) {
-    const content = await run(prompt)
-    assert.deepEqual([Object.keys(content), sent.length], [['sticker'], 1], prompt)
-    assert.ok(content.sticker.equals(labelSticker(webp)), prompt)
+  const DID = { '/kiss': 'kissed @b', '/hug': 'hugged @b', '/pat': 'patted @b', '/punch': 'punched @b', '/kick': 'kicked @b', '/slap': 'slapped @b', '/bonk': 'bonked @b', '/cuddle': 'cuddled @b', '/bite': 'bit @b', '/cry': 'made @b cry', '/blush': 'blushed at @b', '/wave': 'waved at @b' }
+  for (const [prompt, did] of Object.entries(DID)) {
+    await run(`${prompt} @b`)
+    // The sticker first, then who did it.
+    assert.ok(sent[0].sticker.equals(labelSticker(webp)), prompt)
+    assert.deepEqual(sent.slice(1), [{ text: `@a ${did}`, mentions: ['a@lid', 'b@lid'] }], prompt)
   }
-  for (const prompt of ['/cry', '/blush', '/wave']) assert.ok((await run(prompt, { targets: [] })).sticker, prompt)
+  for (const [prompt, did] of [['/cry', 'is crying'], ['/blush', 'is blushing'], ['/wave', 'waved at everyone']]) {
+    await run(prompt, { targets: [] })
+    assert.deepEqual([Boolean(sent[0].sticker), sent[1]], [true, { text: `@a ${did}`, mentions: ['a@lid'] }], prompt)
+  }
   assert.equal((await run('/punch @a', { targets: ['a@lid'] })).text, LINES.animeSelf('punch'))
 })
 
@@ -285,11 +294,12 @@ test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () =
     const sent = []
     const handle = createBot({
       gemini, state,
-      activity: { nameOf: () => 'Zafkiel', ranking: () => [{ ids: ['b@lid'], count: 42 }] },
-      coins: { balance: (_c, ids) => ids.includes('b@lid') ? 550 : 100 },
-      cards: { collection: () => [{ n: 1 }, { n: 2 }, { n: 3 }], isUnnamed: () => false, isSpoiled: () => false },
+      activity: { nameOf: () => 'Zafkiel', ranking: () => [{ ids: ['b@lid'], count: 42 }], everywhere: () => 42 },
+      people: createPeople({ store: { data: {}, save() {} } }),
+      coins: { balance: (_c, ids) => ids.includes('b@lid') ? 550 : 100, standing: () => ({ rank: 1, people: 2 }) },
+      cards: { everywhere: () => [{ n: 1 }, { n: 2 }, { n: 3 }], isUnnamed: () => false, isSpoiled: () => false },
       stones: { of: () => [{ has: true }, { has: true }, { has: false }] },
-      poke: { summary: () => ({ party: 3, caught: 12 }) }
+      poke: { progress: () => ({ badges: 1, dex: 12 }) }
     })
     const run = async (prompt, over = {}) => {
       sent.length = 0
@@ -501,7 +511,7 @@ test('only one game runs at a time, /cancel stops it, and /pokeguess silhouette 
     assert.match(sent.at(-1).text, /WHO'S THAT POKÉMON\? OVER/)
     assert.equal(coins.balance('g', ['a@lid']), 220)
     assert.equal(coins.balance('g', ['b@lid']), 170)
-    assert.equal(stones.winsRanking('g')[0].games.whosthat, 1)
+    assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.whosthat, 1)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -699,8 +709,8 @@ test('/readqr sends a small file, and /tldr cannot be used to cheat', async () =
 test('hitting the bot and stealing odd stickers', async () => {
   const sent = [], handle = createBot({ gemini: {}, state: { isOpen: () => true }, fetchReaction: () => sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } }).webp().toBuffer() })
   const run = async (prompt, over = {}) => { await handle({ chatId: 'g', weeb: over.weeb ?? true, chat: { isGroup: true, me: ['bot@lid'], group: async () => ({ isAdmin: () => Boolean(over.admin) }) }, request: { prompt, command: readCommand(prompt), sender: ['a@lid'], quotedText: '', attachments: [], targets: [], ...over }, send: async content => { sent.push(content) } }); return sent.pop() }
-  assert.ok((await run('/hug @bot', { tagsMe: true })).sticker)
-  assert.ok((await run('/cry')).sticker)
+  assert.equal((await run('/hug @bot', { tagsMe: true })).text, '@a hugged @bot')
+  assert.equal((await run('/cry')).text, '@a is crying')
   assert.equal((await run('/kick @b', { weeb: false, admin: true, targets: ['b@lid'] })).text, LINES.kickMoved)
   assert.equal((await run('/profile @bot', { tagsMe: true })).text, LINES.profileMe)
   assert.equal((await run('/steal a | b', { attachments: [{ kind: 'sticker', data: Buffer.from('PK a zip file, not a sticker') }] })).text, LINES.stealCant)
@@ -787,7 +797,7 @@ test('/closest plays from the lobby to the coins, and nobody can change their nu
     }
     assert.equal(sent.at(-2), "[10/10] it's *50 bones*\nnobody even tried")
     assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+120 🪙)\n🥈 A: *1* (+70 🪙)\n3. C: *0*')
-    assert.equal(stones.winsRanking('g')[0].games.closest, 1)
+    assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.closest, 1)
     assert.equal(closest.isOn('g'), false)
 
     // After a restart the same questions don't come right back.
@@ -914,7 +924,7 @@ test('/closest: the bot keeps the answer to itself, also a nearly right one, and
 test('/profile draws every kind of name and number without any text left for the image library', async () => {
   const blank = await renderProfileCard({ name: '' })
   for (const name of ['Asha', 'आशा कुमारी', '🔥🔥', '李雷', 'Samantha Jaykumar (work phone)', '(((', 'W'.repeat(60), '𝓢𝓪𝓶', 'a & <b>']) {
-    const { width, height } = await sharp(await renderProfileCard({ name, line: 'x', coins: 1e9, coinRank: 120, cards: 731, stones: 36, messages: 99999, pokemon: { party: 6, caught: 386 }, avatar: Buffer.from('no picture') })).metadata()
+    const { width, height } = await sharp(await renderProfileCard({ name, line: 'x', coins: 1e9, coinRank: 120, cards: 731, stones: 36, messages: 99999, caught: 386, avatar: Buffer.from('no picture'), spouse: { name, avatar: null }, cloth: 'midnight', tape: 'gone', beads: 'WWWWWWWW' })).metadata()
     assert.deepEqual([width, height], [1080, 1440], name)
   }
   assert.ok(blank.length > 10_000)
@@ -922,4 +932,135 @@ test('/profile draws every kind of name and number without any text left for the
   assert.equal(new Set(lines).size, lines.length)
   // Alone in a group, being the richest and the poorest means nothing.
   assert.equal(LINES.profileLine({ ...numbers, rank: 1, people: 1 }), lines[0])
+})
+
+/** The whole bot with real wallets and records, for people in two groups. */
+function together() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-together-')), file = path.join(dir, 'people.json'), world = { time: Date.now(), verdict: 'ok' }, sent = [], photos = []
+  const members = [['a@lid', '91@s.whatsapp.net'], ['b@lid'], ['c@lid']]
+  const coins = createCoins(path.join(dir, 'coins.json')), people = createPeople({ store: openStore(file), now: () => world.time }), activity = createActivity({ file: path.join(dir, 'activity.json') })
+  for (const chat of ['g', 'h']) for (const [ids, name] of [[members[0], 'Asha'], [members[1], 'Bo'], [members[2], 'Cy']]) activity.count(chat, ids, name)
+  const handle = createBot({ gemini: { judgeQuote: async () => { if (world.verdict === 'broken') throw new Error('no'); return world.verdict } }, state: { isOpen: () => true }, coins, people, activity })
+  const run = async (prompt, { chatId = 'g', who = 0, targets = [], ...over } = {}) => {
+    sent.length = 0
+    const send = async content => { sent.push(content); return { key: { id: chatId === 'g' ? `m${prompt}` : `${chatId}${prompt}` } } }
+    await handle({ chatId, weeb: false, send, request: { prompt, command: readCommand(prompt), sender: members[who], name: ['Asha', 'Bo', 'Cy'][who], targets, quotedText: '', attachments: [], ...over },
+      chat: { isGroup: true, me: ['bot@lid'], group: async () => ({ people: members, isAdmin: () => false }), photoOf: async (id, options) => { photos.push([id, options]); return null } } })
+    return sent.at(-1)
+  }
+  return { run, coins, people, world, photos, file, members, activity, clean: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('/marry needs a yes from the right person, shows up everywhere, and a divorce costs coins', async () => {
+  const { run, coins, people, world, photos, file, members: [a, b, c], clean } = together()
+  try {
+    assert.equal((await run('/marry')).text, LINES.marryHow)
+    assert.equal((await run('/marry @a', { targets: ['a@lid'] })).text, LINES.marrySelf)
+    assert.equal((await run('/marry @bot', { tagsMe: true })).text, LINES.marryBot)
+    assert.equal((await run('/marry @z', { targets: ['z@lid'] })).text, LINES.coinsNobody)
+    assert.equal((await run('/divorce')).text, LINES.divorceNone)
+    const asked = await run('/marry @b', { targets: ['b@lid'] })
+    assert.deepEqual([asked.text, asked.mentions], [LINES.marryAsk('@b', 'Asha'), ['b@lid']])
+    const id = 'm/marry @b', heart = people.readReaction('❤️')
+    assert.deepEqual([heart, people.readReaction('💍'), people.readReaction('👎'), people.readReaction('😂'), people.readReaction('')], [true, true, false, null, null])
+    // Not somebody else, not a laugh, not another message, not another group.
+    for (const [chat, who, says, message] of [['g', c, heart, id], ['g', a, heart, id], ['g', b, null, id], ['g', b, heart, 'x'], ['h', b, heart, id]]) assert.equal(people.answer(chat, who, says, message), null)
+    assert.deepEqual(answerLine(people.answer('g', b, false, id)), { text: LINES.marryNo('@b', 'Asha'), mentions: ['b@lid'] })
+    assert.equal(people.answer('g', b, heart, id), null)
+    // Too late counts as no answer.
+    await run('/marry @b', { targets: ['b@lid'] })
+    world.time += 61 * 60_000
+    assert.equal(people.answer('g', b, heart, id), null)
+
+    // Two people asked, and only the first yes counts.
+    await run('/marry @b', { targets: ['b@lid'] })
+    await run('/marry @b', { targets: ['b@lid'], who: 2, chatId: 'h' })
+    assert.equal((await run('/marry yes', { who: 1 })).text, LINES.married('@a', '@b'))
+    assert.equal((await run('/marry yes', { who: 1, chatId: 'h' })).text, LINES.marryGone)
+    assert.equal((await run('/marry yes', { who: 1 })).text, LINES.marryNone)
+    assert.equal((await run('/marry @c', { targets: ['c@lid'] })).text, LINES.marryAlready('Bo'))
+    assert.equal((await run('/marry @b', { targets: ['b@lid'], who: 2 })).text, LINES.marryTaken('@b', 'Asha'))
+    assert.match((await run('/marry', { chatId: 'h' })).text, /married to \*Bo\*/)
+    assert.equal(createPeople({ store: openStore(file) }).spouseOf(['91@s.whatsapp.net']).name, 'Bo')
+    // The card has both of their photos, big ones, in every group.
+    await run('/profile', { chatId: 'h' })
+    assert.deepEqual(photos, [['a@lid', { isBig: true }], ['b@lid', { isBig: true }]])
+
+    assert.equal((await run('/divorce')).text, LINES.divorcePoor(200, 100))
+    coins.add('h', a, 150)
+    assert.equal((await run('/divorce')).text, LINES.divorced('Bo', 200))
+    assert.deepEqual([coins.balance('g', a), people.spouseOf(a), people.spouseOf(b)], [50, null, null])
+  } finally { clean() }
+})
+
+test('/shop sells looks once, beads every time, and only takes coins for what it hands over', async () => {
+  const { run, coins, people, world, members: [a], clean } = together()
+  try {
+    const { image, caption } = await run('/shop')
+    assert.equal((await sharp(image).metadata()).format, 'jpeg')
+    for (const [index, { name, price }] of ITEMS.entries()) assert.ok(caption.includes(`*${index + 1}.* ${name} *${price}*`), name)
+    assert.equal((await run('/shop 1')).text, LINES.shopPoor('lilac felt', 500, 100))
+    for (const wish of ['0', '10', '-1', '1.5', 'banana', 'constructor']) assert.equal((await run(`/shop ${wish}`)).text, LINES.shopNo, wish)
+    coins.add('g', a, 1900)
+    assert.equal((await run('/shop 1')).text, LINES.shopBought('lilac felt', 500, 1500))
+    assert.equal((await run('/shop pink tape', { chatId: 'h' })).text, LINES.shopBought('pink tape', 150, 1350))
+    assert.equal((await run('/shop 1')).text, LINES.shopOn('lilac felt'))
+    assert.match((await run('/shop')).caption, /1\.\* lilac felt ✅[\s\S]*6\.\* pink tape ✅/)
+    for (const wish of ['9', '9 a b', '9 waytoolongword', '9 नाम', '9 🔥', 'beads <b>']) assert.equal((await run(`/shop ${wish}`)).text, LINES.beadsHow(8), wish)
+    world.verdict = 'hate'
+    assert.equal((await run('/shop 9 nope')).text, LINES.beadsNo)
+    world.verdict = 'broken'
+    assert.equal((await run('/shop 9 nope')).text, LINES.beadsUnsure)
+    assert.equal(coins.balance('g', a), 1350)
+    world.verdict = 'ok'
+    assert.equal((await run('/shop 9 asha')).text, LINES.shopBought('your word in beads', 300, 1050))
+    assert.equal((await run('/shop beads ash')).text, LINES.shopBought('your word in beads', 300, 750))
+    assert.deepEqual(people.lookOf(a), { cloth: 'lilac', tape: 'pink', beads: 'ASH' })
+    assert.equal((await sharp((await run('/profile')).image).metadata()).height, 1440)
+    assert.equal((await run('/shop reset')).text, LINES.shopReset)
+    assert.deepEqual(people.lookOf(a), {})
+    assert.equal((await run('/shop 1')).text, LINES.shopOn('lilac felt'))
+    // Everything for sale can really be drawn.
+    const plainCard = await renderProfileCard({ name: 'A' })
+    for (const { look, name } of ITEMS) if (look) assert.ok(!(await renderProfileCard({ name: 'A', ...look })).equals(plainCard), name)
+  } finally { clean() }
+})
+
+test('/zoom shows 20 pokemon from up close, zooms out twice, and pays the best', async () => {
+  const { coins, activity, clean } = together(), timers = [], sent = []
+  try {
+    const art = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="475" height="475"><circle cx="240" cy="250" r="150" fill="#e33"/><circle cx="260" cy="230" r="40" fill="#fff"/></svg>')).png().toBuffer()
+    const shots = await makeCloseUps(art)
+    assert.deepEqual(await Promise.all(shots.map(async shot => { const { width, height, format } = await sharp(shot).metadata(); return [width, height, format] })), Array(3).fill([420, 420, 'jpeg']))
+    // The first look is at the pokemon itself, not at the empty space around it.
+    const { channels: [red, green, blue] } = await sharp(shots[0]).stats()
+    assert.ok(red.mean > 200 && green.mean < 225 && blue.mean < 200)
+
+    const pokeZoom = createPokeZoom({ pick: list => list[0], later: (act, ms) => { timers.push({ act, ms }); return {} }, fetchArt: async () => art, closeUps: async () => ['one', 'two', 'three'], reveal: async () => 'all' })
+    const marks = [], send = async content => { sent.push(content); return { key: { id: `m${sent.length}` } } }
+    const play = args => playCommands({ request: { sender: ['a@lid'], targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) }, activity, coins, pokeZoom, mark: (chat, ids, name, what) => marks.push(what) })
+    await play('').zoom()
+    assert.equal(sent[0].text, LINES.zoomRace.lobby(20, [120, 70, 40]))
+    pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '🔥')
+    // The message people react to is changed on the spot, for joining and for leaving. A second emoji changes nothing.
+    pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '👍')
+    pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '❤️')
+    pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '')
+    const lobby = LINES.zoomRace.lobby(20, [120, 70, 40]), edit = { id: 'm1' }
+    assert.deepEqual(sent.splice(1), [['Asha'], ['Asha', 'Bo'], ['Asha']].map(names => ({ text: LINES.raceIn(lobby, names), edit })))
+    await timers.shift().act()
+    await timers.shift().act()
+    assert.deepEqual([sent.at(-1), timers.map(({ ms }) => ms)], [{ image: 'one', caption: LINES.zoomRace.round(1, 20) }, [7000, 14_000, 22_000]])
+    for (const { act } of timers.splice(0)) await act()
+    assert.deepEqual(sent.slice(-3).map(({ image, caption }) => [image, caption]), [['two', LINES.zoomRace.wider(1, 20, 0)], ['three', LINES.zoomRace.wider(1, 20, 1)], ['all', LINES.pokeRace.late('Bulbasaur', 1, 20)]])
+    assert.ok(pokeZoom.isOn('g') && runningGame({ pokeZoom }, 'g') === 'zoom')
+    for (let round = 2; round <= 20; round++) {
+      for (const { act } of timers.splice(0)) await act()
+      const { image, caption } = playPokeGuess({ pokeGuess: pokeZoom, chatId: 'g', sender: ['a@lid'], name: 'Asha', text: pokeZoom.race.current('g').name })
+      assert.deepEqual([image, caption.endsWith(`[${round}/20]`)], ['all', true])
+    }
+    for (const { act } of timers.splice(0)) await act()
+    assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*19\* \(\+120/)
+    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins'], 220, false])
+  } finally { clean() }
 })

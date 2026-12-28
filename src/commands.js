@@ -1,5 +1,5 @@
 import { duration } from './afk.js'
-import { fetchAnimeGif, SOLO_REACTIONS } from './anime.js'
+import { fetchAnimeGif, REACTIONS, SOLO_REACTIONS } from './anime.js'
 import { config } from './config.js'
 import { labelSticker } from './label.js'
 import { renderProfileCard } from './profile.js'
@@ -12,7 +12,9 @@ import { cleanPdfName, compressPdf, isPdfDocument, makePdf } from './pdf.js'
 import { formatSize, parseResize, readQrCode, resizeImage } from './tools.js'
 import { runGroups } from './groups.js'
 import { pokeCommands } from './poke.js'
+import { marryCommands } from './marry.js'
 import { playCommands, personOf, runningGame } from './play.js'
+import { shopCommands } from './shop.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { audioMimeOf, cleanFileName, isAudioDocument } from './lossless.js'
 import { toAlac, toFlac, toModelImage, toOpus, toPicture } from './media.js'
@@ -23,7 +25,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', closest: 'closest', nearest: 'closest', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -107,7 +109,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, closest, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -138,9 +140,11 @@ export async function runCommand({ command: { name, word = name, args }, request
 
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker, stones, mark: stones?.mark }),
-    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, closest, lore, stones, mark: stones?.mark }),
+    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, lore, stones, mark: stones?.mark }),
     ...loreCommands({ request, args, chatId, say, chat, activity, lore, whoSaid, judgeQuote }),
-    ...bombCommands({ request, args, chatId, say, chat, bomb, otherGame: name => runningGame({ hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, chatId, name) }),
+    ...bombCommands({ request, args, chatId, say, chat, bomb, otherGame: name => runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, whoSaid, act, wyr, bomb }, chatId, name) }),
+    ...marryCommands({ request, args, chatId, send, say, chat, activity, coins, people }),
+    ...shopCommands({ request, args, chatId, send, say, coins, people, judgeQuote }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
     remove: () => moderate({ sparesAdmins: true }, async (member, who, ids) => {
@@ -380,26 +384,24 @@ export async function runCommand({ command: { name, word = name, args }, request
       state.setWelcome(chatId, { on: true, text: written.slice(0, 400) })
       await say(LINES.welcomeSaved)
     },
-    /** Renders a single image profile card with a member's group stats. */
+    /** Someone's card. It's the same one in every group. */
     async profile() {
-      if (!chat.isGroup) return say(LINES.groupsOnly)
       if (!targets.length && request.tagsMe) return say(LINES.profileMe)
-      const group = await chat.group()
       const targetId = targets[0] ?? sender[0]
       if (!targetId) return say(LINES.failed)
-      const whoIds = group.people?.find(ids => ids.includes(targetId)) ?? [targetId]
-      const name = activity.nameOf?.(chatId, whoIds) || (targetId === sender[0] && request.name) || ''
-      const balance = coins.balance?.(chatId, whoIds) ?? 100
-      // The same people as in /rich.
-      const board = (group.people ?? []).filter(ids => coins.hasPlayed?.(chatId, ids) ?? true).map(ids => ({ ids, coins: coins.balance?.(chatId, ids) ?? 100 })).sort((a, b) => b.coins - a.coins)
-      const rankIdx = board.findIndex(entry => entry.ids.some(id => whoIds.includes(id)))
-      const cardCount = cards?.collection ? cards.collection(chatId, whoIds).length : 0
-      const stoneList = stones?.of ? stones.of(chatId, whoIds) : []
-      const earnedStones = stoneList.filter(s => s.has).length
-      const messages = activity.ranking?.(chatId, [whoIds])[0]?.count ?? 0
-      const pokemon = poke?.summary?.(chatId, whoIds) ?? null
-      const avatar = chat.photoOf ? await chat.photoOf(targetId).catch(() => null) : null
-      const image = await renderProfileCard({ name, line: LINES.profileLine({ messages, coins: balance, rank: rankIdx + 1, people: board.length, cards: cardCount, stones: earnedStones }), coins: balance, coinRank: rankIdx >= 0 ? rankIdx + 1 : null, cards: cardCount, stones: earnedStones, totalStones: stoneList.length || 36, messages, pokemon, avatar })
+      const members = chat.isGroup ? (await chat.group()).people ?? [] : [sender]
+      const idsOf = id => members.find(ids => ids.includes(id)), whoIds = idsOf(targetId) ?? [targetId]
+      const photoOf = id => chat.photoOf?.(id, { isBig: true }).catch(() => null) ?? null
+      const name = activity.nameOf?.(chatId, whoIds) || (sender.includes(targetId) && request.name) || people.nameOf(whoIds)
+      const balance = coins.balance(chatId, whoIds), { rank, people: players } = coins.standing(whoIds)
+      const heroes = cards?.everywhere(whoIds).length ?? 0, all = stones?.of(whoIds) ?? [], earned = all.filter(({ has }) => has).length
+      const messages = activity.everywhere?.(whoIds) ?? 0, spouse = people.spouseOf(whoIds)
+      const [avatar, theirs] = await Promise.all([photoOf(targetId), spouse && photoOf(spouse.ids[0])])
+      const image = await renderProfileCard({
+        name, line: LINES.profileLine({ messages, coins: balance, rank, people: players, cards: heroes, stones: earned }), coins: balance, coinRank: rank,
+        cards: heroes, stones: earned, totalStones: all.length || undefined, messages, caught: poke?.progress(whoIds).dex ?? 0, avatar,
+        spouse: spouse && { name: (idsOf(spouse.ids[0]) && activity.nameOf?.(chatId, spouse.ids)) || spouse.name || 'someone', avatar: theirs }, ...people.lookOf(whoIds)
+      })
       await send({ image, caption: `${tag(targetId)}'s profile`, mentions: [targetId] })
     },
     async ai() {
@@ -435,11 +437,14 @@ export async function runCommand({ command: { name, word = name, args }, request
     if (!mode.weeb) return say(action === 'kick' && chat.isGroup && (isOwner || (await chat.group()).isAdmin(sender)) ? LINES.kickMoved : LINES.weebNeeded(isOwner))
     // The bot is never among the targets, but people do like to hit it.
     const target = targets[0] ?? (request.tagsMe || request.quotedKey?.fromMe ? chat.me?.[0] : undefined)
-    const isSolo = SOLO_REACTIONS.has(action)
-    if (!target && !isSolo) return say(LINES.animeWho(action))
-    if (target && sender.includes(target) && !isSolo) return say(LINES.animeSelf(action))
-    // It answers the command, so everyone sees who did it to whom.
+    const actor = sender[0], solo = SOLO_REACTIONS[action]
+    if (!target && !solo) return say(LINES.animeWho(action))
+    if (target && sender.includes(target) && !solo) return say(LINES.animeSelf(action))
     await send({ sticker: labelSticker(await fetchReaction(action)) })
+    // A sticker can't have words on it, so who did what to whom comes right after.
+    const other = !target || sender.includes(target) ? null : target, verb = REACTIONS[action]
+    const did = !other ? solo : verb.includes('{target}') ? verb.replace('{target}', tag(other)) : `${verb} ${tag(other)}`
+    await send({ text: `${actor ? tag(actor) : 'someone'} ${did}`, mentions: [actor, other].filter(Boolean) }, { quote: false })
   }
 
   /** These are about the bot itself, so they stay in the owner's private chat. */

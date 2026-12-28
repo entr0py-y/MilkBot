@@ -1,3 +1,4 @@
+import { findPerson, openForEveryone } from './store.js'
 
 /**
  * Every stone: `needs` is what gets counted, and `goal` how much of it. Things that can be looked up, like how many heroes someone
@@ -55,40 +56,40 @@ export const findStone = text => {
   return wanted ? STONES.find(({ name }) => name.toLowerCase().replace(/[^a-z]/g, '') === wanted) ?? null : null
 }
 
+/** The same person, seen under one id first and under the other one later, or in several groups. */
+function merge(player, other) {
+  for (const [what, amount] of Object.entries(other.counts)) player.counts[what] = (player.counts[what] ?? 0) + amount
+  Object.assign(player, { name: player.name || other.name, have: { ...other.have, ...player.have } })
+}
+
 /**
- * Who has which stone, per group. `lookUp(chat, ids)` returns what someone has right now, and `earned(chat, name, stones)` is told
- * about new ones, all of them at once.
+ * Who has which stone, the same in every group. `lookUp(ids)` returns what someone has right now, and `earned(chat, name, stones)` is told
+ * about new ones, all of them at once, with the group it happened in.
  */
 export function createStones({ store, lookUp = () => ({}), earned = () => {}, today = () => '' }) {
-  const { data } = store
+  const players = openForEveryone(store)
   let changed = false
 
-  const playerOf = (chat, ids) => {
-    const [player, ...others] = (data[chat] ?? []).filter(player => player.ids.some(id => ids.includes(id)))
-    // The same person, seen under one id first and under the other one later.
-    for (const other of others) {
-      for (const [what, amount] of Object.entries(other.counts)) player.counts[what] = (player.counts[what] ?? 0) + amount
-      Object.assign(player, { name: player.name || other.name, have: { ...other.have, ...player.have }, ids: [...new Set([...player.ids, ...other.ids])] })
-      data[chat].splice(data[chat].indexOf(other), 1)
-    }
-    return player
-  }
-  function open(chat, ids, name) {
-    let player = playerOf(chat, ids)
-    if (!player) (data[chat] ??= []).push(player = { ids: [], name: '', counts: {}, have: {} })
+  const playerOf = ids => findPerson(players, ids, merge)
+  for (const { ids } of [...players]) playerOf(ids)
+  /** Only the people of one group, so nobody sees names from another one. */
+  const among = people => players.filter(({ ids }) => people.some(each => each.some(id => ids.includes(id))))
+  function open(ids, name) {
+    let player = playerOf(ids)
+    if (!player) players.push(player = { ids: [], name: '', counts: {}, have: {} })
     player.ids = [...new Set([...player.ids, ...ids])]
     if (name) player.name = name
     return player
   }
-  const amounts = (chat, ids) => ({ ...playerOf(chat, ids)?.counts, ...lookUp(chat, ids) })
+  const amounts = ids => ({ ...playerOf(ids)?.counts, ...lookUp(ids) })
   const others = STONES.length - 1
 
   /** Hands out whatever someone has earned by now. A stone once given is never taken back, even when the coins are gone. */
   function check(chat, ids, name) {
-    const now = amounts(chat, ids)
+    const now = amounts(ids)
     const reached = STONES.filter(stone => stone !== LAST && (now[stone.needs] ?? 0) >= stone.goal)
     if (!reached.length) return []
-    const player = open(chat, ids, name), fresh = reached.filter(stone => !player.have[stone.name])
+    const player = open(ids, name), fresh = reached.filter(stone => !player.have[stone.name])
     for (const stone of fresh) player.have[stone.name] = today() || 'yes'
     if (!player.have[LAST.name] && Object.keys(player.have).length >= others) { player.have[LAST.name] = today() || 'yes'; fresh.push(LAST) }
     if (fresh.length) { store.save(); earned(chat, player.name || name, fresh, player.ids) }
@@ -100,25 +101,26 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     /** Counts something that just happened. */
     mark(chat, ids, name, what, amount = 1) {
       if (!ids?.length) return []
-      const player = open(chat, ids, name), before = player.counts[what] ?? 0, after = before + amount
+      const player = open(ids, name), before = player.counts[what] ?? 0, after = before + amount
       player.counts[what] = after
       if (!FREQUENT.has(what)) { store.save(); return check(chat, ids, name) }
       changed = true
       return STONES.some(({ needs, goal }) => needs === what && before < goal && after >= goal) ? check(chat, ids, name) : []
     },
     /** All stones, with whether someone has them and how far they are. */
-    of(chat, ids) {
-      const player = playerOf(chat, ids), now = amounts(chat, ids), have = player?.have ?? {}
+    of(ids) {
+      const player = playerOf(ids), now = amounts(ids), have = player?.have ?? {}
       now.all = Object.keys(have).filter(name => name !== LAST.name).length
       return STONES.map(stone => ({ ...stone, has: Boolean(have[stone.name]), at: Math.min(now[stone.needs] ?? 0, stone === LAST ? others : stone.goal), goal: stone === LAST ? others : stone.goal }))
     },
-    owners: (chat, name, people) => (data[chat] ?? []).filter(({ ids, have }) => have[name] && (!people || people.some(each => each.some(id => ids.includes(id))))).map(player => player.name || 'someone'),
-    ranking: chat => (data[chat] ?? []).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
+    owners: (name, people) => among(people).filter(({ have }) => have[name]).map(player => player.name || 'someone'),
+    ranking: people => among(people).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
     /** Overall game-win leaderboard across flag races, hangman, whosaid, act, bomb, cards and poke. */
-    winsRanking(chat, limit = 10) {
+    winsRanking(people, limit = 10) {
       const KEYS = [
         ['flagWins', 'flag'],
         ['pokeGuessWins', 'whosthat'],
+        ['zoomWins', 'zoom'],
         ['closestWins', 'closest'],
         ['words', 'hangman'],
         ['whoWins', 'whosaid'],
@@ -127,7 +129,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
         ['cardWins', 'cards'],
         ['pokeWins', 'poke']
       ]
-      return (data[chat] ?? []).map(({ name, ids, counts = {} }) => {
+      return among(people).map(({ name, ids, counts = {} }) => {
         const games = {}
         let total = 0
         for (const [key, label] of KEYS) {

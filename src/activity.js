@@ -47,6 +47,8 @@ export function createActivity({ file = path.join(DATA_DIR, 'activity.json'), no
       const since = chats[chat]?.since
       return since && since > recentDays().at(-1) ? since : null
     },
+    /** How much someone wrote this week in all groups together. */
+    everywhere(ids) { return Object.keys(chats).reduce((sum, chat) => sum + this.ranking(chat, [ids])[0].count, 0) },
     nameOf: (chat, ids) => ids.map(id => chats[chat]?.names[id]).find(Boolean)?.replace(/[*_~]/g, '').trim() ?? '',
     drop(chat) {
       if (chats[chat]) { delete chats[chat]; changed = true }

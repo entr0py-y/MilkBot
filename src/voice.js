@@ -196,7 +196,9 @@ ${SONG_HELP}
 \`/info\`
   shows my settings in this chat
 \`/profile @someone\`
-  shows a member's group stat card
+  your card, the same in every group
+\`/marry @someone\`
+  they have to say yes. /divorce costs 200
 \`/snipe\`
   shows the last deleted text message
 \`/ping\`
@@ -211,6 +213,8 @@ ${SONG_HELP}
   one quick flag round
 \`/pokeguess\` (or \`/whosthat\`)
   who's that pokemon? 15 rounds
+\`/zoom\`
+  name 20 pokemon from way too close
 \`/closest\`
   guess a number, the nearest one wins
 \`/cancel\`
@@ -235,6 +239,8 @@ ${SONG_HELP}
   shows your coin balance
 \`/rich\`
   shows the richest people
+\`/shop\`
+  new looks for your /profile
 \`/wins\`
   all-game win leaderboard
 \`/rules\`
@@ -634,6 +640,7 @@ export const LINES = {
     stopped: 'flags are down. no coins for anyone',
     broken: 'lost the flags somehow. try again'
   },
+  raceIn: (lobby, names) => names.length ? `${lobby}\n\n*in:* ${names.join(', ')}` : lobby,
   raceHint: (letters, round, total) => `hint [${round}/${total}]: \`\`\`${letters}\`\`\``,
   raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (daily max reached)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
@@ -923,7 +930,7 @@ export const LINES = {
   rules: `*📜 RULES*
 
 *🪙 COINS*
-> everyone starts with 100, each group has its own
+> everyone starts with 100, same wallet in every group
 > games pay up to 200 a day
 > /daily once a day, +20 per day in a row, max 220
 > /bet up to 500, one every 10 seconds
@@ -935,8 +942,8 @@ export const LINES = {
 > someone who got robbed is safe for an hour
 > people who never played can't be robbed
 
-*🏳️ FLAG & POKEGUESS*
-> react to join, 15 rounds, 1 point each
+*🏳️ FLAG, POKEGUESS & ZOOM*
+> react to join, 1 point each. 15 rounds, zoom has 20
 > 🥇 120, 🥈 70, 🥉 40, everyone else 15
 > 3 wrong ones and you're out of the round
 > /flag quick is one flag, first one gets 30
@@ -1036,14 +1043,48 @@ export const LINES = {
   tldrShort: "that's already short enough to read",
   stealCant: "whatsapp made that sticker in its own weird format. can't steal it",
   /** What's most worth saying about someone's numbers. It goes on one line of the card, in letters every font has. */
+  zoomRace: {
+    title: '*🔍 ZOOM, OVER*',
+    lobby: (rounds, prizes) => raceLobby(`🔍 ZOOM, ${rounds} pokemon`, prizes),
+    empty: 'nobody reacted, so no zoom',
+    begin: (names, rounds) => `${names.join(', ')}. ${rounds} pokemon, very up close. let's go`,
+    round: (round, total) => `*${round}/${total}* who's this?`,
+    wider: (round, total, at) => [`zooming out [${round}/${total}]`, `last look [${round}/${total}]`][at],
+    on: "there's already a /zoom running",
+    none: 'no /zoom running here',
+    stopped: 'zoom stopped, nobody gets coins'
+  },
+  marryHow: 'marry who. like /marry @someone',
+  marrySelf: "that's just being single with extra steps",
+  marryBot: "i'm flattered. no",
+  marryAlready: name => `you're already married to ${name}. /divorce first, or behave`,
+  marryTaken: (who, name) => `${who} is already married to ${name}. awkward`,
+  marryAsk: (who, name) => `💍 ${who}, *${name}* wants to marry you\n\nreact ❤️ to say yes, 👎 to say no`,
+  married: (one, other) => `💒 ${one} and ${other} are married now. it's on your /profile, no takebacks`,
+  marryNo: (who, name) => `${who} said no. sorry *${name}*`,
+  marryGone: 'one of you got married in the meantime. too slow',
+  marryNone: 'nobody asked you. ouch',
+  marryStatus: (name, since) => `you're married to *${name}* since ${since}`,
+  divorceNone: "you're not married. nothing to ruin",
+  divorcePoor: (price, has) => `a divorce costs ${price} 🪙 and you have ${has}. looks like love wins`,
+  divorced: (name, price) => `💔 you and *${name}* are divorced. the lawyer took ${price} 🪙`,
+  shop: (items, coins) => ['*🛍️ SHOP*, for your /profile', '', ...items.map(({ n, name, price, isOwned, isOn }) => `*${n}.* ${name}${isOn ? ' ✅' : isOwned ? ', yours' : ` *${price}* 🪙`}`), '', `/shop 3 buys number 3, or puts it on if it's yours`, '/shop 9 ravi puts your word on the beads', '/shop reset goes back to pink', `you have *${coins}* 🪙`].join('\n'),
+  shopNo: 'there is no such number. /shop shows everything',
+  shopPoor: (name, price, has) => `*${name}* costs ${price} 🪙 and you have ${has}. go win something`,
+  shopBought: (name, price, left) => `bought *${name}* for ${price} 🪙, you have *${left}* left. it's on, check /profile`,
+  shopOn: name => `*${name}* is on. check /profile`,
+  shopReset: 'back to normal. what you bought is still yours',
+  beadsHow: most => `what should they say. like /shop 9 ravi, up to ${most} letters or numbers`,
+  beadsNo: "not putting that on a necklace. you keep your coins",
+  beadsUnsure: "couldn't check that word right now. try again in a bit, you keep your coins",
   profileLine: ({ messages, coins, rank, people, cards, stones }) =>
-    rank === 1 && people > 2 ? 'richest one here. be nice to them.'
+    rank === 1 && people > 2 ? 'richest one of all. be nice to them.'
       : messages === 0 ? "hasn't said a word all week."
       : messages >= 500 ? 'needs to put the phone down.'
       : coins < 30 ? 'gambled it all away.'
       : stones >= 18 ? 'plays way too much.'
       : cards >= 25 ? 'has more heroes than friends.'
-      : rank === people && people > 2 ? "poorest one here. it's rough."
+      : rank === people && people > 2 ? "poorest one of all. it's rough."
       : messages < 20 ? "quiet. a bit too quiet."
       : 'talks just enough to get noticed.',
   profileMe: "i don't have stats. i'm above that",

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -41,19 +41,31 @@ test('stones are given once, all at once when several are due, and never taken b
   now.coins = 3
   const next = make()
   assert.deepEqual(next.check('g', A, 'Asha'), [])
-  const all = next.of('g', A), one = name => all.find(stone => stone.name === name)
+  const all = next.of(A), one = name => all.find(stone => stone.name === name)
   assert.deepEqual([one('Copper').has, one('Pantheon').has, one('Pantheon').at, one('Genesis').at, one('Genesis').goal], [true, false, 26, 5, STONES.length - 1])
-  assert.deepEqual([next.owners('g', 'Vault'), next.owners('g', 'Myth'), next.ranking('g')], [['Asha'], [], [{ name: 'Asha', ids: A, count: 5 }]])
-  assert.equal(next.of('other', A).filter(({ has }) => has).length, 0)
+  assert.deepEqual([next.owners('Vault', [A, B]), next.owners('Myth', [A, B]), next.ranking([A, B])], [['Asha'], [], [{ name: 'Asha', ids: A, count: 5 }]])
+  // Another group only hears about its own people.
+  assert.deepEqual([next.owners('Vault', [B]), next.ranking([B])], [[], []])
+})
+test('stones from before, one list per group, become one', () => {
+  const file = path.join(dir, 'old.json')
+  writeFileSync(file, JSON.stringify({
+    g: [{ ids: ['a@lid'], name: 'Asha', counts: { words: 2, messages: 70 }, have: { Echo: '2026-12-01' } }],
+    h: [{ ids: A, name: '', counts: { words: 1, messages: 50 }, have: { Copper: '2026-12-02' } }, { ids: B, name: 'Bo', counts: {}, have: {} }]
+  }))
+  const stones = createStones({ store: openStore(file) }), all = stones.of(A), one = name => all.find(stone => stone.name === name)
+  assert.deepEqual([one('Echo').has, one('Copper').has, one('Roar').at, one('Gallows').at], [true, true, 120, 3])
+  assert.deepEqual(stones.check('g', A, 'Asha').map(({ name }) => name), ['Gallows'])
+  assert.deepEqual(stones.ranking([A, B]).map(({ name, count }) => [name, count]), [['Asha', 3]])
 })
 test('messages are counted without writing every time, and the last stone needs all the others', () => {
   const { stones, make, now, told } = setup()
   for (let i = 0; i < 99; i++) stones.mark('g', B, 'Bo', 'messages')
-  assert.equal(make().of('g', B).find(({ name }) => name === 'Echo').at, 0)
+  assert.equal(make().of(B).find(({ name }) => name === 'Echo').at, 0)
   assert.deepEqual(stones.mark('g', B, 'Bo', 'messages').map(({ name }) => name), ['Echo'])
   stones.mark('g', B, 'Bo', 'messages')
   stones.save()
-  assert.equal(make().of('g', B).find(({ name }) => name === 'Roar').at, 101)
+  assert.equal(make().of(B).find(({ name }) => name === 'Roar').at, 101)
   for (const { needs, goal } of STONES) if (needs !== 'all') now[needs] = Math.max(now[needs] ?? 0, goal)
   assert.equal(stones.check('g', B, 'Bo').at(-1).name, 'Genesis')
   assert.equal(told.at(-1).length, STONES.length)
@@ -115,7 +127,7 @@ test('/stones shows them as a picture, as a list, one by one and ranked', async 
   assert.equal(await run('banana'), LINES.stoneWho)
   assert.match(await run('top'), /1\. Asha: \*1\*/)
   assert.match((await run('', { targets: B })).caption, /BO'S STONES/)
-  assert.ok(await stonePicture(stones.of('g', B)))
+  assert.ok(await stonePicture(stones.of(B)))
   assert.deepEqual([readCommand('/stones').name, readCommand('/stone prism').args], ['stones', 'prism'])
   assert.match(LINES.stoneNew('Asha', [STONES[5]]), /\*Asha\* found the \*Prism Stone\*\nget a 6 star hero/)
   assert.match(LINES.stoneNew('Asha', STONES.slice(0, 2)), /found 2 stones\n\*First Light Stone\*, claim/)
