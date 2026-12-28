@@ -27,7 +27,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', shame: 'shame', wanted: 'wanted', paper: 'paper', news: 'paper', newspaper: 'paper', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', paper: 'paper', news: 'paper', newspaper: 'paper', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -122,10 +122,11 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
+  usage?.ran(name, sender)
 
   const say = text => send({ text })
   const link = (args.match(LINK) ?? quotedText.match(LINK))?.[0]
@@ -524,6 +525,14 @@ export async function runCommand({ command: { name, word = name, args }, request
       await say(LINES.info({ ...mode, isGroup: chat.isGroup, isAdmin: group?.botIsAdmin, uptime: duration(process.uptime()) }))
     },
     ping: () => say(LINES.ping),
+    /** The whole bot in numbers. Anyone may see it, so there are no names of people or groups in it. */
+    async globalstat() {
+      if (!usage) return say(LINES.failed)
+      const played = stones?.totals() ?? { messages: 0, claims: 0, active: [] }, money = coins.totals()
+      const all = usage.totals([...played.active, ...money.active, ...poke?.players() ?? []])
+      const rows = LINES.globalRows({ ...all, ...played, coins: money.coins, groups: state.groups?.().length ?? 0 })
+      await send(await pictured({ text: LINES.globalStat(rows, all) }, chat.draw, { kind: 'sheet', ids: [chat.me?.[0]], names: [chat.botName ?? 'me'], title: 'global stats', rows: rows.slice(0, 6) }))
+    },
     update: () => forOwner(() => chat.update(say)),
     backup: () => forOwner(() => chat.sendBackup()),
     groups: () => forOwner(() => runGroups({ args, raw: request.raw, state, cards, activity, chat, say })),

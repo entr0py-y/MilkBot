@@ -599,6 +599,8 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       const journeys = Object.keys(saves).map(chat => saveOf(chat, ids)).filter(Boolean)
       return { badges: Math.max(0, ...journeys.map(badgesOf)), dex: new Set(journeys.flatMap(({ caught }) => caught)).size }
     },
+    /** The ids of everyone with a journey, in every group. */
+    players: () => Object.values(saves).flatMap(chat => Object.values(chat)).map(({ ids }) => ids),
     /** Everyone who plays, best first. */
     ranking: chat => Object.values(saves[chat] ?? {}).filter(({ party }) => party.length)
       .map(({ name: who, ids, party, box, caught, beaten }) => ({ name: who, ids, badges: BADGES.filter(key => beaten.includes(key)).length, caught: caught.length, level: Math.max(...[...party, ...box].map(({ level }) => level)) }))

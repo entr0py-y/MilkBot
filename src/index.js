@@ -49,6 +49,7 @@ import { createStones } from './stones.js'
 import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
+import { createUsage } from './usage.js'
 import { createWelcome, joinedIn } from './welcome.js'
 import { createWhoSaid } from './whosaid.js'
 import { createWyr } from './wyr.js'
@@ -86,6 +87,7 @@ const gemini = createGemini(undefined, undefined, undefined, memory, memory.note
 const activity = createActivity()
 const checkAfk = createAfk({ state })
 const coins = createCoins()
+const usage = createUsage()
 const hangman = createHangman({ store: openStore(path.join(DATA_DIR, 'hangman.json')) })
 const backup = createBackup()
 const update = createUpdate()
@@ -147,7 +149,7 @@ const stones = createStones({
     inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name || tag(ids[0]), all), ...(!name && { mentions: [ids[0]] }) }) })
   }
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -614,7 +616,10 @@ async function post(jid, content, options, turn) {
     const result = await sock.sendMessage(jid, content, { ...options, messageId })
     sent.set(messageId, result?.message)
     // What /delete counts as its last messages.
-    if (!content.react && !content.edit && !content.delete) sentIn.set(jid, [...(sentIn.get(jid) ?? []), messageId].slice(-50))
+    if (!content.react && !content.edit && !content.delete) {
+      sentIn.set(jid, [...(sentIn.get(jid) ?? []), messageId].slice(-50))
+      usage.sent(content)
+    }
     return result
   } catch (error) {
     if (isTooMuch(error)) {
@@ -705,6 +710,7 @@ function keep() {
     if (online) away.beat()
     activity.save()
     stones.save()
+    usage.save()
   } catch (error) {
     console.error('Could not save:', error.message)
     trouble.failed('saving', error)
@@ -717,6 +723,7 @@ async function goodbye(code = 143) {
   try {
     activity.save()
     stones.save()
+    usage.save()
     // So the next start knows that nothing went wrong.
     writeFileSync(stoppedFile, '')
   } catch (error) { console.error('Could not save everything:', error.message) }

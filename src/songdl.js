@@ -157,15 +157,16 @@ const metaOf = (track, found = {}) => ({
  * A whole song as a file, from the configured lossless sources first and YouTube after.
  * `format` is "mp3" for /song or "flac" for /flac. It returns what it really got:
  * { data, ext, mimetype, bytes, title, artist, album, seconds, label, source }.
+ * `onOut` hears about it when every lossless source is retired or over its limit.
  * When /flac can't have a FLAC it gets YouTube's MP3, with the SongError that says why as `fallback`.
  */
-export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonTrack, find = findOne, youtube = fromYoutube, onFound = () => {} } = {}) {
+export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonTrack, find = findOne, youtube = fromYoutube, onFound = () => {}, onOut = () => {} } = {}) {
   const track = await resolve(text, find)
   onFound(track)
   if (track.seconds > MAX_SECONDS) throw new SongError('That one is longer than 20 minutes. Pick a single song.', { tooLong: true })
-  if (format !== 'flac') return fromSources(track, { format, addons, youtube })
+  if (format !== 'flac') return fromSources(track, { format, addons, youtube, onOut })
   try {
-    return await fromSources(track, { format, addons, youtube })
+    return await fromSources(track, { format, addons, youtube, onOut })
   } catch (error) {
     if (!(error instanceof SongError)) throw error
     try {
@@ -185,13 +186,14 @@ async function mp3FromYoutube(track, youtube) {
 }
 
 /** The song in the asked format, from the disk, the lossless sources, or for an MP3 from YouTube. */
-async function fromSources(track, { format, addons, youtube }) {
+async function fromSources(track, { format, addons, youtube, onOut }) {
   // The same song again is already on the disk, from the last 15 minutes or so.
   let source = await fromCache(track.videoId)
   try {
     if (!source) source = await addons({ ...track })
   } catch (error) {
     console.error('Lossless source:', `${error.retired ? 'retired link: ' : ''}${error.message}`)
+    if (error.isOut) onOut(error)
     if (format === 'flac') {
       if (error.status === 413) throw new SongError(error.message, { tooBig: true })
       const said = error?.status === undefined || !error.message ? 'The lossless source did not answer.' : error.message

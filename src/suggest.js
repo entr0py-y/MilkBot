@@ -11,7 +11,7 @@ const MEANS = {
 /** The short and other forms of a command, and the one to suggest instead. */
 const BETTER = {
   mp3: 'audio', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', who: 'whosaid', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
-  del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act', group: 'groups', nearest: 'closest', maths: 'math', propose: 'marry', store: 'shop'
+  del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act', group: 'groups', nearest: 'closest', maths: 'math', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', propose: 'marry', store: 'shop'
 }
 const FOR_OWNER = new Set(['update', 'backup', 'health', 'register', 'unregister', 'groups', 'group'])
 

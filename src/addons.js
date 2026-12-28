@@ -11,8 +11,10 @@ const LYRIC_TAG = /\b(?:lyrics?|lyric video)\b/i
 
 /** A failure that says what a person can do about it. `queued` means the source is still fetching the song. */
 export class AddonError extends Error {
-  constructor(message, { status = 0, queued = false, retired = false } = {}) {
+  constructor(message, { status = 0, queued = false, retired = false, isOut = false } = {}) {
     super(message)
+    /** Whether no source can be used at all, because every link is retired or over its limit. */
+    this.isOut = isOut
     this.status = status
     this.queued = queued
     this.retired = retired
@@ -51,7 +53,7 @@ async function askJson(url) {
   if (response.ok) return body
   const said = String(body.error ?? body.message ?? '').trim()
   const queued = response.status === 404 && /queued|not in the .* catalog|still (?:fetching|loading)/i.test(said)
-  const retired = /retired|expired|regenerate|invalid_or_expired/i.test(said) || response.status === 401 || response.status === 410
+  const retired = /retired|expired|regenerate|invalid_or_expired|put your .*api key/i.test(said) || response.status === 401 || response.status === 410
   throw new AddonError(said || `The source answered ${response.status}.`, { status: response.status, queued, retired })
 }
 
@@ -190,7 +192,7 @@ async function pullStream(root, id, { stream = streamAddon, fetchFile = fetchAud
 export async function fetchAddonTrack({ videoId = '', query = '', title = '', artist = '', seconds = 0 }, roots = addonRoots(), deps = {}) {
   if (!roots.length) throw new AddonError('No lossless source is set up. Add a link to FLAC_ADDONS.')
   const { search = searchAddon, stream = streamAddon, fetchFile = fetchAudio } = deps
-  const problems = []
+  const problems = [], out = new Set()
   for (const root of roots) {
     const tried = new Set()
     const attempt = async (id, found = null) => {
@@ -218,6 +220,7 @@ export async function fetchAddonTrack({ videoId = '', query = '', title = '', ar
         }
       }
     } catch (error) {
+      if (error.retired || error.status === 429) out.add(root)
       if (!problems.includes(error)) problems.push(error)
     }
   }
@@ -227,6 +230,6 @@ export async function fetchAddonTrack({ videoId = '', query = '', title = '', ar
   const queued = !retired && !big && !quota && problems.some(error => error.queued)
   const reason = retired?.message ?? big?.message ?? quota?.message ?? problems.find(error => !error.queued)?.message
   throw new AddonError(reason || 'The lossless source is still fetching this song.', {
-    queued, retired: Boolean(retired), status: big ? 413 : quota ? 429 : 0
+    queued, retired: Boolean(retired), status: big ? 413 : quota ? 429 : 0, isOut: out.size === roots.length
   })
 }

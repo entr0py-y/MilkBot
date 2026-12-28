@@ -180,6 +180,24 @@ test('/flac falls back to a labelled mp3 when there is no flac', async () => {
   for (const flag of ['queued', 'retired', 'unset', 'noFlac', 'tooBig']) assert.match(LINES.flacMp3(new SongError('x', { [flag]: true })), /not lossless/)
 })
 
+test('the owner only hears about lossless links when none of them can be used', async () => {
+  const song = { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }, roots = ['https://addon.example/k1', 'https://addon.example/k2']
+  const over = new AddonError('Daily quota used up.', { status: 429 }), missing = new AddonError('Queued.', { status: 404, queued: true })
+  // Muzo says "queued" for every song once a link is over its limit, and only the search tells the truth.
+  const ask = second => fetchAddonTrack(song, roots, { stream: async () => { throw missing }, search: async root => { if (root.endsWith('k1') || second) throw second ?? over; return [] } })
+  await assert.rejects(ask(over), error => error.isOut)
+  await assert.rejects(ask(new AddonError('Retired.', { retired: true, status: 401 })), error => error.isOut && error.retired)
+  await assert.rejects(ask(null), error => !error.isOut)
+
+  const told = []
+  const find = async () => ({ id: 'wwwwwwwwwww', title: 'Test Tune', artist: 'Test Artist', seconds: 5 })
+  const youtube = async () => ({ data: Buffer.from('mp3'), ext: 'mp3', seconds: 5 })
+  for (const format of ['mp3', 'flac']) await downloadTrack('test tune', { format, find, youtube, onOut: error => told.push(error.status), addons: async () => { throw new AddonError('x', { status: 429, isOut: true }) } })
+  await downloadTrack('test tune', { format: 'flac', find, youtube, onOut: () => told.push('no'), addons: async () => { throw missing } })
+  assert.deepEqual(told, [429, 429])
+  assert.match(LINES.flacOut({}), /00:00 utc.*FLAC_ADDONS/s)
+})
+
 test('a retired link and a queued song are told apart', async () => {
   const retired = new AddonError('This Ephemera link was retired.', { retired: true, status: 401 })
   const queued = new AddonError('This track is not in the Muzo catalog yet; it has been queued.', { queued: true, status: 404 })
@@ -253,7 +271,7 @@ test('fetchAddonTrack skips duplicate id lookups, retries transient 403s, and tr
         fetchFile: async () => { throw new Error('unexpected') }
       }
     ),
-    error => error instanceof AddonError && error.status === 429 && !error.queued && /daily quota/i.test(error.message)
+    error => error instanceof AddonError && error.status === 429 && !error.queued && !error.isOut && /daily quota/i.test(error.message)
   )
   assert.deepEqual(quotaCalls, [['https://addon.example/k1', 'vid1'], ['https://addon.example/k2', 'vid1']])
 })

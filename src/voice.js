@@ -197,6 +197,8 @@ const HELP_PAGES = {
   they have to say yes. /divorce costs 200
 \`/snipe\`
   shows the last deleted text message
+\`/globalstat\`
+  how much i get used, everywhere
 \`/ping\`
   checks if i'm awake`,
 
@@ -457,6 +459,8 @@ const GAME_ALIASES = {
 }
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp' }
+/** How many games there are. The other pages are about coins. */
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -1024,6 +1028,7 @@ export const LINES = {
             : noFlac || !message ? 'no flac for this one' : `no flac right now (${message.replace(/\.$/, '')})`
     return `${why}. here's the mp3 instead, *not lossless*`
   },
+  flacOut: ({ retired }) => `⚠️ time for a new flac link. ${retired ? 'the ones i have were retired or hit their limit' : 'every one i have hit its daily limit. it resets at 00:00 utc, so waiting works too'}\n\nadd it to \`FLAC_ADDONS\` in the .env file where i run, with a comma between links, then restart me. until then songs come as mp3 from youtube`,
   flacAac: 'the source only had aac, so this one is m4a and not flac',
   flacTooBig: size => `this flac is ${size}, too big to send. \`/song\` gets a smaller mp3`,
   songTooBig: size => `that file is ${size}, too big to send. try a shorter one`,
@@ -1206,6 +1211,17 @@ export const LINES = {
     who => `breaking: ${who} still online`,
     who => `experts baffled by ${who}`
   ],
+  /** The six most impressive ones first, because only those fit on the picture. Nothing that is still zero. */
+  globalRows: ({ users, groups, commands, messages, coins, sent, chats, stickers, songs, claims, today }) => [
+    ['people used me', users], ['groups', groups], ['commands run', commands], ['messages seen', messages], ['games to play', GAME_COUNT], ['coins going around', coins],
+    ['commands today', today], ['messages sent', sent], ['ai chats', chats], ['stickers sent', stickers], ['songs asked for', songs], ['heroes claimed', claims]
+  ].filter(([, value]) => value).map(([label, value]) => ({ label, value: value.toLocaleString('en-US') })),
+  globalStat: (rows, { top, best, since }) => [
+    '*🌍 GLOBAL STATS*', ...rows.map(({ label, value }) => `${label}: *${value}*`),
+    top.length && `\nmost used: ${top.map(({ name, count }) => `\`/${name}\` (${count.toLocaleString('en-US')})`).join(', ')}`,
+    best && `busiest day: ${day(`${best.day}T12:00`)}, ${best.count.toLocaleString('en-US')} commands`,
+    `> commands, ai chats and what i sent: since ${day(`${since}T12:00`)}`
+  ].filter(Boolean).join('\n'),
   weekTitle: '*📅 THIS WEEK*',
   weekTalker: 'biggest yapper, messages',
   weekRich: 'richest, coins',

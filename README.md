@@ -86,7 +86,7 @@ Send `/help` in WhatsApp for the interactive category menu (lines formatted for 
 
 - `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/strip`, `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`
 - `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/song`, `/flac`, `/sound`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
-- `/help fun` — `/quote`, `/ship`, `/lore`, `/top`, `/week`, `/bday`, `/wanted`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/ping`
+- `/help fun` — `/quote`, `/ship`, `/lore`, `/top`, `/week`, `/bday`, `/wanted`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/globalstat` (users, groups, commands and more across the whole bot, without names), `/ping`
 - `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest`, `/math`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/give`, `/stats`, `/shame`, `/shop`, `/rules`
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
 - `/help poke` — `/poke`, `/poke team`, `/poke battle`, `/poke trade`

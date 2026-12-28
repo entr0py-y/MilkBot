@@ -45,6 +45,8 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json')) {
       const own = find(null, ids)
       return { rank: own ? 1 + wallets.filter(({ coins }) => coins > own.coins).length : null, people: wallets.length }
     },
+    /** All coins together, and the ids of whoever used them. Being robbed or given some also opens a wallet, and isn't using it. */
+    totals: () => ({ coins: wallets.reduce((sum, { coins }) => sum + coins, 0), active: wallets.filter(({ daily, betAt, givenOn }) => daily || betAt || givenOn).map(({ ids }) => ids) }),
     add(group, ids, amount) {
       const wallet = open(group, ids)
       wallet.coins = Math.max(0, wallet.coins + amount)

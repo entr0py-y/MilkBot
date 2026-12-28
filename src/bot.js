@@ -9,6 +9,7 @@ import { asksForAnswer, createFlags } from './flags.js'
 import { isBombMessage, wantsCompany } from './bomb.js'
 import { readFuse, wantsBomb } from './fuse.js'
 import { createHangman } from './hangman.js'
+import { downloadTrack } from './songdl.js'
 import { createWhoSaid } from './whosaid.js'
 import { downloadPost } from './posts.js'
 import { isBadMedia, isOffline } from './trouble.js'
@@ -35,7 +36,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, usage = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -59,6 +60,8 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
   fetchPost = watched('downloads', 3, fetchPost)
   search = watched('song and sound search', 2, search)
   fetchSound = watched('sounds', 3, fetchSound)
+  /** Songs still work without a lossless source, so the owner would never notice that it needs a new link. */
+  const fetchTrack = (text, options) => downloadTrack(text, { ...options, onOut: error => trouble.note?.('flac links', LINES.flacOut(error)) })
   const [readText, transcribe, summarize] = ['readText', 'transcribe', 'summarize'].map(name => watched('ai', 2, request => gemini[name](request)))
   const chatWithAi = watched('ai', 2, request => gemini.chat(request)), answerSticker = watched('ai', 2, request => gemini.answerSticker(request))
 
@@ -77,6 +80,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     const command = prompt.toLowerCase()
     if (command === 'help' || isHelpTopic(/^help (\S+)$/.exec(command)?.[1]) || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) {
       const topic = request.command?.name === 'help' ? request.command.args : command.replace(/^help\s*/i, '')
+      if (request.command && request.allowed !== false) usage?.ran('help', request.sender)
       return send({ text: help(isOwner, topic) })
     }
     if (isOwner && (command === 'everyone on' || command === 'everyone off')) {
@@ -256,7 +260,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, fetchTrack, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, fetchReaction, postSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
@@ -341,7 +345,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       })
       if (!forBot) return
     }
-
+    usage?.talked(request.sender)
 
     const media = []
     for (const attachment of attachments) {
