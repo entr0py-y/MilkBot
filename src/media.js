@@ -144,6 +144,44 @@ export async function tagFlac(audio, meta = {}) {
   return ffmpeg(audio, ['-map_metadata', '-1', ...tagsOf(meta), '-c:a', 'copy'], 'flac', [], 120_000)
 }
 
+/**
+ * What a FLAC says about itself in its own header: { rate, channels, bits, seconds, tags }.
+ * Null when the bytes aren't FLAC. Reading this is free, where probing needs a temp file.
+ */
+export function flacInfo(data) {
+  if (data.subarray(0, 4).toString('latin1') !== 'fLaC') return null
+  const out = { rate: 0, channels: 0, bits: 0, seconds: 0, tags: {} }
+  let at = 4
+  while (at + 4 <= data.length) {
+    const head = data[at], type = head & 0x7f, length = data.readUIntBE(at + 1, 3), body = data.subarray(at + 4, at + 4 + length)
+    if (body.length < length) break
+    if (type === 0 && length >= 34) {
+      const rate = (body[10] << 12) | (body[11] << 4) | (body[12] >> 4)
+      const total = (body[13] & 0x0f) * 2 ** 32 + body.readUInt32BE(14)
+      out.rate = rate
+      out.channels = ((body[12] >> 1) & 0x07) + 1
+      out.bits = (((body[12] & 0x01) << 4) | (body[13] >> 4)) + 1
+      out.seconds = rate ? total / rate : 0
+    } else if (type === 4 && length >= 8) {
+      let p = 0
+      try {
+        const vendor = body.readUInt32LE(p); p += 4 + vendor
+        if (p + 4 > body.length) throw new Error('short')
+        const count = body.readUInt32LE(p); p += 4
+        for (let n = 0; n < count && p + 4 <= body.length; n++) {
+          const size = body.readUInt32LE(p); p += 4
+          const line = body.subarray(p, p + size).toString('utf8'); p += size
+          const [key, ...rest] = line.split('=')
+          if (key && rest.length) out.tags[key.trim().toLowerCase()] = rest.join('=').trim()
+        }
+      } catch { /* a broken tag block is not a broken song */ }
+    }
+    if (head & 0x80) break
+    at += 4 + length
+  }
+  return out
+}
+
 /** What a recording really is: { codec, seconds, sampleRate, bits }, or nulls when it can't be read. */
 export async function probeAudio(audio) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))

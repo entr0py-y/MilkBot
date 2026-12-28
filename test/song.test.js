@@ -71,7 +71,8 @@ test('a song is converted and named for the phone', async () => {
   assert.equal(songFileName(lossless), 'Test Tune - Test Artist.flac')
 
   // A source that only has AAC is passed on as AAC, never called flac.
-  const aac = await downloadTrack('test tune', { format: 'flac', find, addons: async () => ({ data: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4000)]), format: 'm4a', bytes: 4008 }) })
+  const other = async () => ({ id: 'zzzzzzzzzzz', title: 'Test Tune', artist: 'Test Artist', album: '', seconds: 1 })
+  const aac = await downloadTrack('test tune', { format: 'flac', find: other, addons: async () => ({ data: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4000)]), format: 'm4a', bytes: 4008 }) })
   assert.deepEqual([aac.ext, aac.mimetype], ['m4a', 'audio/mp4'])
 })
 

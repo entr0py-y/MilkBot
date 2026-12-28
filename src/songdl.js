@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { fetchAddonTrack } from './addons.js'
-import { probeAudio, tagFlac, toMp3 } from './media.js'
+import { flacInfo, probeAudio, tagFlac, toMp3 } from './media.js'
 import { findOne, shortTitle } from './songs.js'
 
 const run = promisify(execFile)
@@ -12,6 +12,45 @@ const MAX_BYTES = 80_000_000
 /** Longer than this is a mix or an album, not a song. */
 export const MAX_SECONDS = 20 * 60
 const TIMEOUT = 180_000
+
+/** Asking for the same song twice in a row is common, and the lossless file is 40 MB or more. One is kept for a little while. */
+const CACHE_DIR = path.join(tmpdir(), 'wa-song-cache')
+const CACHE_MS = 15 * 60_000
+const CACHE_ID = /^[\w-]{6,40}$/
+
+/** The last song's own file, when it's still recent. */
+async function fromCache(videoId) {
+  if (!CACHE_ID.test(videoId ?? '')) return null
+  try {
+    const meta = JSON.parse(await readFile(path.join(CACHE_DIR, `${videoId}.json`), 'utf8'))
+    if (Date.now() - meta.at > CACHE_MS) { await rm(CACHE_DIR, { recursive: true, force: true }); return null }
+    const data = await readFile(path.join(CACHE_DIR, `${videoId}.flac`))
+    if (data.length < 1024 || !flacInfo(data)?.rate) return null
+    return { data, format: 'flac', bytes: data.length, sampleRate: meta.sampleRate, bitDepth: meta.bitDepth }
+  } catch {
+    return null
+  }
+}
+
+/** Keeps this song's file instead of the one before it, written aside and moved in whole. */
+async function remember(videoId, source) {
+  if (!CACHE_ID.test(videoId ?? '') || source.format !== 'flac' || source.data.length < 1024) return
+  try {
+    await rm(CACHE_DIR, { recursive: true, force: true })
+    await mkdir(CACHE_DIR, { recursive: true })
+    const part = path.join(CACHE_DIR, `${videoId}.part`)
+    await writeFile(part, source.data)
+    await rename(part, path.join(CACHE_DIR, `${videoId}.flac`))
+    await writeFile(path.join(CACHE_DIR, `${videoId}.json`), JSON.stringify({ at: Date.now(), sampleRate: source.sampleRate, bitDepth: source.bitDepth }))
+  } catch (error) {
+    console.error('Song cache:', error.message)
+  }
+}
+
+/** Whether the file already says what we would write on it. */
+const tagsFit = (tags, { title, artist }) => Boolean(title && artist) &&
+  String(tags?.title ?? '').trim().toLowerCase() === title.trim().toLowerCase() &&
+  String(tags?.artist ?? '').trim().toLowerCase() === artist.trim().toLowerCase()
 
 /** A failure that says what a person can do about it. */
 export class SongError extends Error {
@@ -124,9 +163,10 @@ export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonT
   onFound(track)
   if (track.seconds > MAX_SECONDS) throw new SongError('That one is longer than 20 minutes. Pick a single song.', { tooLong: true })
 
-  let source = null
+  // The same song again is already on the disk, from the last four minutes or so.
+  let source = await fromCache(track.videoId)
   try {
-    source = await addons({ ...track })
+    if (!source) source = await addons({ ...track })
   } catch (error) {
     console.error('Lossless source:', `${error.retired ? 'retired link: ' : ''}${error.message}`)
     if (format === 'flac') {
@@ -145,9 +185,15 @@ export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonT
     const heard = await probeAudio(file.data)
     return { ...file, seconds: file.seconds || heard.seconds }
   }
+  // For /flac the file is remembered after tagging, so a repeat sends the ready one.
+  if (!source.fromCache && format === 'mp3') await remember(track.videoId, source)
 
   const meta = metaOf(track, source.found)
-  const heard = await probeAudio(source.data)
+  // A FLAC's header has its own length, rate and depth, so probing it would only copy 40 MB to a temp file for nothing.
+  const header = source.format === 'flac' ? flacInfo(source.data) : null
+  const heard = header
+    ? { bits: header.bits, sampleRate: header.rate, seconds: header.seconds }
+    : await probeAudio(source.data)
   const seconds = meta.seconds || heard.seconds
 
   if (format === 'mp3') {
@@ -162,7 +208,8 @@ export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonT
   if (source.format !== 'flac') {
     return { data: source.data, ext: 'm4a', mimetype: 'audio/mp4', bytes: source.bytes, ...meta, seconds, label: 'AAC', source: 'lossless' }
   }
-  const data = await tagFlac(source.data, meta)
+  const data = tagsFit(header?.tags, meta) ? source.data : await tagFlac(source.data, meta)
+  if (!source.fromCache || data !== source.data) await remember(track.videoId, { ...source, data })
   const depth = heard.bits || source.bitDepth, rate = heard.sampleRate || source.sampleRate
   const quality = [depth && `${depth}-bit`, rate && `${Math.round(rate / 100) / 10} kHz`].filter(Boolean).join('/')
   return {
