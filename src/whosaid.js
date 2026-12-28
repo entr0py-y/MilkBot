@@ -35,12 +35,14 @@ export function createWhoSaid({ random = randomInt, later = setTimeout, now = Da
 
   return {
     isOn: chat => games.has(chat),
+    isStarter: (chat, ids) => Boolean(games.get(chat)?.starter?.some(id => ids.includes(id))),
+    stop: chat => games.delete(chat),
     /**
      * Picks a message and returns { text, options }, or null when there aren't enough to pick from.
      * `messages` are oldest first, `saved` are lines of /lore, `people` lists of ids, and `end` is called when time runs out.
      * `isActive(ids)` tells who talked this week, also before the bot was started.
      */
-    start(chat, { messages, saved = [], people, nameOf, isActive = () => false, end }) {
+    start(chat, { messages, saved = [], people, nameOf, isActive = () => false, starter = [], end }) {
       const named = people.map(ids => ({ ids, name: nameOf(ids) })).filter(({ name }) => name)
       const wrote = ({ ids }, message) => message.ids.some(id => ids.includes(id)), all = [...saved, ...messages]
       // Two people with the same name can't be told apart, and someone who never talks is no real option.
@@ -60,7 +62,7 @@ export function createWhoSaid({ random = randomInt, later = setTimeout, now = Da
       while (mixed.length < OPTIONS && others.length) mixed.push(take(others))
       const options = []
       while (mixed.length) options.push(take(mixed))
-      const game = { message, person, options, guessed: new Set(), wrong: new Set() }
+      const game = { message, person, options, starter, guessed: new Set(), wrong: new Set() }
       games.set(chat, game)
       used.set(chat, [...recent, message.id].slice(-REMEMBER))
       later(() => { if (games.get(chat) === game) { games.delete(chat); end({ name: person.name, message }) } }, END_MS).unref?.()

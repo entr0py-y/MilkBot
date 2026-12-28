@@ -91,7 +91,9 @@ export async function compressPdf(input, { maxSide = 1400, quality = 62 } = {}) 
     objects.set(id, { id, gen, body: input.subarray(bodyStart, endIdx) })
     pos = endIdx + 6
   }
-  if (!objects.size) return { reason: 'locked' }
+  // The list at the end has a line for every number up to the highest, so a made-up one could fill the phone's memory.
+  const maxId = [...objects.keys()].reduce((most, id) => Math.max(most, id), 0)
+  if (!objects.size || maxId > objects.size * 10 + 1000) return { reason: 'locked' }
 
   let changed = 0
   for (const entry of objects.values()) {
@@ -99,25 +101,26 @@ export async function compressPdf(input, { maxSide = 1400, quality = 62 } = {}) 
     const streamMatch = /\bstream(?:\r\n|\n)/.exec(raw)
     if (!streamMatch) continue
     const dict = raw.slice(0, streamMatch.index)
-    if (!/\/Subtype\s*\/Image\b/.test(dict) || !/\/Filter\s*\/DCTDecode\b/.test(dict)) continue
-    if (/\/Filter\s*\[|\/SMask\b|\/Mask\b|\/DeviceCMYK\b|\/Indexed\b/.test(dict)) continue
-    const lengthMatch = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(dict)
-    if (!lengthMatch) continue
-    const declaredLen = Number(lengthMatch[1])
+    if (!/\/Subtype\s*\/Image\b/.test(dict) || !/\/Filter\s*(?:\/DCTDecode\b|\[\s*\/DCTDecode\s*\])/.test(dict)) continue
+    if (/\/SMask\b|\/Mask\b|\/DeviceCMYK\b|\/Indexed\b/.test(dict)) continue
+    // The length may also stand in an object of its own.
+    const [, length, isElsewhere] = /\/Length\s+(\d+)(\s+\d+\s+R\b)?/.exec(dict) ?? []
+    const declaredLen = Number(isElsewhere ? objects.get(Number(length))?.body.toString('latin1').trim() : length)
+    if (!(declaredLen > 0)) continue
     const dataStart = streamMatch.index + streamMatch[0].length
     if (dataStart + declaredLen > entry.body.length) continue
     const jpeg = entry.body.subarray(dataStart, dataStart + declaredLen)
     const afterStream = entry.body.subarray(dataStart + declaredLen)
-    const isGray = /\/DeviceGray\b/.test(dict)
-    const isRgb = /\/DeviceRGB\b/.test(dict)
-    if (!isGray && !isRgb) continue
     try {
-      let pipeline = sharp(jpeg).resize(maxSide, maxSide, { fit: 'inside', withoutEnlargement: true })
+      const { channels } = await sharp(jpeg).metadata(), isGray = channels === 1
+      if (!isGray && channels !== 3) continue
+      // The PDF says which colours these are, so they stay the numbers they are.
+      let pipeline = sharp(jpeg, { ignoreIcc: true }).resize(maxSide, maxSide, { fit: 'inside', withoutEnlargement: true })
       pipeline = isGray ? pipeline.greyscale() : pipeline.toColourspace('srgb')
       const { data: smaller, info } = await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer({ resolveWithObject: true })
       if (smaller.length >= jpeg.length * 0.95) continue
       const newDict = dict
-        .replace(/\/Length\s+\d+\b/, `/Length ${smaller.length}`)
+        .replace(/\/Length\s+\d+(?:\s+\d+\s+R\b)?/, `/Length ${smaller.length}`)
         .replace(/\/Width\s+\d+\b/, `/Width ${info.width}`)
         .replace(/\/Height\s+\d+\b/, `/Height ${info.height}`)
       entry.body = Buffer.concat([Buffer.from(newDict, 'latin1'), Buffer.from('stream\n', 'latin1'), smaller, afterStream.length ? afterStream : Buffer.from('\nendstream\n', 'latin1')])
@@ -126,7 +129,6 @@ export async function compressPdf(input, { maxSide = 1400, quality = 62 } = {}) 
   }
 
   if (!changed) return { reason: 'alreadySmall' }
-  const maxId = Math.max(...objects.keys())
   const header = input.subarray(0, headerEnd)
   const parts = [header]
   let at = header.length

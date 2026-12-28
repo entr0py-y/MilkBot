@@ -1,0 +1,112 @@
+export const ROUNDS = 15
+/** For the first three. Everyone else with a point gets the last one. */
+export const PRIZES = [120, 70, 40], TOOK_PART = 15
+const JOIN_MS = 30_000
+const HINT_MS = 10_000
+const ROUND_MS = 22_000
+const GAP_MS = 2000
+const MAX_WRONG = 3
+const STUCK_MS = 90_000
+
+/** One id per person. The hidden one comes first, because it never changes. */
+export const personOf = ids => ids.find(id => id.endsWith('@lid')) ?? ids[0]
+/** A name to guess with only the first letters left. */
+export const hintFor = name => name.replace(/\B[a-z]/g, '_').split('').join(' ')
+
+/**
+ * Many questions in a row, for everyone who joined by reacting to the first message. Whoever has the most points at the end wins.
+ * `ask(race)` returns the next question, or a promise of it, or null when there is none. `isRight(question, text)` checks an answer.
+ */
+export function createRaces({ ask, isRight, later = setTimeout }) {
+  const races = new Map()
+  const isOn = race => races.get(race.chat) === race
+  const wait = (ms, act) => { later(async () => { try { await act() } catch (error) { console.error('A race got stuck:', error.message) } }, ms)?.unref?.() }
+  const same = (one, other) => one.some(id => other.includes(id))
+  /** Telling people something never stops the race, even when it can't be sent, or gets stuck on its way. */
+  const tell = async (race, what, ...about) => { try { return await Promise.race([race.on[what](...about), new Promise(resolve => { setTimeout(resolve, STUCK_MS, null).unref() })]) } catch (error) { console.error('Could not post in a race:', error.message); return null } }
+
+  function finish(race) {
+    races.delete(race.chat)
+    return tell(race, 'done', [...race.players].sort((a, b) => b.score - a.score || a.lastAt - b.lastAt))
+  }
+
+  async function next(race) {
+    if (!isOn(race)) return
+    if (race.round >= race.rounds) return finish(race)
+    const question = await ask(race)
+    if (!isOn(race)) return
+    if (!question) {
+      // Points that were already made still count.
+      if (race.round) return finish(race)
+      races.delete(race.chat)
+      return tell(race, 'broken')
+    }
+    const round = { question, number: ++race.round, total: race.rounds, wrong: new Map() }
+    race.current = round
+    const isStill = act => () => isOn(race) && race.current === round ? act() : undefined
+    // The time only starts once people can see it.
+    await tell(race, 'round', question, round)
+    wait(HINT_MS, isStill(() => tell(race, 'hint', question, round)))
+    wait(ROUND_MS, isStill(async () => {
+      race.current = null
+      await tell(race, 'late', question, round)
+      wait(GAP_MS, () => next(race))
+    }))
+  }
+
+  return {
+    isOn: chat => races.has(chat),
+    isStarter: (chat, ids) => Boolean(races.get(chat) && same(races.get(chat).starter, ids)),
+    /** Whether the questions have started. In between two of them, answers that came a moment too late still arrive. */
+    isRunning: chat => Boolean(races.get(chat)?.round),
+    /** The question people are answering right now. */
+    current: chat => races.get(chat)?.current?.question ?? null,
+    /** `on` has what to send: open, empty, begin, round, hint, late, done and broken. Only `open` has to return the sent message. */
+    async start(chat, { starter = [], rounds = ROUNDS, on }) {
+      const race = { chat, starter, rounds, on, lobby: null, players: [], round: 0, had: [], current: null, points: 0 }
+      races.set(chat, race)
+      const id = (await tell(race, 'open'))?.key?.id
+      if (!isOn(race)) return
+      // Nobody can react to a message that never arrived.
+      if (!id) return races.delete(chat)
+      race.lobby = id
+      wait(JOIN_MS, async () => {
+        if (!isOn(race)) return
+        race.lobby = null
+        if (!race.players.length) { races.delete(chat); return tell(race, 'empty') }
+        await tell(race, 'begin', race.players)
+        wait(GAP_MS, () => next(race))
+      })
+    },
+    /** Someone reacted to a message. On the first one that lets them in, and taking it back lets them out again. */
+    reacted(chat, ids, name, messageId, emoji) {
+      const race = races.get(chat)
+      if (!race?.lobby || messageId !== race.lobby || !ids.length) return false
+      const at = race.players.findIndex(player => same(player.ids, ids))
+      if (!emoji) { if (at >= 0) race.players.splice(at, 1) }
+      else if (at < 0) race.players.push({ ids, name: name.replace(/[*_~`]/g, '').trim() || 'someone', score: 0, lastAt: 0 })
+      return true
+    },
+    /** Ends it without a winner. */
+    stop: chat => races.delete(chat),
+    /**
+     * Plays an answer. Returns { question, number, total, score } for the first right one, { out: true } once when someone has used up their
+     * wrong ones, and null when there is nothing to say, like for people who didn't join.
+     */
+    guess(chat, ids, text) {
+      const race = races.get(chat), round = race?.current, player = race?.players.find(player => same(player.ids, ids))
+      if (!round || !player) return null
+      const wrong = round.wrong.get(player) ?? 0
+      if (wrong >= MAX_WRONG) return null
+      if (!isRight(round.question, text)) {
+        round.wrong.set(player, wrong + 1)
+        return wrong + 1 === MAX_WRONG ? { out: true } : null
+      }
+      race.current = null
+      player.score++
+      player.lastAt = ++race.points
+      wait(GAP_MS, () => next(race))
+      return { question: round.question, number: round.number, total: round.total, score: player.score }
+    }
+  }
+}

@@ -115,13 +115,14 @@ const HELP_PAGES = {
 \`/resize 200kb\`
   shrink a photo under that size
 \`/resize 800x600\`
-  change a photo's width and height
+  exact width and height
 \`/ocr\`
   copies text out of a photo
 \`/qr link or text\`
   turns text or a link into a qr code
 \`/readqr\`
-  reads what's inside a qr photo
+  reads a qr photo. a website does it,
+  so don't use it for private codes
 \`/transcribe\`
   turns a voice note or video into text
 \`/tldr\`
@@ -205,6 +206,10 @@ ${SONG_HELP}
   15-flag race — react to join
 \`/flag quick\`
   one quick flag round
+\`/pokeguess\` (or \`/whosthat\`)
+  who's that pokemon? 15 rounds
+\`/cancel\`
+  stops whatever game is running
 \`/whosaid\`
   guess who sent an old message
 \`/bomb\` or \`/fuse\`
@@ -262,9 +267,9 @@ ${SONG_HELP}
 
   admin: `*🔨 GROUP ADMINS*
 \`/add 9876543210\`
-  adds that number to the group
+  adds that number (or reply to one)
 \`/remove @someone\`
-  kicks them out of the group
+  takes them out of the group
 \`/warn @someone\`
   gives them a warning (3 max)
 \`/unwarn @someone\`
@@ -335,7 +340,7 @@ const OWNER_HELP = `*👑 OWNER SETUP (only you)*
 const HELP_ALIASES = {
   tool: 'tools', pdf: 'tools', pdfs: 'tools', file: 'tools', files: 'tools', util: 'tools', utils: 'tools', utility: 'tools',
   sticker: 'media', stickers: 'media', music: 'media', song: 'media', songs: 'media', sound: 'media', sounds: 'media', audio: 'media',
-  social: 'fun', chat: 'fun', group: 'fun', groups: 'fun', lang: 'fun', language: 'fun',
+  social: 'fun', chat: 'fun', group: 'fun', groups: 'fun', lang: 'admin', language: 'admin',
   game: 'games', coin: 'games', coins: 'games', play: 'games',
   card: 'cards', hero: 'cards', heroes: 'cards', stone: 'cards', stones: 'cards',
   pokemon: 'poke',
@@ -361,6 +366,9 @@ const helpMenu = isOwner => [
   '> tag me, reply to me, or dm to chat'
 ].join('\n')
 
+/** Whether "help x" without a slash asks for a page. "help me with this" doesn't. */
+export const isHelpTopic = word => ['all', 'owner'].includes(word) || Object.hasOwn(HELP_ALIASES, word) || Object.hasOwn(HELP_PAGES, word)
+
 /** Category-wise help. Owner setup commands are only shown to the owner. */
 export function help(isOwner = false, rawTopic = '') {
   const clean = String(rawTopic ?? '').trim().toLowerCase().replace(/^\/+/, '').split(/\s+/)[0] ?? ''
@@ -372,12 +380,17 @@ export function help(isOwner = false, rawTopic = '') {
   }
   if (topic === 'owner') return isOwner ? OWNER_HELP : helpMenu(false)
   if (Object.hasOwn(HELP_PAGES, topic)) return HELP_PAGES[topic]
+  // "/help flag" opens the page that explains /flag.
+  const word = clean.replace(/\W/g, ''), about = new RegExp(`\`/${word}\\b`), page = word && [...Object.values(HELP_PAGES), ...(isOwner ? [OWNER_HELP] : [])].find(text => about.test(text))
+  if (page) return page
   return `no category called "${clean.slice(0, 20)}".\n\n${helpMenu(isOwner)}`
 }
 
 /** Coins someone won, or why there are none. */
 const plus = (who, coins) => coins ? `${who} +${coins} 🪙` : `${who} already hit today's max, so no coins`
 const day = time => new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+const raceLobby = (title, prizes) => `*${title}*\nreact to this message to join, 30 seconds\n\n${prizes.map((prize, at) => `${['🥇', '🥈', '🥉'][at]} ${prize} 🪙`).join('  ')}`
 
 export const LINES = {
   everyoneOn: "ok everyone here can use me now. be normal about it",
@@ -406,10 +419,15 @@ export const LINES = {
   compressLocked: "this pdf is locked, signed, or in a format i can't shrink",
   compressSmall: "already as small as i can make it",
   resizeHow: 'reply to a photo with /resize 200kb, /resize 800x600, or just /resize',
+  resizeFits: size => `it's only ${size} already, so that fits`,
+  resizeLeast: "that's as small as it gets",
+  cutOff: '(cut off here, too long for one message)',
+  transcribePart: '(only the first 5 minutes)',
+  tldrPart: '(only read the first part, it was way too long)',
   resizeBad: 'try /resize 200kb, /resize 1mb, /resize 800x600, or /resize 1080',
   ocrHow: 'reply to a photo with /ocr to read the text in it',
   ocrEmpty: "couldn't find any readable text in that",
-  readQrHow: 'reply to a photo of a qr code with /readqr',
+  readQrHow: 'reply to a photo of a qr code with /readqr. a website reads it for me, so no private codes',
   readQrEmpty: "couldn't find a qr code in that photo",
   transcribeHow: 'reply to a voice note, audio file, or video with /transcribe',
   transcribeEmpty: "couldn't hear any clear speech in that",
@@ -503,7 +521,7 @@ export const LINES = {
   afkNot: 'you were never gone',
   ownNumber: "play this one from your own number, i can't text myself",
   dmFailed: "couldn't text you in private. send me a hi in dm first, then try again",
-  finishFirst: game => `finish /${game} first, those two don't mix`,
+  finishFirst: game => `finish /${game} first, or /cancel it. one game at a time`,
   tooLate: 'too late, that round is over',
   actHow: 'what do you want to act? /act movie, game, show, hero, food, job or animal',
   actSecret: (secret, category, skips) => `🎭 you got *${secret}* (${category})\n\ngo act it out in the group with *only emojis*. no words, no stickers, no voice notes${skips ? `\n\ndon't know it? text *skip* here, ${skips} left` : ''}`,
@@ -590,29 +608,42 @@ export const LINES = {
   whoNone: 'nothing to stop. /whosaid starts one',
   flagOver: name => `time's up, it was *${name}*. geography teachers are crying`,
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
-  flagRaceLobby: (rounds, prizes) => [
-    `*FLAG RACE — ${rounds} flags*`,
-    'react to this message to join (30s)',
-    `1st +${prizes[0]} 🪙 · 2nd +${prizes[1]} 🪙 · 3rd +${prizes[2]} 🪙`
-  ].join('\n'),
-  flagRaceEmpty: 'nobody reacted, flag race cancelled',
-  flagRaceBegin: (names, rounds) => `game on (${names.join(', ')}). ${rounds} flags coming up`,
-  flagRaceRound: (flag, round, total) => `*${round}/${total}*\n${flag}`,
-  flagRaceHint: (letters, round, total) => `hint (${round}/${total}): ${letters}`,
-  flagRacePoint: (country, who, score, round, total) => `*${country}* — ${who} gets a point (${score} total) [${round}/${total}]`,
-  flagRaceTimeout: (country, round, total) => `time's up (${round}/${total}): *${country}*`,
-  flagRaceStopped: 'flag race stopped',
-  flagRaceDone: rows => {
-    const medals = ['🥇', '🥈', '🥉']
-    const lines = rows.map((r, i) => `${medals[i] ?? `${i + 1}.`} ${r.name} — *${r.score}*${r.paid ? ` (+${r.paid} 🪙)` : ''}`)
-    return ['*🏁 FLAG RACE OVER*', ...lines].join('\n')
+  flagRace: {
+    title: '*🏁 FLAG RACE OVER*',
+    lobby: (rounds, prizes) => raceLobby(`FLAG RACE, ${rounds} flags`, prizes),
+    empty: 'nobody reacted, so no flag race',
+    begin: (names, rounds) => `${names.join(', ')}. ${rounds} flags, let's go`,
+    round: (flag, round, total) => `*${round}/${total}*\n${flag}`,
+    point: (country, who, score, round, total) => `*${country}*, point for ${who} (${score} so far) [${round}/${total}]`,
+    late: (country, round, total) => `time's up [${round}/${total}], it was *${country}*`,
+    stopped: 'flags are down. no coins for anyone',
+    broken: 'lost the flags somehow. try again'
   },
+  raceHint: (letters, round, total) => `hint [${round}/${total}]: \`\`\`${letters}\`\`\``,
+  raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (daily max reached)' : ''}`)].join('\n'),
+  raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
   winsEmpty: 'no game wins yet. play a game first',
+  cancelNone: 'no game is running right now',
+  cancelled: game => `cancelled /${game}`,
+  pokeRace: {
+    title: "*🏁 WHO'S THAT POKÉMON? OVER*",
+    lobby: (rounds, prizes) => raceLobby(`WHO'S THAT POKÉMON? ${rounds} rounds`, prizes),
+    empty: 'nobody reacted, so no pokemon quiz',
+    begin: (names, rounds) => `${names.join(', ')}. ${rounds} shapes, let's go`,
+    round: (round, total) => `*${round}/${total}* who's that pokémon?`,
+    point: (name, who, score, round, total) => `it's *${name}*, point for ${who} (${score} so far) [${round}/${total}]`,
+    late: (name, round, total) => `time's up [${round}/${total}], it's *${name}*`,
+    out: who => `3 wrong ones. ${who} is out of this round`,
+    on: "there's already a pokemon quiz running",
+    none: 'no pokemon quiz here. /pokeguess starts one',
+    stopped: 'pokemon quiz stopped, nobody gets coins',
+    broken: "couldn't get the pokemon pictures right now. try again later"
+  },
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
-  bombLobby: ({ names, seconds, most, open, withBot }) => `*💣 BOMB*\n\ni name a category. whoever holds the bomb names one thing from it and passes it on. nobody knows when it blows. 2 ❤️ each\n\n${open ? `text *in* to join, ${seconds} seconds. up to ${most} people${withBot ? '' : "\nor reply *you join too* and i'm in"}\n\n` : ''}*in:* ${names.join(', ')}${open ? '' : `\n${names.length} playing, no more joining`}`,
-  bombJoin: 'one is about to start. text *in*',
+  bombLobby: ({ names, seconds, most, open, withBot }) => `*💣 BOMB*\n\ni name a category. whoever holds the bomb names one thing from it and passes it on. nobody knows when it blows. 2 ❤️ each\n\n${open ? `react to this message to join, ${seconds} seconds. up to ${most} people${withBot ? '' : "\nor reply *you join too* and i'm in"}\n\n` : ''}*in:* ${names.join(', ')}${open ? '' : `\n${names.length} playing, no more joining`}`,
+  bombJoin: 'one is about to start. react to the message above to join',
   bombOn: "there's already a bomb going around",
   bombNone: 'no bomb here. /bomb starts one',
   bombStopped: 'bomb defused. boring, but ok',
@@ -622,7 +653,7 @@ export const LINES = {
   bombBoom: (who, isBot, hearts) => `💥 *BOOM*\n${isBot ? (hearts ? `that was me. ${'❤️'.repeat(hearts)} left` : "that was me, and i'm out") : hearts ? `${who} blew up. ${'❤️'.repeat(hearts)} left` : `${who} blew up and is out`}`,
   bombWon: (who, isBot, paid) => `🏆 ${isBot ? 'i win. was that supposed to be hard' : `${who} wins`}${paid.some(({ coins }) => coins) ? `\n\n${paid.filter(({ coins }) => coins).map(({ tag, coins }) => `${tag} +${coins} 🪙`).join('\n')}` : ''}`,
   bombHelp: `*💣 BOMB*
-\`/bomb\` or \`/fuse\` start one, others text *in*
+\`/bomb\` or \`/fuse\` start one, react to join
 \`/bomb go\` don't wait for the full minute
 \`/bomb me\` just you against me, or reply *play with me*
 \`/bomb stop\` whoever started it, or an admin
@@ -871,10 +902,11 @@ export const LINES = {
 > someone who got robbed is safe for an hour
 > people who never played can't be robbed
 
-*🏳️ FLAG*
-> first right answer gets 30
-> 3 wrong countries and you're out of the round
-> asking me for it ends the round, no coins
+*🏳️ FLAG & POKEGUESS*
+> react to join, 15 rounds, 1 point each
+> 🥇 120, 🥈 70, 🥉 40, everyone else 15
+> 3 wrong ones and you're out of the round
+> /flag quick is one flag, first one gets 30
 
 *🎭 ACT*
 > only emojis. use words twice and it's over
@@ -899,6 +931,7 @@ export const LINES = {
 > i don't help, so don't ask
 
 *⏳ EVERYONE*
+> one game at a time, /cancel ends it
 > 5 commands in 30 seconds, then i ignore you`,
   richTitle: '*🪙 RICHEST HERE*',
   richEmpty: 'nobody has played yet. start with /daily',
@@ -946,7 +979,8 @@ export const LINES = {
   aiOff: 'ai chat is off here. commands still work',
   aiStatus: on => `ai chat is *${on ? 'on' : 'off'}* here`,
   aiHow: 'use /ai on or /ai off',
-  weebNeeded: 'turn on weeb mode first to use this',
+  weebNeeded: isOwner => `that one needs weeb mode. ${isOwner ? 'turn it on with' : 'my owner can turn it on with'} \`/register weebmode=on\``,
+  kickMoved: 'if you want someone out of the group, that\'s `/remove` now. `/kick` only sends anime gifs, and those need weeb mode',
   animeWho: action => `tag someone or reply to them with /${action}`,
   animeSelf: action => ({
     kiss: "kissing yourself is crazy. go make a friend",
@@ -961,6 +995,8 @@ export const LINES = {
   })[action] ?? 'try tagging someone else',
   tldrHow: 'reply to a long message with /tldr',
   tldrShort: "that's already short enough to read",
+  stealCant: "whatsapp made that sticker in its own weird format. can't steal it",
+  profileMe: "i don't have stats. i'm above that",
   stealHow: 'reply to a sticker with /steal pack | name',
   snipeNone: 'nothing deleted lately to snipe',
   welcomeDefault: tags => `welcome ${tags}! behave and check /help`,

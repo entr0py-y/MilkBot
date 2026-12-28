@@ -13,9 +13,13 @@ const MAX_BYTES = 30_000_000
 export const RESTART = 75
 
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
-const cleanLine = text => String(text ?? '').replace(/^[-*•]\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 100)
+const cleanLine = text => {
+  const line = String(text ?? '').replace(/[\p{Cf}\u2800\u3164]/gu, '').replace(/^\s*[-*•]\s*/, '').replace(/\s+/g, ' ').trim()
+  return line.length > 100 ? `${line.slice(0, 100).replace(/\s+\S*$/, '')}...` : line
+}
 const commitNotes = message => {
-  const lines = String(message ?? '').split('\n').slice(1).map(cleanLine)
+  // A line that starts with spaces goes on with the one before.
+  const lines = String(message ?? '').split('\n').slice(1).join('\n').replace(/\n {2,}(?![-*•\s])/g, ' ').split('\n').map(cleanLine)
     .filter(line => line && !/^(?:co-authored-by|signed-off-by|reviewed-by):/i.test(line))
   return lines.slice(0, 6)
 }
@@ -47,8 +51,8 @@ export function createUpdate({ root = ROOT, data = DATA_DIR, get = fetch } = {})
           const compare = await get(`https://api.github.com/repos/${repo}/compare/${installed}...${sha}`, { signal: AbortSignal.timeout(5_000) })
           if (compare.ok) {
             const { commits = [] } = await compare.json()
-            const titles = commits.map(entry => cleanLine(entry?.commit?.message?.split('\n')[0])).filter(Boolean)
-            if (titles.length > 1) notes = titles.slice(-6)
+            const titles = commits.map(entry => cleanLine(entry?.commit?.message?.split('\n')[0])).filter(title => title && !/^Merge /.test(title))
+            if (titles.length > 1) notes = titles.length > 6 ? [...titles.slice(-5), `and ${titles.length - 5} more`] : titles
           }
         } catch { /* Keep the commit body notes when compare isn't reachable. */ }
       }

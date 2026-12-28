@@ -12,8 +12,8 @@ const MOST_ANSWERS = 80
 const REMEMBER = 8
 const JOIN_WITH = '💣'
 
-/** "React with anything in the next 60s to join." Whoever's closed says so in the same message, which gets edited. */
-const isLobby = text => /💣|fuse/iu.test(text) && /\breact\b[^.]*\bjoin\b/i.test(text)
+/** "React with anything in the next 60s to join." People also tell each other to react, but not like that. Whoever's closed says so in the same message, which gets edited. */
+const isLobby = text => /💣|fuse/iu.test(text) && /\breact\b[^.]*\bnext \d+ ?s\w*\b[^.]*\bjoin\b/i.test(text)
 const isClosed = text => /\bclosed\b/i.test(text)
 /** "Name *a shape*", which starts a round. */
 const askedIn = text => /\bname\s+\*([^*\n]{2,60})\*/i.exec(text)?.[1].trim() ?? null

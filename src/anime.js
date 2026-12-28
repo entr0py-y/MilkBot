@@ -1,7 +1,9 @@
 import { gifToMp4 } from './media.js'
 
 const MAX_GIF_BYTES = 8_000_000
-const TIMEOUT = 8_000
+const LOOKUP = 4_000, DOWNLOAD = 10_000
+/** For all of them together. The rest of the group is waiting too. */
+const PATIENCE = 20_000
 const HEADERS = { 'User-Agent': 'MilkBot/1.0' }
 
 /** Anime reaction commands and the verb used when tagging someone. */
@@ -56,17 +58,19 @@ const SOURCES = [
 /** Fetches a random SFW anime reaction GIF (with provider failover) and converts it to a WhatsApp looping MP4. */
 export async function fetchAnimeGif(action, { get = fetch, convert = gifToMp4, sources = SOURCES } = {}) {
   if (!Object.hasOwn(REACTIONS, action)) throw new Error('Unknown anime reaction.')
+  const deadline = AbortSignal.timeout(PATIENCE), within = ms => AbortSignal.any([deadline, AbortSignal.timeout(ms)])
   let lastError
   for (const source of sources) {
+    if (deadline.aborted) break
     if (source.actions && !source.actions.includes(action)) continue
     try {
-      const response = await get(source.api(action), { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT) })
+      const response = await get(source.api(action), { headers: HEADERS, signal: within(LOOKUP) })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const url = source.pick(await response.json())
       if (!url) throw new Error('no image url')
       const parsed = new URL(url)
       if (parsed.protocol !== 'https:' || !source.hosts.includes(parsed.hostname)) throw new Error(`unexpected host ${parsed.hostname}`)
-      const file = await get(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT), redirect: 'error' })
+      const file = await get(url, { headers: HEADERS, signal: within(DOWNLOAD), redirect: 'error' })
       if (!file.ok) throw new Error(`download HTTP ${file.status}`)
       const gif = Buffer.from(await file.arrayBuffer())
       if (!gif.length || gif.length > MAX_GIF_BYTES) throw new Error('invalid GIF size')

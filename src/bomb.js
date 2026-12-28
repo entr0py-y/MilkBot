@@ -160,11 +160,31 @@ export function createBomb({ say, pay, check = async () => false, mark = () => {
     isOn: chat => games.has(chat),
     /** Opens a game others can join. With `alone`, the bot is in, and it starts right away. */
     open(chat, ids, name, { alone = false } = {}) {
-      const game = { lobby: true, closes: now() + LOBBY_MS, duel: false, starter: ids, players: [player(ids, name)], had: [], number: 0, turn: 0, holder: null }
+      const game = { lobby: true, closes: now() + LOBBY_MS, duel: false, starter: ids, messageId: null, players: [player(ids, name)], had: [], number: 0, turn: 0, holder: null }
       games.set(chat, game)
       if (alone) return begin(chat, game)
-      game.post = tell(chat, poster(game))
+      game.post = Promise.resolve(tell(chat, poster(game))).then(sent => {
+        game.messageId = sent?.key?.id ?? null
+        // Nobody can react to a message that never arrived.
+        if (!game.messageId && games.get(chat) === game && game.lobby) games.delete(chat)
+        return sent
+      })
       after(chat, game, LOBBY_MS, () => { if (game.lobby) begin(chat, game) })
+    },
+    /** Lets people join (or leave if they un-react) by reacting to the lobby message. */
+    reacted(chat, ids, name, messageId, emojiText) {
+      const game = games.get(chat)
+      if (!game?.lobby || !game.messageId || messageId !== game.messageId) return false
+      const already = game.players.findIndex(each => !each.bot && same(each.ids, ids))
+      if (!emojiText) {
+        if (already > 0) { game.players.splice(already, 1); repaint(chat, game) }
+        return true
+      }
+      if (already >= 0) return true
+      // With a third one it's no duel any more, so the rest of the minute counts again.
+      game.duel = false
+      enter(chat, game, player(ids, name))
+      return true
     },
     /** The bot joins like anyone else. The list in the message is all it says about it. */
     addBot(chat) {
@@ -179,23 +199,16 @@ export function createBomb({ say, pay, check = async () => false, mark = () => {
     /** Starts without waiting for the rest of the minute. */
     go(chat) { if (games.get(chat)?.lobby) begin(chat, games.get(chat)) },
     stop: chat => games.delete(chat),
-    /** Whether a plain message is part of the game: "in" while people can join, and short answers from whoever holds the bomb. */
+    /** Whether a plain message is part of the game: short answers from whoever holds the bomb. Joining is by reaction. */
     isInput(chat, ids, text) {
       const game = games.get(chat)
-      if (!game) return false
-      if (game.lobby) return /^\s*(?:i'?m )?(?:in|join|me|\+1)\s*[.!]*\s*$/i.test(text) && !game.players.some(each => same(each.ids, ids))
+      if (!game || game.lobby) return false
       return Boolean(game.holder) && same(game.holder.ids, ids) && !/^\s*[/#]/.test(text) && text.trim().split(/\s+/).length <= 6
     },
     /** Plays such a message. Returns the emoji to react with, or a promise of it, or nothing when the bot answers in words. */
     play(chat, ids, name, text) {
       if (!this.isInput(chat, ids, text)) return null
       const game = games.get(chat)
-      if (game.lobby) {
-        // With a third one it's no duel any more, so the rest of the minute counts again.
-        game.duel = false
-        enter(chat, game, player(ids, name))
-        return '✅'
-      }
       const thing = findThing(game.category, text, game.used)
       if (!thing) return second(chat, game, text)
       if (game.used.has(thing)) return '🔁'
@@ -206,14 +219,14 @@ export function createBomb({ say, pay, check = async () => false, mark = () => {
 }
 
 /** Whether a message of the bot's own is about this game. */
-export const isBombMessage = text => /^(?:\*💣|💥|🏆|\*[^*\n]+\* ✓)/u.test(text.trim()) || (Object.values(LINES).includes(text) && /\bbomb\b/i.test(text))
+export const isBombMessage = text => /^(?:\*💣|💥|🏆 (?:i win\b|@\S+ wins\b)|\*[^*\n]+\* ✓)/u.test(text.trim()) || (Object.values(LINES).includes(text) && /\bbomb\b/i.test(text))
 
 /** Reads "play with me", "you join too" or "tu bhi khel", but not "how do i play this". */
 export const wantsCompany = prompt => prompt.length <= 80 && !/\b(?:how|kaise|don'?t|not|mat|can i|should i)\b/i.test(prompt) &&
   /\b(?:play|khel\w*)\b.*\b(?:me|us|too|also|saath|sath)\b|\b(?:you|u|tu|tum|aap)\b.*\b(?:play|join|khel\w*)\b|\bjoin (?:me|us|in|too)\b|^\W*(?:play|join|khel\w*|again|rematch)\W*$/i.test(prompt)
 
 /** The commands around it. */
-export function bombCommands({ request, args, chatId, say, chat, bomb, act }) {
+export function bombCommands({ request, args, chatId, say, chat, bomb, otherGame }) {
   const { sender, isOwner, name = '' } = request
   return {
     async bomb() {
@@ -222,7 +235,7 @@ export function bombCommands({ request, args, chatId, say, chat, bomb, act }) {
       if (word === 'help') return say(LINES.bombHelp)
       if (bomb.isOn(chatId)) {
         const mine = bomb.isStarter(chatId, sender) || isOwner
-        if (/^(?:stop|end|quit)$/.test(word)) {
+        if (/^(?:stop|end|quit|cancel)$/.test(word)) {
           if (!mine && !(await chat.group()).isAdmin(sender)) return say(LINES.hangNotYours)
           bomb.stop(chatId)
           return say(LINES.bombStopped)
@@ -230,8 +243,9 @@ export function bombCommands({ request, args, chatId, say, chat, bomb, act }) {
         if (bomb.isLobby(chatId) && /^(?:go|start)$/.test(word) && mine) return bomb.go(chatId)
         return say(bomb.isLobby(chatId) ? LINES.bombJoin : LINES.bombOn)
       }
-      if (/^(?:stop|end|quit)$/.test(word)) return say(LINES.bombNone)
-      if (act?.isOn(chatId)) return say(LINES.finishFirst('act'))
+      if (/^(?:stop|end|quit|cancel)$/.test(word)) return say(LINES.bombNone)
+      const running = otherGame('bomb')
+      if (running) return say(LINES.finishFirst(running))
       bomb.open(chatId, sender, name, { alone: /^(?:me|bot|solo|alone|you)$/.test(word) })
     }
   }

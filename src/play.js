@@ -2,8 +2,8 @@ import { randomInt } from 'node:crypto'
 import { ACT_PRIZE, readKind } from './act.js'
 import { dayOf } from './activity.js'
 import { duration } from './afk.js'
-import { RACE_PARTICIPATION, RACE_PRIZES, RACE_ROUNDS } from './flags.js'
 import { oneOf, tag } from './fun.js'
+import { personOf, PRIZES, ROUNDS, TOOK_PART } from './race.js'
 import { LINES } from './voice.js'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -19,10 +19,17 @@ const PER_LETTER = 10
 const WORD_BONUS = 50
 export const FLAG_PRIZE = 30
 export const WHO_PRIZE = 20
+export { personOf }
+
+/** What each game in a group is called behind the slash, and which part of the bot runs it. */
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb' }
+/** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
+export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
+export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
-  const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit)$/i.test(args)
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
+  const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
     if (!chat.isGroup) return say(LINES.groupsOnly)
@@ -35,9 +42,40 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const running = { hangman: () => hangman.board(chatId), whosaid: () => whoSaid?.isOn(chatId), wyr: () => wyr?.isOn(chatId), act: () => act?.isOn(chatId), flag: () => flags?.isOn?.(chatId), bomb: () => bomb?.isOn(chatId) }
-  /** The first of these games that's on right now. Two that are played with letters would take each other's answers, and whoever acts can't play anything with words. */
-  const busy = (...games) => games.find(name => running[name]())
+  const parts = { hangman, flags, pokeGuess, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
+  const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
+  /** A lobby, many questions, and coins for the best. `lines` and `win` are the ones of that game. */
+  const race = async ({ game, name, lines, win, question }) => {
+    if (!chat.isGroup) return say(LINES.groupsOnly)
+    if (isStop) {
+      if (!game.isOn(chatId)) return say(lines.none)
+      if (!await mayStop(game.isStarter(chatId, sender))) return say(LINES.hangNotYours)
+      game.stop(chatId)
+      return say(lines.stopped)
+    }
+    if (game.isOn(chatId)) return say(lines.on)
+    const other = otherGame(name)
+    if (other) return say(LINES.finishFirst(other))
+    // In one line with everyone's answers, so a slow picture can't end up behind the next question.
+    const post = chat.inGame ?? (content => send(content, { quote: false }))
+    await game.race.start(chatId, {
+      starter: sender,
+      on: {
+        open: () => post({ text: lines.lobby(ROUNDS, PRIZES) }),
+        empty: () => post({ text: lines.empty }),
+        begin: players => post({ text: lines.begin(players.map(({ name }) => name), ROUNDS) }),
+        round: (asked, { number, total }) => post(question(asked, number, total)),
+        hint: ({ hint }, { number, total }) => post({ text: LINES.raceHint(hint, number, total) }),
+        late: (asked, { number, total }) => post(lines.late(asked, number, total)),
+        broken: () => post({ text: lines.broken }),
+        done(ranked) {
+          const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, PRIZES[at] ?? TOOK_PART, dayOf(now())).paid : 0 }))
+          if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, win)
+          return post({ text: LINES.raceDone(lines.title, rows) })
+        }
+      }
+    })
+  }
   /** Someone's name without the characters WhatsApp formats with. */
   const who = (request.name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
   const nameOf = ids => activity.nameOf(chatId, ids) || tag(ids[0])
@@ -51,7 +89,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         return say(LINES.actStopped(act.stop(chatId)))
       }
       if (act.isOn(chatId)) return say(LINES.actOn)
-      const other = busy('hangman', 'whosaid', 'wyr', 'flag', 'bomb')
+      const other = otherGame('act')
       if (other) return say(LINES.finishFirst(other))
       const kind = args ? readKind(args) : undefined
       if (kind === null) return say(LINES.actHow)
@@ -69,7 +107,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         return say(LINES.wyrStopped)
       }
       if (wyr.isOn(chatId)) return say(LINES.wyrOn)
-      const other = busy('hangman', 'whosaid', 'act')
+      const other = otherGame('wyr')
       if (other) return say(LINES.finishFirst(other))
       if (!await chat.dm(me, LINES.wyrAsk(wyr.start(chatId, me, who)))) { wyr.stop(chatId); return say(LINES.dmFailed) }
       wyr.go(chatId)
@@ -87,51 +125,42 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         return say(LINES.hangStopped(hangman.stop(chatId)))
       }
       if (board) return say(`${LINES.hangOn}\n${board}`)
-      const other = busy('whosaid', 'wyr', 'act')
+      const other = otherGame('hangman')
       if (other) return say(LINES.finishFirst(other))
       await say(`${LINES.hangStart}\n${hangman.start(chatId, sender)}`)
     },
 
     async flag() {
-      if (!chat.isGroup) return say(LINES.groupsOnly)
-      if (isStop) {
-        if (!flags.isOn(chatId)) return say(LINES.flagNone)
-        if (flags.isRaceOn?.(chatId)) {
-          if (!flags.isRaceStarter(chatId, sender) && !isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.hangNotYours)
-          flags.stopRace(chatId)
-          return say(LINES.flagRaceStopped)
-        }
-        return say(LINES.flagOn)
-      }
-      if (flags.isOn(chatId)) return say(LINES.flagOn)
-      if (busy('act')) return say(LINES.finishFirst('act'))
       const later = text => send({ text }, { quote: false }).catch(error => console.error('Could not finish a flag game:', error.message))
-      if (/^quick$/i.test(args)) {
-        await say(LINES.flagStart(FLAG_PRIZE))
-        // On its own, WhatsApp shows the flag big.
-        return send({ text: flags.start(chatId, { hint: letters => later(LINES.flagHint(letters)), end: name => later(LINES.flagOver(name)) }) }, { quote: false })
-      }
-      const post = text => send({ text }, { quote: false }).catch(error => { console.error('Flag race send failed:', error.message); return null })
-      await flags.startRace(chatId, {
-        starter: sender,
-        rounds: RACE_ROUNDS,
-        openLobby: () => post(LINES.flagRaceLobby(RACE_ROUNDS, RACE_PRIZES)),
-        onEmpty: () => post(LINES.flagRaceEmpty),
-        onBegin: players => post(LINES.flagRaceBegin(players.map(p => p.name), RACE_ROUNDS)),
-        onRound: ({ flag, round, total }) => post(LINES.flagRaceRound(flag, round, total)),
-        onHint: (letters, round, total) => post(LINES.flagRaceHint(letters, round, total)),
-        onTimeout: (country, round, total) => post(LINES.flagRaceTimeout(country, round, total)),
-        finish: ranked => {
-          const day = dayOf(now())
-          const rows = ranked.map((player, index) => {
-            const prize = player.score > 0 ? (RACE_PRIZES[index] ?? RACE_PARTICIPATION) : 0
-            const paid = prize ? coins.earn(chatId, player.ids, prize, day).paid : 0
-            return { ...player, rank: index + 1, paid }
-          })
-          if (rows[0]?.score > 0) mark(chatId, rows[0].ids, rows[0].name, 'flagWins')
-          return post(LINES.flagRaceDone(rows))
-        }
+      if (!/^quick$/i.test(args)) return race({
+        game: flags, name: 'flag', win: 'flagWins',
+        lines: { ...LINES.flagRace, on: LINES.flagOn, none: LINES.flagNone, late: ({ names }, number, total) => ({ text: LINES.flagRace.late(names[0], number, total) }) },
+        question: ({ flag }, number, total) => ({ text: LINES.flagRace.round(flag, number, total) })
       })
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      if (flags.isOn(chatId)) return say(LINES.flagOn)
+      const other = otherGame('flag')
+      if (other) return say(LINES.finishFirst(other))
+      await say(LINES.flagStart(FLAG_PRIZE))
+      // On its own, WhatsApp shows the flag big.
+      await send({ text: flags.start(chatId, { starter: sender, hint: letters => later(LINES.flagHint(letters)), end: name => later(LINES.flagOver(name)) }) }, { quote: false })
+    },
+
+    whosthat: () => race({
+      game: pokeGuess, name: 'whosthat', win: 'pokeGuessWins',
+      lines: { ...LINES.pokeRace, late: ({ title, picture }, number, total) => ({ image: picture, caption: LINES.pokeRace.late(title, number, total) }) },
+      question: ({ shape }, number, total) => ({ image: shape, caption: LINES.pokeRace.round(number, total) })
+    }),
+
+    /** Ends whatever game is running. */
+    async cancel() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const name = otherGame()
+      if (!name) return say(LINES.cancelNone)
+      const game = parts[GAMES[name]]
+      if (!await mayStop((game.isStarter ?? game.isActor)(chatId, sender))) return say(LINES.hangNotYours)
+      stopGame(parts, chatId, name)
+      await say(LINES.cancelled(name))
     },
 
     wins: inGroup(async () => {
@@ -150,11 +179,11 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     whosaid: inGroup(async ({ group }) => {
       if (isStop) return say(whoSaid.isOn(chatId) ? LINES.whoOn : LINES.whoNone)
       if (whoSaid.isOn(chatId)) return say(LINES.whoOn)
-      const other = busy('hangman', 'wyr', 'act')
+      const other = otherGame('whosaid')
       if (other) return say(LINES.finishFirst(other))
       const riddle = whoSaid.start(chatId, {
         messages: chat.messages(), saved: lore?.riddles(chatId), people: group.people, nameOf: ids => activity.nameOf(chatId, ids),
-        isActive: ids => activity.ranking(chatId, [ids])[0].count > 0,
+        isActive: ids => activity.ranking(chatId, [ids])[0].count > 0, starter: sender,
         end: ({ name, message }) => chat.reveal(message, LINES.whoOver(name))
       })
       if (!riddle) return say(LINES.whoEmpty)
@@ -233,9 +262,6 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
   }
 }
 
-/** One id per person. The hidden one comes first, because it never changes. */
-export const personOf = ids => ids.find(id => id.endsWith('@lid')) ?? ids[0]
-
 /** Plays a hangman guess and pays for it. Returns what to say, or nothing when the game is already over. */
 export function playGuess({ hangman, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
   const { result, letter, word, found, board, drawing, seconds } = hangman.guess(chatId, personOf(sender), text) ?? {}
@@ -256,16 +282,20 @@ export function playGuess({ hangman, coins, chatId, sender, name, text, mark = (
 
 /** Plays an answer to /flag. Returns what to say, which for a wrong one or a late one is nothing. */
 export function playFlag({ flags, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
-  const result = flags.guess(chatId, personOf(sender), text) ?? {}
-  const { country, out, isRace, round, total, score } = result
+  const { country, out, number, total, score } = flags.guess(chatId, sender, text) ?? {}
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
   if (out) return LINES.flagOut(who)
   if (!country) return ''
-  // Count individual flags toward Compass/Atlas stones either way.
   mark(chatId, sender, who, 'flags')
-  if (isRace) return LINES.flagRacePoint(country, who, score, round, total)
-  const earned = coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))
-  return LINES.flagWon(country, LINES.earned(who, earned))
+  // In a race the coins come at the end.
+  return number ? LINES.flagRace.point(country, who, score, number, total) : LINES.flagWon(country, LINES.earned(who, coins.earn(chatId, sender, FLAG_PRIZE, dayOf(now()))))
+}
+
+/** Plays an answer to /pokeguess. Returns what to send, or null when there is nothing to say. */
+export function playPokeGuess({ pokeGuess, chatId, sender, name, text }) {
+  const { question, out, number, total, score } = pokeGuess.guess(chatId, sender, text) ?? {}, who = name.replace(/[*_~]/g, '').trim() || 'someone'
+  if (out) return { text: LINES.pokeRace.out(who) }
+  return question ? { image: question.picture, caption: LINES.pokeRace.point(question.title, who, score, number, total) } : null
 }
 
 /** Plays a guess in /whosaid. Returns what to say and the message it's about, `wrong` for a wrong one, or null when it's over. */

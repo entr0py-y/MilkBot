@@ -3,6 +3,8 @@ import { FOR_ADMINS, readCommand, readUnknown } from './commands.js'
 import { isAudioDocument } from './lossless.js'
 import { isPdfDocument } from './pdf.js'
 
+/** People send photos as a file to keep them sharp. */
+const isPhoto = ({ mimetype }) => /^image\/(?:jpe?g|png|webp)\b/i.test(mimetype ?? '')
 const MEDIA = { imageMessage: 'image', stickerMessage: 'sticker', videoMessage: 'video', audioMessage: 'audio' }
 
 const isViewOnce = (message, inner) =>
@@ -28,20 +30,26 @@ export const userIds = (...jids) => [...new Set(jids.filter(Boolean).map(jidNorm
 export function readMessage(message) {
   const content = normalizeMessageContent(message) ?? {}
   const key = Object.keys(MEDIA).find(name => content[name])
-  const doc = !key && content.documentMessage && (isAudioDocument(content.documentMessage) || isPdfDocument(content.documentMessage)) ? content.documentMessage : null
+  const doc = !key && content.documentMessage && (isAudioDocument(content.documentMessage) || isPdfDocument(content.documentMessage) || isPhoto(content.documentMessage)) ? content.documentMessage : null
   const body = key ? content[key] : doc ?? content.extendedTextMessage
   const media = key && !isViewOnce(message, body)
     ? { kind: MEDIA[key], mimetype: body.mimetype ?? '', bytes: Number(body.fileLength ?? 0), message: content }
     : doc && !isViewOnce(message, doc)
-      ? { kind: 'document', mimetype: doc.mimetype ?? '', fileName: doc.fileName ?? '', bytes: Number(doc.fileLength ?? 0), message: content }
+      ? { kind: isPhoto(doc) ? 'image' : 'document', mimetype: doc.mimetype ?? '', fileName: doc.fileName ?? '', bytes: Number(doc.fileLength ?? 0), message: content }
       : null
-  const vcard = content.contactMessage?.vcard || content.contactsArrayMessage?.contacts?.[0]?.vcard || ''
-  const vcardPhone = /(?:TEL[^:]*):([^\r\n]+)/i.exec(vcard)?.[1]?.trim() ?? ''
   return {
-    text: content.conversation || content.extendedTextMessage?.text || body?.caption || vcardPhone || '',
+    text: content.conversation || content.extendedTextMessage?.text || body?.caption || '',
     media,
     context: body?.contextInfo ?? null
   }
+}
+
+/** The numbers on a shared contact. The ones WhatsApp knows come first, and those are complete. */
+function numbersOn(message) {
+  const content = normalizeMessageContent(message) ?? {}
+  const cards = [content.contactMessage, ...content.contactsArrayMessage?.contacts ?? []].map(card => card?.vcard ?? '')
+  const lines = cards.flatMap(card => [...card.matchAll(/^(?:item\d+\.)?TEL([^:\r\n]*):([^\r\n]+)/gim)])
+  return [...lines.flatMap(([, about]) => /waid=(\d+)/i.exec(about)?.[1] ?? []).map(id => `+${id}`), ...lines.map(([, , number]) => number.trim())]
 }
 
 /**
@@ -156,6 +164,9 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
       ? { remoteJid: chat, id: context.stanzaId, fromMe: quotedAuthor.some(id => mine.includes(id)) || isBotMessage(context.stanzaId), participant: context.participant }
       : null,
     quotedText: quoted?.text ?? '',
+    quotedNumbers: context?.quotedMessage ? numbersOn(context.quotedMessage) : [],
+    /** With its line breaks, for what someone wants to have kept word for word. */
+    raw: text,
     // The message's own media comes first, then the media it replies to.
     attachments: [media, quoted?.media].filter(Boolean)
   }

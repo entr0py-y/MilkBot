@@ -18,14 +18,14 @@ export function createSeen({ now = Date.now } = {}) {
       const found = fresh(`${chat} ${id}`)
       if (found?.ids.some(each => ids.includes(each))) Object.assign(found, { text, edited: true })
     },
-    /** Someone deleted it for everyone. */
-    remove(chat, id) {
+    /** Someone deleted it for everyone. `by` are their ids. */
+    remove(chat, id, by = []) {
       const found = fresh(`${chat} ${id}`)
-      if (found) { found.deleted = true; found.deletedAt = now() }
+      if (found) Object.assign(found, { deleted: true, deletedAt: now(), byAuthor: found.ids.some(each => by.includes(each)) })
     },
-    /** Most recently deleted non-expired message in a chat, for /snipe. */
+    /** What someone last deleted of their own, for /snipe. What an admin took down stays down. */
     lastDeleted(chat) {
-      const gone = [...messages.values()].filter(({ chat: where, at, until, deleted }) => where === chat && deleted && now() - at < KEEP_MS && now() < until)
+      const gone = [...messages.values()].filter(({ chat: where, at, until, byAuthor }) => where === chat && byAuthor && now() - at < KEEP_MS && now() < until)
       return gone.sort((a, b) => (b.deletedAt ?? b.at) - (a.deletedAt ?? a.at))[0] ?? null
     },
     find: (chat, id) => fresh(`${chat} ${id}`),

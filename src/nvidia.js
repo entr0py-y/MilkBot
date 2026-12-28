@@ -5,7 +5,7 @@ const asText = content => content.filter(({ type }) => type === 'text').map(({ t
 
 /** Pictures, video and sound are left to Gemini. */
 export const hasMedia = ({ input }) =>
-  Array.isArray(input) && input.some(step => step.type === 'user_input' && step.content.some(({ type }) => type !== 'text'))
+  Array.isArray(input) && input.some(step => ['image', 'audio', 'video'].includes(step.type) || (step.type === 'user_input' && step.content.some(({ type }) => type !== 'text')))
 
 function toMessages({ system_instruction, input }, examples) {
   const messages = system_instruction ? [{ role: 'system', content: system_instruction }] : []

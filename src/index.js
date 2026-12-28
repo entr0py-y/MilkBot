@@ -25,7 +25,8 @@ import { createMemory } from './memory.js'
 import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPace, isTooMuch } from './pace.js'
 import { createPhotos } from './photos.js'
-import { personOf, playFlag, playGuess, playWho } from './play.js'
+import { personOf, playFlag, playGuess, playPokeGuess, playWho, stopGame } from './play.js'
+import { createPokeGuess } from './pokeguess.js'
 import { buildRecap, isRecapTime } from './recap.js'
 import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
@@ -42,6 +43,7 @@ import { createStones } from './stones.js'
 import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
+import { createWelcome, joinedIn } from './welcome.js'
 import { createWhoSaid } from './whosaid.js'
 import { createWyr } from './wyr.js'
 
@@ -84,6 +86,7 @@ const update = createUpdate()
 const photos = createPhotos()
 const seenTexts = createSeen()
 const flags = createFlags()
+const pokeGuess = createPokeGuess()
 const whoSaid = createWhoSaid()
 const pay = (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid
 const lore = createLore({ store: openStore(path.join(DATA_DIR, 'lore.json')) })
@@ -133,7 +136,7 @@ const stones = createStones({
     inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name || tag(ids[0]), all), ...(!name && { mentions: [ids[0]] }) }) })
   }
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -181,20 +184,11 @@ for (const event of ['groups.update', 'group-participants.update']) {
     for (const item of [update].flat()) {
       groups.delete(item.id)
       changedAt.set(item.id, Date.now())
-      if (event !== 'group-participants.update' || item.action !== 'add' || !state.isGroupOn(item.id)) continue
-      const welcome = state.welcomeOf(item.id)
-      if (!welcome.on) continue
-      const mine = userIds(sock.user?.id, sock.user?.lid)
-      const joined = (item.participants ?? []).map(p => typeof p === 'string' ? p : p?.id).filter(id => id && !mine.includes(id))
-      if (!joined.length) continue
-      const tags = joined.map(id => `@${id.split('@')[0]}`).join(', ')
-      const text = welcome.text
-        ? welcome.text.replace(/\{(?:user|name)\}/gi, tags)
-        : LINES.welcomeDefault(tags)
-      tell(item.id, { text, mentions: joined })
     }
   })
 }
+
+const welcome = createWelcome({ state, tell, isMe: id => userIds(sock.user?.id, sock.user?.lid).includes(id) })
 
 /** Until when WhatsApp doesn't let this number start new private chats, and until when the bot leaves it alone after a warning. */
 let lockedUntil = 0, heldUntil = 0
@@ -521,6 +515,8 @@ async function respond(message, request) {
     newYear: async () => greeting({ year: new Date().getFullYear() + 1, awards: await awards(chat), hero: cards.isOn(chat), nameOf: ids => activity.nameOf(chat, ids) }).text,
     update: updateBot,
     health: checkHealth,
+    /** Sends something of a game in one line with the answers to it. Returns the sent message, or null when that didn't work. */
+    inGame: content => new Promise(resolve => inOrder(`bomb ${chat}`, async () => resolve(await tell(chat, content)))),
     show: view => showScreen(chat, view, message),
     group: options => groupInfo(chat, options)
   }
@@ -552,6 +548,7 @@ async function respond(message, request) {
     if (request.admin && isGroup(chat) && !state.isGroupOn(chat)) {
       activity.drop(chat)
       gemini.forget(chat)
+      stopGame({ hangman, flags, pokeGuess, whoSaid, act, wyr, bomb }, chat)
     }
     talkedAt.set(chat, Date.now())
     typing('paused')
@@ -707,7 +704,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   const change = normalizeMessageContent(message)?.protocolMessage
   if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) photos.remove(chat, change.key.id)
   if (!isGroup(chat ?? '') || !state.isGroupOn(chat)) return false
-  if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) { seenTexts.remove(chat, change.key.id); lore.forget(chat, change.key.id) }
+  if (change?.key?.id && change.type === proto.Message.ProtocolMessage.Type.REVOKE) { seenTexts.remove(chat, change.key.id, userIds(key.participant, key.participantAlt)); lore.forget(chat, change.key.id) }
   if (key.fromMe || noticed.has(key.id) || isExtraCopy(message)) return false
   if (change?.editedMessage && change.key?.id) {
     const { text: now } = readMessage(change.editedMessage)
@@ -720,8 +717,10 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   const reaction = normalizeMessageContent(message)?.reactionMessage
   if (reaction?.key?.id) {
     const reactor = userIds(key.participant, key.participantAlt)
+    const who = cleanName(pushName)
     fuse.reacted(chat, reactor, reaction.key.id, reaction.text ?? '')
-    flags.reacted(chat, reactor, cleanName(pushName), reaction.key.id, reaction.text ?? '')
+    // Only people who may use the bot can play, and one from before the bot was away would count as still wanting to.
+    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, bomb]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
     return false
   }
   const { text, media, context } = readMessage(message)
@@ -830,6 +829,11 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     })
     return true
   }
+  if (pokeGuess.isGuess(chat, said)) {
+    const result = playPokeGuess({ pokeGuess, chatId: chat, sender, name: cleanName(pushName), text: said })
+    if (result) inOrder(`bomb ${chat}`, () => tell(chat, result, { quoted: { key, message } }))
+    return true
+  }
   if (!flags.isGuess(chat, said)) return false
   const line = playFlag({ flags, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
   if (line) inOrder(`bomb ${chat}`, () => tell(chat, { text: line }, { quoted: { key, message } }))
@@ -859,6 +863,9 @@ function inOrder(chat, work) {
 function receive(message) {
   const { key } = message
   complete(key)
+  const joined = joinedIn(message)
+  // After a break, everyone who joined in the meantime comes in at once. They've settled in by now.
+  if (joined.length && Date.now() - Number(message.messageTimestamp) * 1000 < MAX_AGE_SECONDS * 1000) welcome(key.remoteJid, joined)
   if (!message.message || sent.has(key.id) || seen.has(key.id)) return
   const sentAt = Number(message.messageTimestamp) * 1000
   const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000

@@ -10,7 +10,7 @@ import { funCommands, oneOf, pickRandom, tag } from './fun.js'
 import { cleanPdfName, compressPdf, isPdfDocument, makePdf } from './pdf.js'
 import { formatSize, parseResize, readQrCode, resizeImage } from './tools.js'
 import { pokeCommands } from './poke.js'
-import { playCommands, personOf } from './play.js'
+import { playCommands, personOf, runningGame } from './play.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { audioMimeOf, cleanFileName, isAudioDocument } from './lossless.js'
 import { toAlac, toFlac, toModelImage, toOpus, toPicture } from './media.js'
@@ -21,16 +21,21 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
-export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'welcome', 'recap'])
+export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'kick', 'welcome', 'cancel', 'recap'])
 /** The ones that do something to people, and don't depend on what the bot said before. */
 export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
+/** How many seconds /transcribe listens to. */
+const MAX_HEARD = 300
+const MAX_READ = 20_000
+/** Long answers, with a note where they stop. */
+const shorten = text => text.length > 4000 ? `${text.slice(0, 4000)}...\n\n${LINES.cutOff}` : text
 const LINK = /https?:\/\/[^\s<>"]+/i
 
 /** Reads "/sticker MONDAY" into { name, args }. Null when it isn't one of these commands. */
@@ -41,6 +46,20 @@ export function readCommand(prompt) {
   if (/^(?:deck|pack)$/i.test(word ?? '')) return { name: 'cards', word: word.toLowerCase(), args: `${word.toLowerCase()} ${args}`.trim() }
   const name = word && Object.hasOwn(ALIASES, word.toLowerCase()) ? ALIASES[word.toLowerCase()] : null
   return name ? { name, word: word.toLowerCase(), args: args.trim() } : null
+}
+
+/** The phone number in a text, with its country code, or nothing. Next to it there may be dates, prices and codes. */
+export function readNumber(text) {
+  if (/^\s*(?:\d{4}[-/.]\d\d?[-/.]\d\d?|\d\d?[-/.]\d\d?[-/.]\d{4})\s*$/.test(text)) return ''
+  // When there's nothing but a number, that's the one, however it's spaced. A bare 10 digit mobile number is taken as Indian.
+  const only = /^[+\d\s().-]+$/.test(text) ? text.replace(/\D/g, '').replace(/^0+/, '') : ''
+  if (/^[6-9]\d{9}$/.test(only)) return `91${only}`
+  if (only.length >= 8 && only.length <= 13 && !/^\s*(?:\d{1,4}[.)]?\s+[6-9]\d{9}\s*$|[6-9]\d{9}\s+\d)/.test(text)) return only
+  const link = /(?:wa\.me\/|phone=)\+?(\d{8,15})/i.exec(text)?.[1]
+  if (link) return link
+  const indian = /(?<![\d+@])(?:(?:\+|00)?91[\s-]*|0)?([6-9]\d{4}[\s-]?\d{5})(?!\d)/.exec(text), abroad = /\+(\d(?:[ ().-]{0,2}\d){7,14})(?!\d)/.exec(text)
+  if (indian && !(abroad && abroad.index < indian.index)) return `91${indian[1].replace(/\D/g, '')}`
+  return abroad?.[1].replace(/\D/g, '') ?? /(?<![\d@+-])(?:00)?([1-9]\d{9,14})(?![\d-])/.exec(text)?.[1] ?? ''
 }
 
 /** Everything after a slash that means something somewhere, also what other parts of the bot answer or only the owner may use. */
@@ -83,7 +102,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -114,9 +133,9 @@ export async function runCommand({ command: { name, word = name, args }, request
 
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker, stones, mark: stones?.mark }),
-    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, lore, stones, mark: stones?.mark }),
+    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, lore, stones, mark: stones?.mark }),
     ...loreCommands({ request, args, chatId, say, chat, activity, lore, whoSaid, judgeQuote }),
-    ...bombCommands({ request, args, chatId, say, chat, bomb, act }),
+    ...bombCommands({ request, args, chatId, say, chat, bomb, otherGame: name => runningGame({ hangman, flags, pokeGuess, whoSaid, act, wyr, bomb }, chatId, name) }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
     remove: () => moderate({ sparesAdmins: true }, async (member, who, ids) => {
@@ -125,12 +144,8 @@ export async function runCommand({ command: { name, word = name, args }, request
       return LINES.kicked(who)
     }),
     add: () => moderate({ needsTargets: false }, async () => {
-      const source = args.trim() || quotedText
-      const candidates = [...source.matchAll(/\+?\d[\d\s().-]{6,}/g)].map(([raw]) => raw.replace(/\D/g, '').replace(/^0+/, ''))
-      const raw = candidates.find(digits => digits.length >= 8 && digits.length <= 15) ?? ''
-      // A bare 10 digit mobile number is taken as Indian.
-      const number = /^[6-9]\d{9}$/.test(raw) ? `91${raw}` : raw
-      if (number.length < 8 || number.length > 15) return say(LINES.addHow)
+      const number = readNumber(args || request.quotedNumbers?.[0] || quotedText)
+      if (!number) return say(LINES.addHow)
       const person = await chat.findNumber(number)
       if (!person) return say(LINES.notOnWhatsApp)
       const status = await chat.changeMember(person, 'add')
@@ -209,8 +224,10 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (!pic) return say(LINES.resizeHow)
       const spec = parseResize(args)
       if (!spec) return say(LINES.resizeBad)
-      const result = await resizeImage(await load(pic), spec)
-      await send({ document: result.data, fileName: 'resized.jpg', mimetype: 'image/jpeg', caption: `${result.width}×${result.height} · ${formatSize(result.bytes)} (was ${formatSize(result.originalBytes)})` })
+      const photo = await load(pic)
+      if (photo.length <= spec.targetBytes) return say(LINES.resizeFits(formatSize(photo.length)))
+      const result = await resizeImage(photo, spec), isOver = result.bytes > spec.targetBytes
+      await send({ document: result.data, fileName: 'resized.jpg', mimetype: 'image/jpeg', caption: `${result.width}×${result.height} · ${formatSize(result.bytes)} (was ${formatSize(result.originalBytes)})${isOver ? `\n${LINES.resizeLeast}` : ''}` })
     },
     /** Reads visible text out of a photo or sticker. */
     async ocr() {
@@ -218,7 +235,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (!pic) return say(LINES.ocrHow)
       const image = await toModelImage(await load(pic))
       const text = (await readText({ image, mimeType: 'image/jpeg' }))?.trim()
-      await say(text ? text.slice(0, 4000) : LINES.ocrEmpty)
+      await say(text ? shorten(text) : LINES.ocrEmpty)
     },
     /** Decodes a QR code from a photo or sticker. */
     async readqr() {
@@ -231,9 +248,10 @@ export async function runCommand({ command: { name, word = name, args }, request
     async transcribe() {
       const heard = attachments.find(item => item.kind === 'audio' || item.kind === 'video' || (item.kind === 'document' && isAudioDocument(item)))
       if (!heard) return say(LINES.transcribeHow)
-      const audio = await toOpus(await load(heard), { max: 300 })
+      const audio = await toOpus(await load(heard), { max: MAX_HEARD })
       const text = (await transcribe({ audio }))?.trim()
-      await say(text ? text.slice(0, 4000) : LINES.transcribeEmpty)
+      const { seconds } = heard.message?.audioMessage ?? heard.message?.videoMessage ?? {}
+      await say(text ? `${shorten(text)}${seconds > MAX_HEARD ? `\n\n${LINES.transcribePart}` : ''}` : LINES.transcribeEmpty)
     },
     async qr() {
       const text = args || quotedText.trim()
@@ -317,17 +335,20 @@ export async function runCommand({ command: { name, word = name, args }, request
       const text = (quotedText.trim() || args).trim()
       if (!text) return say(LINES.tldrHow)
       if (text.length < 40) return say(LINES.tldrShort)
-      const summary = (await summarize({ text }))?.trim()
-      await say(summary ? summary.slice(0, 4000) : LINES.failed)
+      const summary = (await summarize({ text: text.slice(0, MAX_READ) }))?.trim()
+      await say(summary ? `${presentable(summary).slice(0, 4000)}${text.length > MAX_READ ? `\n\n${LINES.tldrPart}` : ''}` : LINES.failed)
     },
     /** Re-packs a sticker with a custom pack and author name. */
     async steal() {
       const sticker = attachments.find(({ kind }) => kind === 'sticker')
       if (!sticker) return say(LINES.stealHow)
+      const data = await load(sticker)
+      // Some of WhatsApp's own ones that move are something else entirely.
+      if (data.toString('latin1', 8, 12) !== 'WEBP') return say(LINES.stealCant)
       const [rawPack = '', rawMaker] = args.split('|').map(part => part.trim())
       const pack = (rawPack || config.sticker.pack).slice(0, 40)
       const maker = (rawMaker !== undefined ? rawMaker : config.sticker.maker).slice(0, 40)
-      await send({ sticker: labelSticker(await load(sticker), { pack, maker }) })
+      await send({ sticker: labelSticker(data, { pack, maker }) })
     },
     /** Brings back the last deleted text message in this group (from memory only). */
     async snipe() {
@@ -348,19 +369,22 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (!isOwner && !(await chat.group()).isAdmin(sender)) return say(LINES.adminsOnly)
       if (/^(?:off|disable|no|stop)$/i.test(raw)) { state.setWelcome(chatId, { on: false }); return say(LINES.welcomeOff) }
       if (/^(?:on|enable|yes|start)$/i.test(raw)) { state.setWelcome(chatId, { on: true }); return say(LINES.welcomeOn(current.text)) }
-      state.setWelcome(chatId, { on: true, text: raw.slice(0, 400) })
+      const written = /\/welcome\s+([\s\S]+)$/i.exec(request.raw ?? '')?.[1].trim() || raw
+      state.setWelcome(chatId, { on: true, text: written.slice(0, 400) })
       await say(LINES.welcomeSaved)
     },
     /** Renders a single image profile card with a member's group stats. */
     async profile() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
+      if (!targets.length && request.tagsMe) return say(LINES.profileMe)
       const group = await chat.group()
       const targetId = targets[0] ?? sender[0]
       if (!targetId) return say(LINES.failed)
       const whoIds = group.people?.find(ids => ids.includes(targetId)) ?? [targetId]
-      const name = activity.nameOf?.(chatId, whoIds) || (targetId === sender[0] && request.name) || tag(targetId)
+      const name = activity.nameOf?.(chatId, whoIds) || (targetId === sender[0] && request.name) || ''
       const balance = coins.balance?.(chatId, whoIds) ?? 100
-      const board = (group.people ?? []).map(ids => ({ ids, coins: coins.balance?.(chatId, ids) ?? 100 })).sort((a, b) => b.coins - a.coins)
+      // The same people as in /rich.
+      const board = (group.people ?? []).filter(ids => coins.hasPlayed?.(chatId, ids) ?? true).map(ids => ({ ids, coins: coins.balance?.(chatId, ids) ?? 100 })).sort((a, b) => b.coins - a.coins)
       const rankIdx = board.findIndex(entry => entry.ids.some(id => whoIds.includes(id)))
       const cardCount = cards?.collection ? cards.collection(chatId, whoIds).length : 0
       const stoneList = stones?.of ? stones.of(chatId, whoIds) : []
@@ -398,8 +422,11 @@ export async function runCommand({ command: { name, word = name, args }, request
   }
 
   async function reactAnime(action) {
-    if (!mode.weeb) return say(LINES.weebNeeded)
-    const target = targets[0]
+    // It used to take people out, so an admin may still mean that.
+    if (action === 'kick' && !allowed) return say(LINES.kickMoved)
+    if (!mode.weeb) return say(action === 'kick' && chat.isGroup && (isOwner || (await chat.group()).isAdmin(sender)) ? LINES.kickMoved : LINES.weebNeeded(isOwner))
+    // The bot is never among the targets, but people do like to hit it.
+    const target = targets[0] ?? (request.tagsMe || request.quotedKey?.fromMe ? chat.me?.[0] : undefined)
     const actor = sender[0]
     const solo = SOLO_REACTIONS[action]
     if (!target && !solo) return say(LINES.animeWho(action))

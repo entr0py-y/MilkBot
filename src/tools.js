@@ -4,6 +4,8 @@ const QR_READER = 'https://api.qrserver.com/v1/read-qr-code/'
 const DEFAULT_MAX_SIDE = 1280
 const MAX_TARGET_BYTES = 15_000_000
 const MIN_SIDE = 200
+/** More than this is too much for the memory of a phone. */
+const MAX_PIXELS = 16_000_000
 
 /** Human-readable file size, like "184 KB" or "1.4 MB". */
 export const formatSize = bytes =>
@@ -25,62 +27,49 @@ export function parseResize(raw = '') {
   const box = /^(\d{2,5})\s*[x×*]\s*(\d{2,5})$/.exec(text)
   if (box) {
     const [width, height] = [Number(box[1]), Number(box[2])]
-    return width >= 16 && height >= 16 && width <= 8000 && height <= 8000 ? { width, height } : null
+    return width >= 16 && height >= 16 && width * height <= MAX_PIXELS ? { width, height } : null
   }
   const side = /^(\d{2,5})(?:\s*px)?$/.exec(text)
   if (side) {
     const maxSide = Number(side[1])
-    return maxSide >= 16 && maxSide <= 8000 ? { maxSide } : null
+    return maxSide >= 16 && maxSide <= 4000 ? { maxSide } : null
   }
   return null
 }
 
 /**
- * Resizes an image to fit dimensions or a target byte budget. Always outputs JPEG so WhatsApp
- * documents keep the exact pixel size and KB.
+ * Makes a photo smaller, or gives it an exact width and height, with white around it where the shape is different. With `targetBytes` it stays
+ * as sharp as that allows. Always a JPEG, sent as a file so WhatsApp doesn't change it.
  */
 export async function resizeImage(input, spec = { maxSide: DEFAULT_MAX_SIDE }, { quality = 82 } = {}) {
   const originalBytes = input.length
-  const meta = await sharp(input).rotate().metadata()
-  const baseWidth = meta.width ?? DEFAULT_MAX_SIDE
-  const baseHeight = meta.height ?? DEFAULT_MAX_SIDE
+  const finish = ({ data, info }) => ({ data, width: info.width, height: info.height, bytes: data.length, originalBytes })
+  const render = (size, q) => sharp(input).rotate().resize({ background: '#fff', ...size }).flatten({ background: '#fff' }).toColourspace('srgb')
+    .jpeg({ quality: q, mozjpeg: true }).toBuffer({ resolveWithObject: true })
+  const within = side => ({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
 
-  const render = async (maxW, maxH, q) =>
-    sharp(input).rotate().resize(maxW, maxH, { fit: 'inside', withoutEnlargement: true })
-      .flatten({ background: '#fff' }).toColourspace('srgb').jpeg({ quality: q, mozjpeg: true })
-      .toBuffer({ resolveWithObject: true })
+  if (!spec.targetBytes) return finish(await render(spec.width ? { width: spec.width, height: spec.height, fit: 'contain' } : within(spec.maxSide), quality))
 
-  if (!spec.targetBytes) {
-    const maxW = spec.width ?? spec.maxSide ?? DEFAULT_MAX_SIDE
-    const maxH = spec.height ?? spec.maxSide ?? DEFAULT_MAX_SIDE
-    const { data, info } = await render(maxW, maxH, quality)
-    return { data, width: info.width, height: info.height, bytes: data.length, originalBytes }
+  const { width = DEFAULT_MAX_SIDE, height = DEFAULT_MAX_SIDE } = await sharp(input).metadata()
+  let side = Math.min(4000, Math.max(width, height)), best = await render(within(side), 25)
+  // At the lowest quality it has to fit. If it doesn't, the size it came out at tells how far down to go.
+  while (best.data.length > spec.targetBytes && side > MIN_SIDE) {
+    side = Math.max(MIN_SIDE, Math.floor(side * Math.min(0.9, Math.sqrt(spec.targetBytes / best.data.length) * 0.95)))
+    best = await render(within(side), 25)
   }
-
-  let side = Math.max(baseWidth, baseHeight)
-  let best = null
-  for (let step = 0; step < 10; step++) {
-    let low = 25, high = 92, fit = null
-    // Binary search quality first so dimensions stay as sharp as possible.
-    while (low <= high) {
-      const mid = Math.floor((low + high) / 2)
-      const out = await render(side, side, mid)
-      best = out
-      if (out.data.length <= spec.targetBytes) { fit = out; low = mid + 1 }
-      else high = mid - 1
-    }
-    if (fit) return { data: fit.data, width: fit.info.width, height: fit.info.height, bytes: fit.data.length, originalBytes }
-    if (side <= MIN_SIDE) break
-    side = Math.max(MIN_SIDE, Math.round(side * 0.8))
+  if (best.data.length > spec.targetBytes) return finish(best)
+  for (let low = 26, high = 92; low <= high;) {
+    const middle = Math.floor((low + high) / 2), tried = await render(within(side), middle)
+    if (tried.data.length <= spec.targetBytes) { best = tried; low = middle + 1 } else high = middle - 1
   }
-  return { data: best.data, width: best.info.width, height: best.info.height, bytes: best.data.length, originalBytes }
+  return finish(best)
 }
 
-/** Decodes a QR code from an image using api.qrserver.com. Returns the text or null if none is found. */
+/** Decodes a QR code from an image using api.qrserver.com, which takes up to 1 MB. Returns the text or null if none is found. */
 export async function readQrCode(input, { post = fetch } = {}) {
-  const png = await sharp(input).rotate().resize(1200, 1200, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).png().toBuffer()
+  const picture = await sharp(input).rotate().resize(1200, 1200, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).jpeg({ quality: 88 }).toBuffer()
   const form = new FormData()
-  form.append('file', new Blob([png], { type: 'image/png' }), 'qr.png')
+  form.append('file', new Blob([picture], { type: 'image/jpeg' }), 'qr.jpg')
   const response = await post(QR_READER, { method: 'POST', body: form, signal: AbortSignal.timeout(12_000) })
   if (!response.ok) throw new Error(`QR reader answered ${response.status}`)
   const payload = await response.json()

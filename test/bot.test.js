@@ -1491,14 +1491,14 @@ test('two wallets of one person become one, and the coins to start with count on
 })
 test('stop ends only what is there to end', async () => {
   const sent = [], flags = createFlags({ later: () => ({}) }), say = async text => { sent.push(text) }
-  const run = async (name, args) => { sent.length = 0; await playCommands({ request: { sender: ['a@lid'] }, args, chatId: 'g', send: async ({ text }) => { sent.push(text) }, say, chat: { isGroup: true, group: async () => ({ people: [['a@lid']] }) }, flags, whoSaid: { isOn: () => false } })[name](); return sent }
+  const run = async (name, args) => { sent.length = 0; await playCommands({ request: { sender: ['a@lid'] }, args, chatId: 'g', send: async ({ text }) => { sent.push(text); return { key: { id: 'x' } } }, say, chat: { isGroup: true, group: async () => ({ people: [['a@lid']] }) }, flags, whoSaid: { isOn: () => false } })[name](); return sent }
   assert.deepEqual(await run('flag', 'stop'), [LINES.flagNone])
   assert.deepEqual(await run('whosaid', 'stop'), [LINES.whoNone])
   assert.equal((await run('flag', 'quick')).length, 2)
-  assert.deepEqual(await run('flag', 'stop'), [LINES.flagOn])
-  flags.giveUp('g')
+  assert.deepEqual(await run('flag', 'stop'), [LINES.flagRace.stopped])
   assert.equal((await run('flag', '')).length, 1)
-  assert.deepEqual(await run('flag', 'stop'), [LINES.flagRaceStopped])
+  assert.deepEqual(await run('flag', 'stop'), [LINES.flagRace.stopped])
+  assert.equal(flags.isOn('g'), false)
 })
 test('the bot does not solve hangman for anyone', async () => {
   const sent = [], hangman = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') })

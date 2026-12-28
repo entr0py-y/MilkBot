@@ -118,6 +118,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     winsRanking(chat, limit = 10) {
       const KEYS = [
         ['flagWins', 'flag'],
+        ['pokeGuessWins', 'whosthat'],
         ['words', 'hangman'],
         ['whoWins', 'whosaid'],
         ['actWins', 'act'],

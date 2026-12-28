@@ -10,9 +10,9 @@ Tag the bot in a registered group or message it in DM to chat, build and compres
 | --- | --- |
 | **Multi-model AI** | Primary/backup failover (Gemini → NVIDIA) with tool calling, per-model rate-limit cooldowns, sliding-window chat memory with background user-note summarization, prompt-leak guards, and per-group `/ai on` / `/ai off` toggle. |
 | **PDF & Image Tools** | Pure-JS photo-to-PDF generator (`/pdf`), lossless filename editor (`/rename`), embedded-JPEG PDF compressor with `xref` rebuilding (`/compress`), byte-budget image resizer (`/resize 200kb`, `800x600`), OCR (`/ocr`), QR generate/read (`/qr`, `/readqr`), and voice-note transcription (`/transcribe`). |
-| **Media & Stickers** | Photo/GIF/video → WebP stickers with optional captions & audio (`/sticker`), sticker → image (`/image`), link downloads (`/download`), video → audio (`/audio`), meme sounds (`/sound`), FLAC/ALAC audio conversion (`/flac`, `/alac`), and anime reaction GIFs (`/kiss`, `/hug`, `/pat` in weeb mode). |
-| **Games & Economy** | `/hangman`, `/flag`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 36 achievements (`/stones`), and per-group play coins (`/daily`, `/bet`, `/rob`, `/rich`). |
-| **Group & Moderation** | Admin-only `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language` (`english` / `hinglish`), `/poll`, `/afk`, `/lore`, `/quote`, `/top`, and Sunday 8 PM `/recap`. |
+| **Media & Stickers** | Photo/GIF/video → WebP stickers with optional captions & audio (`/sticker`), sticker → image (`/image`), link downloads (`/download`), video → audio (`/audio`), meme sounds (`/sound`), FLAC/ALAC audio conversion (`/flac`, `/alac`), repacked stickers (`/steal`), and 12 anime reaction GIFs (`/hug`, `/slap`, `/kick`, ... in weeb mode). |
+| **Games & Economy** | One game at a time per group (`/cancel` ends it): `/hangman`, `/flag` and `/pokeguess` (15-round races people join with a reaction), `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 36 achievements (`/stones`), an all-game leaderboard (`/wins`), and per-group play coins (`/daily`, `/bet`, `/rob`, `/rich`). |
+| **Group & Moderation** | Admin-only `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language` (`english` / `hinglish`), `/welcome`, `/poll`, `/afk`, `/lore`, `/quote`, `/top`, and Sunday 8 PM `/recap`. |
 | **Reliability & Safety** | Atomic JSON storage with daily backups and corruption recovery, global outbound send pacing to reduce ban risk, owner error DMs + `/health`, safe `ffmpeg` format/protocol whitelists, URL host allowlists, and a self-updating GitHub launcher with automatic crash rollback. |
 
 ## Architecture
@@ -41,7 +41,7 @@ npm start
 
 The first run prints a pairing code (or QR if `BOT_NUMBER` is empty). Later starts reconnect automatically.
 
-Run the test suite (**253 tests**):
+Run the test suite:
 
 ```bash
 npm test
@@ -83,13 +83,13 @@ Only run the bot in **one** place at a time. To start automatically on reboot, i
 
 Send `/help` in WhatsApp for the interactive category menu (lines formatted for phone screens):
 
-- `/help tools` — `/pdf`, `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/readqr`, `/transcribe`
-- `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/sound`, `/song`, `/flac`, `/alac`, `/kiss`, `/hug`, `/pat`
-- `/help fun` — `/quote`, `/ship`, `/couple`, `/lore`, `/top`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/ping`
-- `/help games` — `/hangman`, `/flag`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/rules`
+- `/help tools` — `/pdf`, `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/readqr`, `/transcribe`, `/tldr`
+- `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/sound`, `/song`, `/flac`, `/alac`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
+- `/help fun` — `/quote`, `/ship`, `/couple`, `/lore`, `/top`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/snipe`, `/ping`
+- `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/rules`
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
 - `/help poke` — `/poke`, `/poke team`, `/poke battle`, `/poke trade`
-- `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`
+- `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime GIF, `/remove` takes someone out of the group)
 - `/help owner` — `/register`, `/unregister`, `/registered`, `/update`, `/backup`, `/health`, `/newyear` *(owner only)*
 - `/help all` — prints every public category at once
 
@@ -121,7 +121,7 @@ See [.env.example](.env.example) for the full list:
 - **Opt-in groups:** the bot ignores groups until the owner sends `/register`, then welcomes the group with 5 starter commands. `/unregister` silences it and wipes that group's memory and activity stats.
 - **Permissions:** `/register @someone`, `/register @all`, or tagging with `everyone on` controls access. Group admins can always use moderation commands, `/language`, `/ai`, and `/recap` without being registered.
 - **AI toggle:** `/ai off` stops freeform AI chatting per group while keeping commands, games, and plain sticker requests working.
-- **Weeb mode:** `/register weebmode=on` enables reaction stickers from `data/weeb/` (`stickers.json` + `.webp` files, not committed) and anime GIF commands (`/kiss`, `/hug`, `/pat`, fetched from `nekos.best`).
+- **Weeb mode:** `/register weebmode=on` enables reaction stickers from `data/weeb/` (`stickers.json` + `.webp` files, not committed) and anime GIF commands (fetched from public sites like `otakugifs.xyz`, `gifukai.com` and `nekos.best`).
 - **Memory & data:** recent chat history lives in `data/memory.json` for 7 days (4 full exchanges + up to 20 shortened + optional non-private notes by Nemotron). Tag with `forget` to wipe it. View-once media is never read or forwarded.
 - **Secrets:** `data/session.db` grants full access to the WhatsApp account and `.env` stores API keys — never commit or share either.
 - **Third-party APIs:** `/readqr` sends the resized image to `api.qrserver.com` (avoid scanning secret/private QR codes). `/quote` uses Twemoji (CC-BY 4.0) and fonts in `fonts/` (SIL OFL). `/poke` and `/card` fetch metadata from PokéAPI and akabab's superhero-api for private fan use.
