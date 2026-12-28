@@ -47,6 +47,17 @@ export function createUsage({ store = openStore(path.join(DATA_DIR, 'usage.json'
       if (data.today.count >= (data.best?.count ?? 0)) data.best = { ...data.today }
       changed = true
     },
+    /** Commands from before they were counted, as far as other records still show them. Only added once. */
+    remember(past) {
+      if (data.before !== undefined) return
+      data.before = 0
+      for (const [name, count] of Object.entries(past)) {
+        const missing = Math.max(0, count - (data.commands[name] ?? 0))
+        if (missing) data.commands[name] = (data.commands[name] ?? 0) + missing
+        data.before += missing
+      }
+      changed = true
+    },
     /** Someone talking to the AI. */
     talked(ids) {
       met(ids)
@@ -63,7 +74,7 @@ export function createUsage({ store = openStore(path.join(DATA_DIR, 'usage.json'
     totals(others = []) {
       const commands = Object.entries(data.commands).sort(([, a], [, b]) => b - a)
       return {
-        since: data.since, users: countPeople([...data.users.map(({ ids }) => ids), ...others]),
+        since: data.since, before: data.before ?? 0, users: countPeople([...data.users.map(({ ids }) => ids), ...others]),
         commands: commands.reduce((sum, [, count]) => sum + count, 0), top: commands.slice(0, 3).map(([name, count]) => ({ name, count })),
         today: data.today?.day === dayOf(now()) ? data.today.count : 0, best: data.best ?? null,
         chats: data.chats, sent: data.sent, stickers: data.stickers, songs: (data.commands.song ?? 0) + (data.commands.flac ?? 0)

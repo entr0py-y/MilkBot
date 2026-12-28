@@ -528,7 +528,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     /** The whole bot in numbers. Anyone may see it, so there are no names of people or groups in it. */
     async globalstat() {
       if (!usage) return say(LINES.failed)
-      const played = stones?.totals() ?? { messages: 0, claims: 0, active: [] }, money = coins.totals()
+      const played = stones?.totals() ?? { claims: 0, active: [] }, money = coins.totals()
       const all = usage.totals([...played.active, ...money.active, ...poke?.players() ?? []])
       const rows = LINES.globalRows({ ...all, ...played, coins: money.coins, groups: state.groups?.().length ?? 0 })
       await send(await pictured({ text: LINES.globalStat(rows, all) }, chat.draw, { kind: 'sheet', ids: [chat.me?.[0]], names: [chat.botName ?? 'me'], title: 'global stats', rows: rows.slice(0, 6) }))

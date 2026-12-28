@@ -136,14 +136,17 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
         return { name: name || 'someone', ids, total, games }
       }).filter(({ total }) => total > 0).sort((a, b) => b.total - a.total).slice(0, limit)
     },
-    /** What everyone in every group did together, and the ids of whoever did more than write messages. No names. */
+    /** What everyone in every group did together, the ids of whoever did more than write messages, and how often commands must have run for that. No names. */
     totals() {
-      const counts = {}, active = []
+      const counts = {}, active = [], ran = {}
       for (const { ids, counts: own } of players) {
         for (const [what, amount] of Object.entries(own)) counts[what] = (counts[what] ?? 0) + amount
+        // Everyone in a race counts it, so whoever played the most says how often it ran at least. /bomb can also start without its command.
+        for (const [what, amount] of Object.entries(own)) if (what.startsWith('played:') && what !== 'played:bomb') ran[what.slice(7)] = Math.max(ran[what.slice(7)] ?? 0, amount)
         if (Object.keys(own).some(what => what !== 'messages')) active.push(ids)
       }
-      return { messages: counts.messages ?? 0, claims: counts.claims ?? 0, active }
+      const sum = (...names) => names.reduce((all, what) => all + (counts[what] ?? 0), 0)
+      return { claims: sum('claims'), active, ran: { ...ran, bet: sum('betsWon', 'betsLost'), rob: sum('robberies', 'robFails'), quote: sum('quotes') } }
     },
     save() { if (changed) { store.save(); changed = false } }
   }

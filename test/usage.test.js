@@ -40,6 +40,22 @@ test('usage is counted, kept over a restart, and today starts again every day', 
   assert.deepEqual([all.best, all.since], [{ day: '2026-12-28', count: 3 }, '2026-12-28'])
 })
 
+test('commands from before the counting come back from other records, once', () => {
+  const stones = createStones({ store: openStore(path.join(dir, 'past.json')) })
+  for (const [who, times] of [['a@lid', 3], ['b@lid', 2]]) for (let i = 0; i < times; i++) stones.mark('g', [who], who, 'played:flag')
+  for (const what of ['betsWon', 'betsLost', 'robFails', 'quotes', 'played:bomb']) stones.mark('g', ['a@lid'], 'a', what)
+  const { ran } = stones.totals()
+  assert.deepEqual(ran, { flag: 3, bet: 2, rob: 1, quote: 1 })
+  const file = path.join(dir, 'past-usage.json'), usage = createUsage({ store: openStore(file) })
+  usage.ran('flag', ['a@lid'])
+  usage.remember({ ...ran, daily: 4 })
+  usage.save()
+  const again = createUsage({ store: openStore(file) })
+  again.remember({ flag: 50 })
+  const all = again.totals()
+  assert.deepEqual([all.commands, all.before, all.today, all.best.count], [11, 10, 1, 1])
+})
+
 test('/globalstat adds everything up, names nobody, and only counts people who may use the bot', async () => {
   writeFileSync(path.join(dir, 'coins.json'), JSON.stringify({ everyone: [{ ids: ['a@lid'], coins: 1500, daily: '2026-12-01' }, { ids: ['victim@lid'], coins: 100, robbedAt: 5 }] }))
   const coins = createCoins(path.join(dir, 'coins.json')), stones = createStones({ store: openStore(path.join(dir, 'stones.json')) })
@@ -59,11 +75,16 @@ test('/globalstat adds everything up, names nobody, and only counts people who m
   await run('/ping')
   const { text } = await run('/globalstats')
   // me, a, p and the trainer. Not who was only robbed, only wrote, or isn't allowed.
-  for (const line of ['people used me: *4*', 'groups: *1*', 'commands run: *2*', 'messages seen: *1,234*', 'games to play: *12*', 'coins going around: *1,600*']) assert.ok(text.includes(line), `${line}\n${text}`)
-  assert.doesNotMatch(text, /Priya|Quiet|Secret|@|stickers/)
+  for (const line of ['people used me: *4*', 'groups: *1*', 'commands run: *2*', 'games to play: *12*', 'coins going around: *1,600*']) assert.ok(text.includes(line), `${line}\n${text}`)
+  assert.doesNotMatch(text, /Priya|Quiet|Secret|@|stickers|messages seen/)
 
-  const { image, caption } = await run('/globalstat', {}, async data => { drawn.push(data); return renderSheet({ ...data, name: data.names[0] }) })
+  for (const line of text.split('\n').slice(1, 6)) assert.match(line, /^\p{Extended_Pictographic}/u)
+
+  const getEmoji = process.env.SHOW ? undefined : async list => new Map(list.map(each => [each, '<circle cx="18" cy="18" r="18"/>']))
+  const { image, caption } = await run('/globalstat', {}, async data => { drawn.push(data); return renderSheet({ ...data, name: data.names[0], getEmoji }) })
   assert.ok(image.length > 1000)
+  // No emoji drawings, but still a picture.
+  assert.ok((await renderSheet({ ...drawn[0], name: 'Milk', getEmoji: async () => { throw new Error('offline') } })).length > 1000)
   assert.match(caption, /most used/)
   assert.deepEqual([drawn[0].ids, drawn[0].names, drawn[0].rows.length], [['bot@lid'], ['Milk'], 6])
   if (process.env.SHOW) writeFileSync(process.env.SHOW, image)

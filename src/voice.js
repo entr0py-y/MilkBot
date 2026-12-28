@@ -1212,15 +1212,16 @@ export const LINES = {
     who => `experts baffled by ${who}`
   ],
   /** The six most impressive ones first, because only those fit on the picture. Nothing that is still zero. */
-  globalRows: ({ users, groups, commands, messages, coins, sent, chats, stickers, songs, claims, today }) => [
-    ['people used me', users], ['groups', groups], ['commands run', commands], ['messages seen', messages], ['games to play', GAME_COUNT], ['coins going around', coins],
-    ['commands today', today], ['messages sent', sent], ['ai chats', chats], ['stickers sent', stickers], ['songs asked for', songs], ['heroes claimed', claims]
-  ].filter(([, value]) => value).map(([label, value]) => ({ label, value: value.toLocaleString('en-US') })),
-  globalStat: (rows, { top, best, since }) => [
-    '*🌍 GLOBAL STATS*', ...rows.map(({ label, value }) => `${label}: *${value}*`),
-    top.length && `\nmost used: ${top.map(({ name, count }) => `\`/${name}\` (${count.toLocaleString('en-US')})`).join(', ')}`,
-    best && `busiest day: ${day(`${best.day}T12:00`)}, ${best.count.toLocaleString('en-US')} commands`,
-    `> commands, ai chats and what i sent: since ${day(`${since}T12:00`)}`
+  globalRows: ({ users, groups, commands, coins, sent, chats, stickers, songs, claims, today }) => [
+    ['👥', 'people used me', users], ['🏠', 'groups', groups], ['⚡', 'commands run', commands], ['🎮', 'games to play', GAME_COUNT], ['🪙', 'coins going around', coins],
+    ['📅', 'commands today', today], ['📤', 'messages sent', sent], ['🤖', 'ai chats', chats], ['🎨', 'stickers sent', stickers], ['🎵', 'songs asked for', songs], ['🃏', 'heroes claimed', claims]
+  ].filter(([, , value]) => value).map(([emoji, label, value]) => ({ emoji, label, value: value.toLocaleString('en-US') })),
+  globalStat: (rows, { top, best, since, before }) => [
+    '*🌍 GLOBAL STATS*', ...rows.map(({ emoji, label, value }) => `${emoji} ${label}: *${value}*`),
+    top.length && `\n🔥 most used: ${top.map(({ name, count }) => `\`/${name}\` (${count.toLocaleString('en-US')})`).join(', ')}`,
+    best && `📈 busiest day: ${day(`${best.day}T12:00`)}, ${best.count.toLocaleString('en-US')} commands`,
+    `> commands, ai chats and what i sent: since ${day(`${since}T12:00`)}`,
+    before && `> plus ${before.toLocaleString('en-US')} older commands i could still trace. there were more`
   ].filter(Boolean).join('\n'),
   weekTitle: '*📅 THIS WEEK*',
   weekTalker: 'biggest yapper, messages',

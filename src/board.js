@@ -1,12 +1,14 @@
 import path from 'node:path'
 import sharp from 'sharp'
 import { shape } from './caption.js'
+import { createEmoji } from './emoji.js'
 import { paths, plain, shapeAll, widthOf } from './lettering.js'
 import { DEFS, EDGE, fitName, HEIGHT, inAnyFont, inOneLine, INK, loadFonts, polaroid, scraps, SOFT, strap, tape, WIDTH } from './profile.js'
 
 /** As many as fit on the paper. The text under the picture has everyone. */
 const ROWS = 6
 const CHIPS = ['#ffe777', '#a9dcff', '#ff9cc4', '#fffdf8', '#fffdf8', '#fffdf8']
+const drawEmoji = createEmoji()
 const HEART = 'M12 21C5 15 1 11.500 1 7.200 1 3.800 3.600 1.500 6.600 1.500 8.800 1.500 10.800 2.700 12 4.700 13.200 2.700 15.200 1.500 17.400 1.500 20.400 1.500 23 3.800 23 7.200 23 11.500 19 15 12 21z'
 
 /** A name in the letters the fonts know, without the ones that are only there to look fancy. */
@@ -179,14 +181,17 @@ ${tape(540, 60, '#ffe36b', 1.2)}
 </g>`)
 }
 
-/** One person's numbers: their photo, a heading, and `rows` of { label, value }. */
-export async function renderSheet({ title, name, rows, avatar = null }) {
+/** One person's numbers: their photo, a heading, and `rows` of { label, value, emoji }, where the emoji goes on the left. */
+export async function renderSheet({ title, name, rows, avatar = null, getEmoji = drawEmoji }) {
   const { bold: [bold], text } = loadFonts(), who = written(name)
-  const list = rows.slice(0, ROWS).map(({ label, value }, at) => {
+  const wanted = rows.slice(0, ROWS).flatMap(({ emoji }) => emoji ?? [])
+  // Without internet the numbers are still worth showing.
+  const drawings = wanted.length ? await getEmoji(wanted).catch(() => null) : null
+  const list = rows.slice(0, ROWS).map(({ label, value, emoji }, at) => {
     const top = 892 + at * 84, baseline = top + 56
     const number = shapeAll(String(value), bold), numberAt = WIDTH - EDGE - widthOf(number, 44)
     return `${at ? `<rect x="${EDGE}" y="${top - 1}" width="${WIDTH - 2 * EDGE}" height="2" fill="${INK}" fill-opacity="0.15"/>` : ''}
-${paths(shapeAll(label, text), EDGE, baseline, 38, SOFT)}${paths(number, numberAt, baseline + 2, 44, INK)}`
+${drawings ? `<g transform="translate(${EDGE} ${top + 19}) scale(1.28)">${drawings.get(emoji) ?? ''}</g>` : ''}${paths(shapeAll(label, text), EDGE + (drawings ? 66 : 0), baseline, 38, SOFT)}${paths(number, numberAt, baseline + 2, 44, INK)}`
   }).join('\n')
   return picture(`${await polaroid({ x: 350, y: 66, width: 380, height: 440, side: 338, turn: -4 }, { name: who, avatar, label: who }, '#a9e8b4')}
 ${scraps(fitName(title), 840)}
