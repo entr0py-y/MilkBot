@@ -13,6 +13,7 @@ import { formatSize, parseResize, resizeImage } from './tools.js'
 import { runGroups } from './groups.js'
 import { pokeCommands } from './poke.js'
 import { birthdayCommands } from './birthday.js'
+import { renderStrip, STRIP } from './board.js'
 import { marryCommands } from './marry.js'
 import { playCommands, personOf, runningGame } from './play.js'
 import { shopCommands } from './shop.js'
@@ -25,7 +26,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -202,6 +203,23 @@ export async function runCommand({ command: { name, word = name, args }, request
       const document = await makePdf(pictures.map(picture => () => load(picture)), name)
       if (!quoted) photos.used(chatId, person, pictures)
       await send({ document, fileName: `${name}.pdf`, mimetype: 'application/pdf', caption: LINES.pdfDone(pictures.length) })
+    },
+    /** The last photos someone sent, as a photo booth strip. */
+    async strip() {
+      const person = personOf(sender)
+      let pictures = photos.of(chatId, person, MAX_MINUTES).slice(-STRIP)
+      if (!pictures.length) pictures = attachments.filter(({ kind }) => kind === 'image').slice(0, 1)
+      if (!pictures.length) {
+        photos.collect(chatId, person)
+        return say(LINES.stripHow)
+      }
+      const loaded = []
+      for (const picture of pictures) loaded.push(await load(picture))
+      const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+      const image = await renderStrip({ photos: loaded, caption: args || date })
+      // They stay usable for a /pdf, the collecting is just over.
+      photos.used(chatId, person, [])
+      await send({ image })
     },
     /** Sends back a PDF with a new filename, without touching what's inside. */
     async rename() {

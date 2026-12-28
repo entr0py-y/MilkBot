@@ -24,7 +24,7 @@ import { fetchAnimeGif } from './anime.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 /** The commands that do something with a file. For all others it doesn't matter what they reply to. */
-const USES_FILES = new Set(['sticker', 'image', 'audio', 'pdf', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'steal'])
+const USES_FILES = new Set(['sticker', 'image', 'audio', 'pdf', 'strip', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'steal'])
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
 const STICKER_EVERY_MS = 5000

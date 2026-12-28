@@ -1108,3 +1108,14 @@ test('/bday saves a birthday, lists the next ones, and wishes only once', async 
     assert.equal(people.birthdayOf(['a@lid']), null)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('/strip turns the last photos into one picture, and leaves them for a /pdf', async () => {
+  const photo = await makeNoiseImage(600, 800), photos = createPhotos(), sent = []
+  const handle = createBot({ gemini: {}, state: { isOpen: () => true }, photos })
+  const run = async () => { sent.length = 0; await handle({ chatId: 's', chat: { isGroup: true }, request: { prompt: '/strip', command: readCommand('/strip'), isOwner: true, sender: ['a@lid'], quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async ({ data }) => data }); return sent[0] }
+  assert.equal((await run()).text, LINES.stripHow)
+  for (let n = 0; n < 6; n++) photos.add('s', 'a@lid', { kind: 'image', data: photo, bytes: photo.length }, `p${n}`)
+  const { width, height } = await sharp((await run()).image).metadata()
+  assert.deepEqual([width, height], [1080, 1440])
+  assert.equal(photos.of('s', 'a@lid').length, 6)
+})

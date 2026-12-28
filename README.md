@@ -83,7 +83,7 @@ Only run the bot in **one** place at a time. To start automatically on reboot, i
 
 Send `/help` in WhatsApp for the interactive category menu (lines formatted for phone screens):
 
-- `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`
+- `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/strip`, `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`
 - `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/sound`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
 - `/help fun` — `/quote`, `/ship`, `/lore`, `/top`, `/week`, `/bday`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/ping`
 - `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest`, `/math`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/shop`, `/rules`

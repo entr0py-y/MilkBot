@@ -2,7 +2,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { shape } from './caption.js'
 import { paths, plain, shapeAll, widthOf } from './lettering.js'
-import { DEFS, EDGE, fitName, HEIGHT, inAnyFont, inOneLine, INK, loadFonts, polaroid, scraps, SOFT, strap, WIDTH } from './profile.js'
+import { DEFS, EDGE, fitName, HEIGHT, inAnyFont, inOneLine, INK, loadFonts, polaroid, scraps, SOFT, strap, tape, WIDTH } from './profile.js'
 
 /** As many as fit on the paper. The text under the picture has everyone. */
 const ROWS = 6
@@ -78,6 +78,26 @@ ${paths(shapeAll(title, text), EDGE, top + 36, 32, SOFT)}${paths(who, EDGE, top 
 ${await polaroid({ x: 350, y: 66, width: 380, height: 440, side: 338, turn: -4 }, { name: first, avatar, label: first }, '#8fd3ff')}
 ${scraps(fitName('this week'), 840)}
 ${list}`)
+}
+
+/** As many photos as a strip holds. */
+export const STRIP = 4
+
+/** A photo booth strip taped to the cloth: up to four photos under each other, with a line at the bottom. */
+export async function renderStrip({ photos, caption = '' }) {
+  const faces = []
+  // One after the other, because four big photos at once are a lot for a phone.
+  for (const photo of photos.slice(0, STRIP)) faces.push(await sharp(photo).rotate().resize(470, 296, { fit: 'cover', position: 'attention' }).flatten({ background: '#fff' }).jpeg({ quality: 88 }).toBuffer())
+  const height = 24 + faces.length * 314 + 112, x = 285, y = Math.round((HEIGHT - height) / 2) + 10
+  const words = caption && inOneLine(plain(caption.normalize('NFKC')), 44, 470)
+  return picture(`
+<g transform="rotate(-2 540 ${y + height / 2})">
+<rect x="${x + 8}" y="${y + 22}" width="494" height="${height - 8}" fill="${INK}" fill-opacity="0.4" filter="url(#soft)"/>
+<rect x="${x}" y="${y}" width="510" height="${height}" rx="4" fill="#fffdfb"/>
+${faces.map((face, at) => `<image x="${x + 20}" y="${y + 20 + at * 314}" width="470" height="296" xlink:href="data:image/jpeg;base64,${face.toString('base64')}"/>`).join('')}
+${words ? paths(words, 540 - widthOf(words, 44) / 2, y + height - 40, 44, INK) : ''}
+${tape(540, y, '#ffe36b', 1)}
+</g>`)
 }
 
 /** The message with a picture in front, and its text under it. Without one, the text goes alone, as it always did. */

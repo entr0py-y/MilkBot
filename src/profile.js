@@ -79,7 +79,7 @@ export function scraps({ size, lines }, bottom) {
 }
 
 /** Striped tape with zigzag ends, centred on x, y. */
-function tape(x, y, colour, scale) {
+export function tape(x, y, colour, scale) {
   const teeth = [0, 1, 2, 3, 4, 5, 6]
   const ends = [...teeth.map(i => `${i % 2 ? 6 : 0} ${i * 9}`), ...teeth.toReversed().map(i => `${i % 2 ? 160 : 166} ${i * 9}`)].join('L')
   return `<g transform="translate(${x} ${y}) scale(${scale}) rotate(-3) translate(-83 -27)"><path d="M${ends}z" fill="${colour}" fill-opacity="0.92"/><path d="M${ends}z" fill="url(#stripes)"/></g>`

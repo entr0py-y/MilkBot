@@ -97,6 +97,10 @@ const HELP_PAGES = {
 \`/pdf3\`
   only photos from the last 3 minutes.
   any number works, up to 60
+\`/strip\`
+  your last 4 photos as a booth strip
+\`/strip beach day\`
+  same, with your own words on it
 \`/rename new name\`
   reply to a pdf to change its name
 \`/compress\`
@@ -524,6 +528,7 @@ export const LINES = {
   pdfDone: pages => pages === 1 ? '1 page' : `${pages} pages. count them before you submit`,
   pdfNone: minutes => `no photos from you in the last ${minutes === 1 ? 'minute' : `${minutes} minutes`}`,
   pdfCancelled: 'ok, forgot those photos',
+  stripHow: 'send me up to 4 photos, then /strip again',
   renameHow: 'reply to a pdf with /rename new name',
   renameName: 'give it a name, like /rename physics notes',
   compressHow: 'reply to a pdf or photo with /compress',
