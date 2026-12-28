@@ -1,10 +1,13 @@
 import { config } from './config.js'
-import { wordsOf } from './songs.js'
+import { isVariant, wordsOf } from './songs.js'
 
 const TIMEOUT = 25_000
+const STALL_MS = 25_000
+const DOWNLOAD_MS = 120_000
 const MAX_BYTES = 80_000_000
 const QUALITY = 'lossless'
 const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal)$|^(127|10|0)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^\[?::1\]?$|^\[?f[cd]/i
+const LYRIC_TAG = /\b(?:lyrics?|lyric video)\b/i
 
 /** A failure that says what a person can do about it. `queued` means the source is still fetching the song. */
 export class AddonError extends Error {
@@ -83,16 +86,28 @@ export async function streamAddon(root, id, quality = QUALITY) {
   }
 }
 
-/** Which of the source's songs is this one. Every word of the name has to be there; the singer and the length break ties. */
-export function pickTrack(tracks, { title = '', artist = '', seconds = 0 }) {
+/** Matching recordings from a source, best first. Every word of the name has to be there; singer, version and length rank the rest. */
+export function rankTracks(tracks, { title = '', artist = '', seconds = 0 }) {
   const name = wordsOf(title || '')
-  if (!name.length) return null
+  if (!name.length) return []
+  const artistWords = wordsOf(artist)
   const scored = tracks.map(track => {
     const words = new Set(wordsOf(`${track.title} ${track.artist}`))
+    const fits = name.every(word => words.has(word))
     const drift = seconds && track.seconds ? Math.abs(track.seconds - seconds) : 0
-    return { track, fits: name.every(word => words.has(word)), score: wordsOf(artist).filter(word => words.has(word)).length - (drift > 8 ? 3 : 0) }
+    const variant = isVariant(track.title, title) || (LYRIC_TAG.test(track.title) && !LYRIC_TAG.test(title))
+    const score = artistWords.filter(word => words.has(word)).length
+      - (variant ? 4 : 0)
+      - (seconds && !track.seconds ? 2 : 0)
+      - (drift > 8 ? 1 : 0)
+    return { track, fits, score, drift }
   }).filter(({ fits }) => fits)
-  return scored.toSorted((a, b) => b.score - a.score)[0]?.track ?? null
+  return scored.toSorted((a, b) => b.score - a.score || a.drift - b.drift).map(({ track }) => track)
+}
+
+/** Which of the source's songs is this one. */
+export function pickTrack(tracks, meta) {
+  return rankTracks(tracks, meta)[0] ?? null
 }
 
 /** What the bytes really are, whatever the source called them. */
@@ -104,67 +119,114 @@ export function formatOf(data) {
   return 'bin'
 }
 
-/** The whole file behind a signed link. It can't point anywhere private. */
-export async function fetchAudio(url) {
+/** The whole file behind a signed link. It can't point anywhere private, and aborts quickly if a stream stalls. */
+export async function fetchAudio(url, { fetchImpl = fetch, stallMs = STALL_MS, totalMs = DOWNLOAD_MS } = {}) {
   let target
   try { target = new URL(url) } catch { throw new AddonError('The source gave an invalid link.') }
   if (target.protocol !== 'https:' || PRIVATE_HOST.test(target.hostname)) throw new AddonError('The source gave an unsafe link.')
-  const response = await fetch(target, {
-    signal: AbortSignal.timeout(120_000),
-    redirect: 'follow',
-    headers: { accept: '*/*', 'user-agent': 'MilkBot' }
-  })
-  if (!response.ok) throw new AddonError(`The file could not be downloaded (${response.status}).`, { status: response.status })
-  if (PRIVATE_HOST.test(new URL(response.url).hostname)) throw new AddonError('The source gave an unsafe link.')
-  const length = Number(response.headers.get('content-length') ?? 0)
-  if (length > MAX_BYTES) throw new AddonError('That file is too big to send.', { status: 413 })
-  const chunks = []
-  let size = 0
-  for await (const chunk of response.body) {
-    size += chunk.length
-    if (size > MAX_BYTES) throw new AddonError('That file is too big to send.', { status: 413 })
-    chunks.push(chunk)
+
+  const controller = new AbortController()
+  let timedOut = false
+  let stallTimer
+  const armStall = () => {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => { timedOut = true; controller.abort() }, stallMs)
   }
-  const data = Buffer.concat(chunks)
-  if (data.length < 1024) throw new AddonError('The source sent an empty file.')
-  return { data, format: formatOf(data), bytes: data.length }
+  const totalTimer = setTimeout(() => { timedOut = true; controller.abort() }, totalMs)
+  armStall()
+
+  try {
+    const response = await fetchImpl(target, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: { accept: '*/*', 'user-agent': 'MilkBot' }
+    })
+    if (!response.ok) throw new AddonError(`The file could not be downloaded (${response.status}).`, { status: response.status })
+    if (PRIVATE_HOST.test(new URL(response.url).hostname)) throw new AddonError('The source gave an unsafe link.')
+    const length = Number(response.headers.get('content-length') ?? 0)
+    if (length > MAX_BYTES) throw new AddonError('That file is too big to send.', { status: 413 })
+    const chunks = []
+    let size = 0
+    for await (const chunk of response.body) {
+      armStall()
+      size += chunk.length
+      if (size > MAX_BYTES) throw new AddonError('That file is too big to send.', { status: 413 })
+      chunks.push(chunk)
+    }
+    const data = Buffer.concat(chunks)
+    if (data.length < 1024) throw new AddonError('The source sent an empty file.')
+    return { data, format: formatOf(data), bytes: data.length }
+  } catch (error) {
+    if (timedOut || error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new AddonError('The lossless source timed out while downloading this song.', { status: 504 })
+    }
+    throw error
+  } finally {
+    clearTimeout(stallTimer)
+    clearTimeout(totalTimer)
+  }
+}
+
+/** Downloads one track id, retrying once if a signed stream stalls or intermittently rejects with 403/5xx. */
+async function pullStream(root, id, { stream = streamAddon, fetchFile = fetchAudio } = {}) {
+  let info = await stream(root, id)
+  if (info.encrypted) throw new AddonError('The source only has a segmented stream for this song.')
+  try {
+    return { info, file: await fetchFile(info.url) }
+  } catch (error) {
+    if (![403, 502, 503, 504].includes(error.status)) throw error
+    if (error.status === 403) {
+      info = await stream(root, id)
+      if (info.encrypted) throw new AddonError('The source only has a segmented stream for this song.')
+    }
+    return { info, file: await fetchFile(info.url) }
+  }
 }
 
 /**
  * The best file for a song from the configured sources: { data, format, bytes, sampleRate, bitDepth, addon }.
  * Each source is asked for the song by its own id first, then by its name.
  */
-export async function fetchAddonTrack({ videoId = '', query = '', title = '', artist = '', seconds = 0 }, roots = addonRoots()) {
+export async function fetchAddonTrack({ videoId = '', query = '', title = '', artist = '', seconds = 0 }, roots = addonRoots(), deps = {}) {
   if (!roots.length) throw new AddonError('No lossless source is set up. Add a link to FLAC_ADDONS.')
+  const { search = searchAddon, stream = streamAddon, fetchFile = fetchAudio } = deps
   const problems = []
   for (const root of roots) {
+    const tried = new Set()
+    const attempt = async (id, found = null) => {
+      tried.add(id)
+      const { info, file } = await pullStream(root, id, { stream, fetchFile })
+      return { ...file, sampleRate: info.sampleRate, bitDepth: info.bitDepth, addon: root, found }
+    }
     try {
-      let match = null
-      let stream
       if (videoId) {
-        try { stream = await streamAddon(root, videoId) } catch (error) {
-          if (error.retired || error.status === 413) throw error
+        try { return await attempt(videoId) } catch (error) {
+          if (error.retired || error.status === 413 || error.status === 429) throw error
           problems.push(error)
         }
       }
-      if (!stream) {
-        const text = `${title || query} ${artist}`.trim() || query
-        if (!text) throw new AddonError('The source cannot look up that link.')
-        const tracks = await searchAddon(root, text)
-        match = pickTrack(tracks, { title: title || query, artist, seconds })
-        if (!match) throw problems.at(-1) ?? new AddonError('The source does not have this song.')
-        stream = await streamAddon(root, match.id)
+      const text = `${title || query} ${artist}`.trim() || query
+      if (!text) throw new AddonError('The source cannot look up that link.')
+      const tracks = await search(root, text)
+      const candidates = rankTracks(tracks, { title: title || query, artist, seconds }).filter(track => !tried.has(track.id))
+      if (!candidates.length && problems.length) continue
+      if (!candidates.length) throw new AddonError('The source does not have this song.')
+      for (const match of candidates.slice(0, 2)) {
+        try { return await attempt(match.id, match) } catch (error) {
+          if (error.retired || error.status === 413 || error.status === 429) throw error
+          problems.push(error)
+        }
       }
-      if (stream.encrypted) throw new AddonError('The source only has a segmented stream for this song.')
-      const file = await fetchAudio(stream.url)
-      return { ...file, sampleRate: stream.sampleRate, bitDepth: stream.bitDepth, addon: root, found: match }
     } catch (error) {
       if (!problems.includes(error)) problems.push(error)
     }
   }
-  const queued = problems.some(error => error.queued)
   const retired = problems.find(error => error.retired)
   const big = problems.find(error => error.status === 413)
-  const reason = retired?.message ?? big?.message ?? problems.find(error => !error.queued)?.message
-  throw new AddonError(reason || 'The lossless source is still fetching this song.', { queued, retired: Boolean(retired), status: big ? 413 : 0 })
+  const quota = problems.find(error => error.status === 429)
+  const queued = !retired && !big && !quota && problems.some(error => error.queued)
+  const reason = retired?.message ?? big?.message ?? quota?.message ?? problems.find(error => !error.queued)?.message
+  throw new AddonError(reason || 'The lossless source is still fetching this song.', {
+    queued, retired: Boolean(retired), status: big ? 413 : quota ? 429 : 0
+  })
 }

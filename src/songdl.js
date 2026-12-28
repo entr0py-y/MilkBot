@@ -208,7 +208,10 @@ export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonT
   if (source.format !== 'flac') {
     return { data: source.data, ext: 'm4a', mimetype: 'audio/mp4', bytes: source.bytes, ...meta, seconds, label: 'AAC', source: 'lossless' }
   }
-  const data = tagsFit(header?.tags, meta) ? source.data : await tagFlac(source.data, meta)
+  const data = tagsFit(header?.tags, meta)
+    ? source.data
+    : await tagFlac(source.data, meta).catch(() => { throw new SongError('The source sent a damaged FLAC file.') })
+  if (data.length > MAX_BYTES) throw new SongError('That song is too big to send.', { tooBig: true })
   if (!source.fromCache || data !== source.data) await remember(track.videoId, { ...source, data })
   const depth = heard.bits || source.bitDepth, rate = heard.sampleRate || source.sampleRate
   const quality = [depth && `${depth}-bit`, rate && `${Math.round(rate / 100) / 10} kHz`].filter(Boolean).join('/')

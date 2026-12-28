@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
-import { addonRoots, AddonError, formatOf, normalizeRoot, pickTrack } from '../src/addons.js'
+import { addonRoots, AddonError, fetchAddonTrack, fetchAudio, formatOf, normalizeRoot, pickTrack } from '../src/addons.js'
 import { readCommand, runCommand } from '../src/commands.js'
 import { clock, downloadTrack, songFileName, SongError, youtubeId } from '../src/songdl.js'
 import { LINES } from '../src/voice.js'
@@ -40,6 +40,13 @@ test('the source\'s own search picks the right recording', () => {
   assert.equal(pickTrack(tracks, { title: 'Kesariya', artist: 'Arijit Singh', seconds: 269 }).title, 'Kesariya (From "Brahmastra")')
   // A song the source doesn't have is no match at all.
   assert.equal(pickTrack(tracks, { title: 'Tum Hi Ho', artist: 'Arijit Singh', seconds: 260 }), null)
+
+  // A lyrics upload with missing duration must not beat the real artist recording even if durations drift slightly.
+  const shapeTracks = [
+    { id: 'fake', title: 'Ed Sheeran - Shape of you (Lyrics)', artist: 'Deep Ocean', seconds: 0 },
+    { id: 'real', title: 'Shape of You', artist: 'Ed Sheeran', seconds: 264 }
+  ]
+  assert.equal(pickTrack(shapeTracks, { title: 'Shape of You', artist: 'Ed Sheeran', seconds: 234 }).id, 'real')
 })
 
 test('the bytes say what they are, whatever the source called them', () => {
@@ -147,4 +154,74 @@ test('a retired link and a queued song are told apart', async () => {
   assert.equal(retired.retired, true)
   assert.equal(queued.queued, true)
   assert.equal(queued.retired, false)
+})
+
+test('fetchAudio aborts stalled streams promptly with a clean timeout error', async () => {
+  const stalled = async (_url, { signal }) => ({
+    ok: true,
+    url: 'https://cdn.example/song.flac',
+    headers: new Headers(),
+    body: {
+      [Symbol.asyncIterator]: () => ({
+        next: () => new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      })
+    }
+  })
+  await assert.rejects(
+    () => fetchAudio('https://cdn.example/song.flac', { fetchImpl: stalled, stallMs: 30, totalMs: 500 }),
+    error => error instanceof AddonError && error.status === 504 && /timed out/i.test(error.message)
+  )
+})
+
+test('fetchAddonTrack skips duplicate id lookups, retries transient 403s, and tries alternate recordings', async () => {
+  const flac = Buffer.concat([Buffer.from('fLaC'), Buffer.alloc(2048)])
+  const streamCalls = []
+  const fileCalls = []
+
+  // First ID is queued, search returns the same ID plus an alternate cached ID whose signed link 403s once then succeeds.
+  const out = await fetchAddonTrack(
+    { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 },
+    ['https://addon.example/k1'],
+    {
+      stream: async (_root, id) => {
+        streamCalls.push(id)
+        if (id === 'vid1') throw new AddonError('This track is not in the Muzo catalog yet; it has been queued.', { queued: true, status: 404 })
+        return { url: `https://cdn.example/${id}-${streamCalls.length}.flac`, sampleRate: 48000, bitDepth: 24, encrypted: false }
+      },
+      search: async () => [
+        { id: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 },
+        { id: 'vid2', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }
+      ],
+      fetchFile: async url => {
+        fileCalls.push(url)
+        if (fileCalls.length === 1) throw new AddonError('The file could not be downloaded (403).', { status: 403 })
+        return { data: flac, format: 'flac', bytes: flac.length }
+      }
+    }
+  )
+  assert.deepEqual(streamCalls, ['vid1', 'vid2', 'vid2'])
+  assert.equal(out.format, 'flac')
+  assert.equal(out.found.id, 'vid2')
+
+  // Quota exhaustion (429) must not be masked by an earlier queued error or trigger a duplicate search.
+  const quotaCalls = []
+  await assert.rejects(
+    () => fetchAddonTrack(
+      { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 },
+      ['https://addon.example/k1', 'https://addon.example/k2'],
+      {
+        stream: async (root, id) => {
+          quotaCalls.push([root, id])
+          if (root.endsWith('k1')) throw new AddonError('queued', { queued: true, status: 404 })
+          throw new AddonError('Muzo Data daily quota used up; it resets at 00:00 UTC.', { status: 429 })
+        },
+        search: async () => [{ id: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }],
+        fetchFile: async () => { throw new Error('unexpected') }
+      }
+    ),
+    error => error instanceof AddonError && error.status === 429 && !error.queued && /daily quota/i.test(error.message)
+  )
+  assert.deepEqual(quotaCalls, [['https://addon.example/k1', 'vid1'], ['https://addon.example/k2', 'vid1']])
 })
