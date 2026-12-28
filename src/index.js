@@ -21,6 +21,7 @@ import { createFuse } from './fuse.js'
 import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
 import { createHealth, freeSpace, inGigabytes, inTime, LOW_SPACE } from './health.js'
+import { cleanUp, isCleaningTime } from './cleanup.js'
 import { createLimit } from './limit.js'
 import { createLore } from './lore.js'
 import { createMemory } from './memory.js'
@@ -435,6 +436,16 @@ async function routine() {
   }
 }
 setInterval(routine, 60_000).unref()
+
+/** Every night at 12 am: leftover temp folders from downloads go, and big logs get cut down. */
+let cleanedOn = ''
+async function cleanNightly() {
+  if (!isCleaningTime(Date.now(), cleanedOn)) return
+  cleanedOn = new Date().toDateString()
+  const { removed, freed } = await cleanUp({ data: DATA_DIR })
+  if (removed) console.log(`Nightly clean: removed ${removed}, freed ${(freed / 1e6).toFixed(1)} mb`)
+}
+setInterval(() => cleanNightly().catch(error => console.error('Nightly clean failed:', error.message)), 60_000).unref()
 
 /** A full phone can't save anything any more, so the owner hears about it before that. */
 async function checkSpace() {
