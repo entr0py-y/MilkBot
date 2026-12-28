@@ -131,6 +131,10 @@ const HELP_PAGES = {
   reply to a video to get its sound
 \`/sound vine boom\`
   sends a meme sound effect
+\`/song kesariya\`
+  the whole song as an mp3
+\`/flac kesariya\`
+  the same song in flac, when a source has it
 \`/kiss @someone\`
   anime kiss sticker (weeb mode only)
 \`/hug @someone\`
@@ -1003,6 +1007,18 @@ export const LINES = {
   pokeGaveUp: lost => `you gave up and ran back to town, and lost $${lost} on the way`,
   pokeFirst: 'this one first. /poke quit gives up',
   fullSong: (title, link) => `*${title.replace(/[*_~`]/g, '')}*\nwhole song: ${link}`,
+  songHow: 'which song. `/song kesariya arijit singh`, or `/song` with a youtube link',
+  songGetting: title => title ? `getting *${title.replace(/[*_~`]/g, '')}*…` : 'getting the song…',
+  songDone: parts => parts.filter(Boolean).join(' · '),
+  flacHow: 'which song in flac. `/flac kesariya arijit singh`, or `/flac` with a youtube link',
+  flacGetting: title => title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…',
+  flacQueued: 'the lossless source is still fetching this one. try again in a few minutes, or `/song` for the mp3 now',
+  flacMissing: 'no flac for this one. `/song` gets the mp3',
+  flacUnset: 'no lossless source is set up yet. put a neptune add link in `FLAC_ADDONS`',
+  flacRetired: 'that lossless link was retired. make a fresh one on the site and put it in `FLAC_ADDONS`',
+  flacAac: 'the source only had aac, so this one is m4a and not flac',
+  flacTooBig: size => `this flac is ${size}, too big to send. \`/song\` gets a smaller mp3`,
+  songTooBig: size => `that file is ${size}, too big to send. try a shorter one`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
   coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,
   coinsNobody: "they're not in this group",

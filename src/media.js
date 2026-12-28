@@ -131,6 +131,40 @@ async function bitsOf(audio) {
   }
 }
 
+const tagsOf = ({ title, artist, album }) => Object.entries({ title, artist, album })
+  .filter(([, value]) => value).flatMap(([key, value]) => ['-metadata', `${key}=${value}`])
+
+/** A song as a 320 kbps MP3, with the name on it. */
+export async function toMp3(audio, meta = {}) {
+  return ffmpeg(audio, ['-vn', '-map_metadata', '-1', ...tagsOf(meta), '-c:a', 'libmp3lame', '-b:a', '320k', '-id3v2_version', '3'], 'mp3', [], 120_000)
+}
+
+/** A FLAC with its name on it. The audio is copied, never re-encoded. */
+export async function tagFlac(audio, meta = {}) {
+  return ffmpeg(audio, ['-map_metadata', '-1', ...tagsOf(meta), '-c:a', 'copy'], 'flac', [], 120_000)
+}
+
+/** What a recording really is: { codec, seconds, sampleRate, bits }, or nulls when it can't be read. */
+export async function probeAudio(audio) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
+  try {
+    const source = path.join(dir, 'in')
+    await writeFile(source, audio)
+    const { stdout } = await run('ffprobe', ['-v', 'error', ...SAFE_INPUT, '-show_entries', 'format=duration', '-show_entries', 'stream=codec_name,sample_rate,bits_per_raw_sample,bits_per_sample', '-of', 'json', source], { timeout: 30_000 })
+    const info = JSON.parse(stdout), stream = info.streams?.[0] ?? {}
+    return {
+      codec: String(stream.codec_name ?? ''),
+      seconds: Number(info.format?.duration) || 0,
+      sampleRate: Number(stream.sample_rate) || 0,
+      bits: Number(stream.bits_per_raw_sample || stream.bits_per_sample) || 0
+    }
+  } catch {
+    return { codec: '', seconds: 0, sampleRate: 0, bits: 0 }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 /** A still JPEG the model can look at. Animated stickers give their first frame. */
 export const toModelImage = image =>
   sharp(image).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })

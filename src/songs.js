@@ -17,8 +17,8 @@ export const wordsOf = text => text.normalize('NFKD').toLowerCase().replace(/[\u
 /** What stands next to a name: "(Live)", "[Remix]" and " - Acoustic". */
 const ASIDE = /\(.*?\)|\[.*?\]|\s[-–|]\s.*$/g
 /** "Kesariya (From "Brahmastra")" is just "Kesariya". */
-const short = title => { const name = title.replace(ASIDE, ' ').replace(/[()[\]]/g, ' ').replace(/\s+/g, ' ').trim(); return wordsOf(name).length ? name : title }
-const core = title => wordsOf(short(title))
+export const shortTitle = title => { const name = title.replace(ASIDE, ' ').replace(/[()[\]]/g, ' ').replace(/\s+/g, ' ').trim(); return wordsOf(name).length ? name : title }
+const core = title => wordsOf(shortTitle(title))
 export { core as coreOf }
 
 /** Versions nobody means unless they say so. The second kind only counts next to the name, because "Piano Man" and "Cover Me Up" are songs. */
@@ -98,7 +98,15 @@ export function identify(query, music, videos) {
     const [famous] = songs.filter(({ title }) => core(title).join(' ') === name.join(' ')).sort((a, b) => heard(b) - heard(a))
     if (heard(famous) >= heard(song) * FAMOUS) song = famous
   }
-  return { ...song, by: song.artist, name: `${short(song.title)} by ${song.artist}` }
+  return { ...song, by: song.artist, name: `${shortTitle(song.title)} by ${song.artist}` }
+}
+
+/** The one song someone means, or null. It only searches; nothing is downloaded. */
+export async function findOne(query, { music = searchMusic, videos = searchVideos } = {}) {
+  if (!wordsOf(query).length) return null
+  const [songs, watched] = await Promise.allSettled([music(query), videos(query)])
+  for (const { reason } of [songs, watched]) if (reason) console.error('Song search:', reason.message)
+  return identify(query, songs.value, watched.value)
 }
 
 /** The preview that belongs to a song, or null. It has to have the same name and be by one of the same artists, or from the same film. */

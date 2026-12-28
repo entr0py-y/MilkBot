@@ -11,6 +11,7 @@ Tag the bot in a registered group or message it in DM to chat, build and compres
 | **Multi-model AI** | Primary/backup failover (Gemini → NVIDIA) with tool calling, per-model rate-limit cooldowns, sliding-window chat memory with background user-note summarization, prompt-leak guards, and per-group `/ai on` / `/ai off` toggle. |
 | **PDF & Image Tools** | Pure-JS photo-to-PDF generator (`/pdf`), lossless filename editor (`/rename`), embedded-JPEG PDF compressor with `xref` rebuilding (`/compress`), byte-budget image resizer (`/resize 200kb`, `800x600`), OCR (`/ocr`), QR generate/read (`/qr`, `/readqr`), and voice-note transcription (`/transcribe`). |
 | **Media & Stickers** | Photo/GIF/video → WebP stickers with optional captions & audio (`/sticker`), sticker → image (`/image`), link downloads (`/download`), video → audio (`/audio`), meme sounds (`/sound`), repacked stickers (`/steal`), and 12 anime reaction GIFs (`/hug`, `/slap`, `/kick`, ... in weeb mode). |
+| **Songs** | `/song` downloads the whole song as a 320 kbps MP3, `/flac` fetches the verified FLAC from NepTune-style add-ons first and falls back to YouTube, and `/sound` keeps giving 10-second clips and meme effects. |
 | **Games & Economy** | One game at a time per group (`/cancel` ends it): `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest` and `/math` (races people join with a reaction), `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 36 achievements (`/stones`), an all-game leaderboard (`/wins`), and per-group play coins (`/daily`, `/bet`, `/rob`, `/rich`). |
 | **Group & Moderation** | Admin-only `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language` (`english` / `hinglish`), `/welcome`, `/poll`, `/afk`, `/lore`, `/quote`, `/top`, and Sunday 8 PM `/recap`. |
 | **Reliability & Safety** | Atomic JSON storage with daily backups and corruption recovery, global outbound send pacing to reduce ban risk, owner error DMs + `/health`, safe `ffmpeg` format/protocol whitelists, URL host allowlists, and a self-updating GitHub launcher with automatic crash rollback. |
@@ -84,7 +85,7 @@ Only run the bot in **one** place at a time. To start automatically on reboot, i
 Send `/help` in WhatsApp for the interactive category menu (lines formatted for phone screens):
 
 - `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/strip`, `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`
-- `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/sound`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
+- `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/song`, `/flac`, `/sound`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
 - `/help fun` — `/quote`, `/ship`, `/lore`, `/top`, `/week`, `/bday`, `/wanted`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/ping`
 - `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest`, `/math`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/give`, `/stats`, `/shame`, `/shop`, `/rules`
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
@@ -112,7 +113,8 @@ See [.env.example](.env.example) for the full list:
 | `BOT_NUMBER` | Bot phone number (country code + digits) for pairing-code login. |
 | `OWNER_NUMBER` | Owner phone number (country code + digits) with full admin access. |
 | `GOOGLE_SEARCH` | `on` enables web search for Gemini (needs a paid key). |
-| `SONGS` | `on` lets people ask for songs in chat (off by default, replies *in development 🚧*). |
+| `SONGS` | `off` turns songs off everywhere (`/song`, `/flac`, and the AI's song tool). On by default. |
+| `FLAC_ADDONS` | NepTune-style audio sources for `/flac`, comma or newline separated, e.g. `https://host/key`. Each link is personal and quota-limited. |
 | `MUSIC_COUNTRY` | Apple Music catalogue country code (default: `IN`). |
 | `STICKER_PACK` / `STICKER_MAKER` | EXIF pack and maker metadata on stickers. |
 
@@ -125,5 +127,5 @@ See [.env.example](.env.example) for the full list:
 - **Memory & data:** recent chat history lives in `data/memory.json` for 7 days (4 full exchanges + up to 20 shortened + optional non-private notes by Nemotron). Tag with `forget` to wipe it. View-once media is never read or forwarded.
 - **Secrets:** `data/session.db` grants full access to the WhatsApp account and `.env` stores API keys — never commit or share either.
 - **Third-party APIs:** `/quote` uses Twemoji (CC-BY 4.0) and fonts in `fonts/` (SIL OFL). `/poke` and `/card` fetch metadata from PokéAPI and akabab's superhero-api for private fan use.
-- **Song features:** when `SONGS=on`, a song asked for in chat gets Apple's 30s preview + a YouTube link (never rips copyrighted audio).
+- **Songs:** `/song` reads the song from a YouTube Music search (the right recording, not a cover or lofi edit), then saves the full track — from a lossless source when `FLAC_ADDONS` has one, otherwise with `yt-dlp` — and sends it as an MP3. `/flac` sends the source's own FLAC, tags kept, 24-bit and 48 kHz where the file really is. The sources cache only part of the catalogue: when a song is not there yet they say it is queued, and the same request works later. `yt-dlp` gets blocked on some networks and needs keeping up to date (`pip install -U yt-dlp`).
 - **Rate limiting:** Baileys is an unofficial WhatsApp Web client. To reduce restriction risk, `src/pace.js` paces outbound messages (~1.5s apart after short bursts, ~720/hour cap) and pauses cold DMs if WhatsApp warns the number.

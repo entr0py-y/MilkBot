@@ -20,11 +20,12 @@ import { shopCommands } from './shop.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { isAudioDocument, toModelImage, toOpus, toPicture } from './media.js'
 import { isVariant } from './songs.js'
+import { clock, downloadTrack, songFileName, SongError } from './songdl.js'
 import { suggest } from './suggest.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
-  s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound',
+  s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
   wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', shame: 'shame', wanted: 'wanted', paper: 'paper', news: 'paper', newspaper: 'paper', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
@@ -97,6 +98,17 @@ export function suggestionsFor({ word, args }, isOwner) {
 /** What to say about an error. The ones written for people have no technical details in them, and anything else gets a plain answer. */
 export const inWords = ({ message }) => /^(?:That|Sound search|The downloader) [^/\\]{5,130}\.$/.test(message) ? message.replace(/ Ask for .*$/, '').toLowerCase() : LINES.failed
 
+/** The first letter down, like the rest of what the bot says. */
+const lowerFirst = text => String(text).replace(/^(\p{Lu})/u, letter => letter.toLowerCase())
+const inOwnWords = ({ message }) => lowerFirst(message)
+
+/** The name of a song and what it is, over the file. */
+const songCaption = (song, note = '') => [
+  `*${String(song.title || 'song').replace(/[*_~`]/g, '')}*`,
+  LINES.songDone([song.artist, song.seconds > 0 && clock(song.seconds), song.label, formatSize(song.bytes)]),
+  note
+].filter(Boolean).join('\n')
+
 /** The best match without asking the AI: the first result, but originals before remixes nobody asked for. */
 const best = (results, kind, query) => {
   const fitting = results.filter(result => result.kind === kind)
@@ -110,7 +122,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -183,6 +195,46 @@ export async function runCommand({ command: { name, word = name, args }, request
       const data = heard ? await load(heard) : (await fetchPost(link)).find(({ kind }) => kind === 'video')?.data
       if (!data) return say(LINES.noAudio)
       await sendAudio(data, 180)
+    },
+    /** The whole song as an mp3, from the lossless sources first and YouTube after. */
+    async song() {
+      if (!config.songs) return say(LINES.inDevelopment)
+      const asked = (args || quotedText).trim()
+      if (!asked) return say(LINES.songHow)
+      let said = false
+      try {
+        const song = await fetchTrack(asked, {
+          format: 'mp3',
+          onFound: async ({ title }) => { said = true; await say(LINES.songGetting(title || asked)) }
+        })
+        await send({ document: song.data, fileName: songFileName(song), mimetype: song.mimetype, caption: songCaption(song) }, { quote: !said })
+      } catch (error) {
+        if (!(error instanceof SongError)) throw error
+        if (error.tooBig) return say(LINES.songTooBig('over 80 MB'))
+        await say(inOwnWords(error))
+      }
+    },
+    /** The same song as a flac, when a lossless source has it. */
+    async flac() {
+      if (!config.songs) return say(LINES.inDevelopment)
+      const asked = (args || quotedText).trim()
+      if (!asked) return say(LINES.flacHow)
+      let said = false
+      try {
+        const song = await fetchTrack(asked, {
+          format: 'flac',
+          onFound: async ({ title }) => { said = true; await say(LINES.flacGetting(title || asked)) }
+        })
+        await send({ document: song.data, fileName: songFileName(song), mimetype: song.mimetype, caption: songCaption(song, song.ext === 'flac' ? '' : LINES.flacAac) }, { quote: !said })
+      } catch (error) {
+        if (!(error instanceof SongError)) throw error
+        if (error.tooBig) return say(LINES.flacTooBig('over 80 MB'))
+        if (error.queued) return say(LINES.flacQueued)
+        if (error.retired) return say(LINES.flacRetired)
+        if (error.unset) return say(LINES.flacUnset)
+        if (error.noFlac) return say(LINES.flacMissing)
+        await say(inOwnWords(error))
+      }
     },
     /** Photos sent in the last 10 minutes, or the one it replies to. The rest of the message names the file. */
     async pdf() {
