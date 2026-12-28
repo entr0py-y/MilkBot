@@ -6,8 +6,8 @@ import { paths, plain, shapeAll, widthOf } from './lettering.js'
 /** The empty card, a cloth and a sheet of paper with a scalloped edge, as one picture each, so the phone has little to do. The value is the colour to write on it. */
 const CLOTHS = { pink: '#3b0b24', lilac: '#3b0b24', mint: '#3b0b24', gingham: '#3b0b24', lemon: '#3b0b24', midnight: '#fff0f6' }
 const TAPES = { blue: '#8fd3ff', pink: '#ff9cc4', yellow: '#ffe36b', green: '#a9e8b4' }
-const WIDTH = 1080, HEIGHT = 1440, EDGE = 76
-const INK = '#3b0b24', SOFT = '#74324f'
+export const WIDTH = 1080, HEIGHT = 1440, EDGE = 76
+export const INK = '#3b0b24', SOFT = '#74324f'
 /** The scraps of paper names are cut from: what they look like, their uneven corners, and how crooked they lie. White comes last, the photo's frame is white too. */
 const SCRAPS = [
   ['#ffe777', [[1, 0], [60, 3], [100, 5], [99, 100], [45, 97], [0, 100], [1.5, 50]], -1.6],
@@ -21,13 +21,21 @@ const SCRAPS = [
 const PHOTO = { x: 92, y: 84, width: 440, height: 500, side: 392, turn: -4 }
 const SPOUSE = { x: 562, y: 150, width: 232, height: 276, side: 204, turn: 5 }
 
+/** The paper and tape patterns, and the soft shadow. */
+export const DEFS = `<defs>
+<pattern id="lined" width="40" height="30" patternUnits="userSpaceOnUse"><rect width="40" height="30" fill="#fffefa"/><rect y="26" width="40" height="3" fill="#4f9ad6" fill-opacity="0.4"/></pattern>
+<pattern id="checks" width="44" height="44" patternUnits="userSpaceOnUse"><rect width="44" height="44" fill="#fffdf8"/><path d="M0 0h22v44h-22zM0 0h44v22h-44z" fill="#ff5c9d" fill-opacity="0.24"/><rect width="22" height="22" fill="#ff5c9d" fill-opacity="0.2"/></pattern>
+<pattern id="stripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="10" height="22" fill="#fff" fill-opacity="0.45"/></pattern>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="12"/></filter>
+</defs>`
+
 let fonts
 /** The round font only knows Latin letters. The others take over for Hindi and whatever else is in a name. */
-const loadFonts = () => (fonts ??= {
+export const loadFonts = () => (fonts ??= {
   bold: [openFont('MPLUSRounded1c-ExtraBold.ttf'), openFont('Baloo2.ttf', 800), openFont('NotoSansDevanagari.ttf', 800), openFont('Roboto.ttf', 800)],
   text: openFont('MPLUSRounded1c-Medium.ttf')
 })
-const inAnyFont = text => loadFonts().bold.map(font => shapeAll(text, font)).find(Boolean) ?? null
+export const inAnyFont = text => loadFonts().bold.map(font => shapeAll(text, font)).find(Boolean) ?? null
 
 const PAD = 0.24, SPACE = 0.1, TALL = 1.3
 /** Words side by side on as many lines as they need, as scraps with some paper around each. */
@@ -44,7 +52,7 @@ function lay(words, size) {
 }
 
 /** A name as large as it fits on two lines, and cut short when it would get too small for that. */
-function fitName(name) {
+export function fitName(name) {
   // Whole words go first, "Sam (work phone)" is better off as "Sam" than as "Sam (work ph".
   const shorter = text => (/\S\s*[([{][^([{]*$/.test(text) ? text.replace(/[([{][^([{]*$/, '') : text.includes(' ') ? text.replace(/\s+\S*$/, '') : [...text].slice(0, -1).join('')).replace(/[\s([{|,&~-]+$/, '')
   for (let text = plain(name); text; text = shorter(text)) {
@@ -59,7 +67,7 @@ function fitName(name) {
 }
 
 /** The name as cut-out words, the last line ending at the given height. */
-function scraps({ size, lines }, bottom) {
+export function scraps({ size, lines }, bottom) {
   const tall = size * TALL, step = tall + size * 0.05
   let index = 0
   return lines.flatMap((line, row) => line.map(({ word, x, width }) => {
@@ -78,7 +86,7 @@ function tape(x, y, colour, scale) {
 }
 
 /** A photo in a white frame with tape on top. Without a photo it shows the first letter of the name, and `label` goes below it. */
-async function polaroid({ x, y, width, height, side, turn }, { name, avatar, label }, colour) {
+export async function polaroid({ x, y, width, height, side, turn }, { name, avatar, label }, colour) {
   const margin = (width - side) / 2, scale = side / PHOTO.side
   let face = null
   if (avatar) {
@@ -99,7 +107,7 @@ ${tape(x + width / 2, y, colour, Math.max(0.6, scale))}
 </g>`
 }
 /** A name that has to fit on one short line: all of it, the first word, or as much of that as there is room for. */
-function inOneLine(name, size, limit) {
+export function inOneLine(name, size, limit) {
   const all = plain(name), [first] = all.split(' ')
   for (const text of [all, ...[...first].map((_, cut, letters) => letters.slice(0, letters.length - cut).join(''))]) {
     const words = inAnyFont(text)
@@ -109,7 +117,7 @@ function inOneLine(name, size, limit) {
 }
 
 /** The string of beads from the top, with a word on it and a star at the end. Longer words get smaller beads, so the star stays above the name. */
-function strap(word) {
+export function strap(word) {
   const scale = Math.min(1, 4 / word.length + 0.12), at = 905, [round, cube] = [40 * scale, 55 * scale]
   const colours = ['#ff5c9d', ...word, '#7ccbff', '#ffe25c']
   let y = 34
@@ -151,12 +159,7 @@ ${paths(shapeAll(label, text), EDGE, y + 63, 38, SOFT)}${paths(number, WIDTH - E
   // Fancy letters are normal ones in disguise, and the fonts only know the normal ones.
   const written = name.normalize('NFKC'), partner = spouse && { avatar: spouse.avatar, name: spouse.name.normalize('NFKC'), label: spouse.name.normalize('NFKC') }
   const picture = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WIDTH}" height="${HEIGHT}">
-<defs>
-<pattern id="lined" width="40" height="30" patternUnits="userSpaceOnUse"><rect width="40" height="30" fill="#fffefa"/><rect y="26" width="40" height="3" fill="#4f9ad6" fill-opacity="0.4"/></pattern>
-<pattern id="checks" width="44" height="44" patternUnits="userSpaceOnUse"><rect width="44" height="44" fill="#fffdf8"/><path d="M0 0h22v44h-22zM0 0h44v22h-44z" fill="#ff5c9d" fill-opacity="0.24"/><rect width="22" height="22" fill="#ff5c9d" fill-opacity="0.2"/></pattern>
-<pattern id="stripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="10" height="22" fill="#fff" fill-opacity="0.45"/></pattern>
-<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="12"/></filter>
-</defs>
+${DEFS}
 ${strap(beads)}
 ${partner ? await polaroid(SPOUSE, partner, tone) : ''}
 ${await polaroid(PHOTO, { name: written, avatar }, tone)}

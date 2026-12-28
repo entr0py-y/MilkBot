@@ -10,6 +10,7 @@ import { createAfk } from './afk.js'
 import { createAway } from './away.js'
 import { createBackup } from './backup.js'
 import { createBomb } from './bomb.js'
+import { renderBoard, renderPair } from './board.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { graphemes } from './emoji.js'
@@ -102,6 +103,7 @@ const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }
 const act = createAct({ say: sayInGame, pay, mark: (...about) => mark(...about) })
 const wyr = createWyr({ say: sayInGame, pay })
 const bomb = createBomb({
+  draw: data => draw(data),
   say: (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content)))),
   pay,
   mark: (...about) => mark(...about),
@@ -337,6 +339,27 @@ async function groupInfo(chat, { isFresh = false } = {}) {
   return { isAdmin, isBoss, find, members: others.map(({ id }) => id), people: others.map(ids), botIsAdmin: isAdmin(mine) }
 }
 
+/** Someone's profile picture, or null when there is none or it can't be seen. */
+async function photoOf(id, { isBig = false } = {}) {
+  try {
+    const url = await sock.profilePictureUrl(id, isBig ? 'image' : 'preview', 3000)
+    if (!url || !new URL(url).hostname.endsWith('.whatsapp.net')) return null
+    const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
+    const data = response.ok ? Buffer.from(await response.arrayBuffer()) : null
+    return data && data.length < 1_000_000 ? data : null
+  } catch {
+    return null
+  }
+}
+
+/** The picture of a ranking, or of two people for /ship, with the photos looked up. */
+async function draw({ kind, ids, names, ...data }) {
+  const face = id => id ? photoOf(id, { isBig: true }) : null
+  if (kind !== 'pair') return renderBoard({ ...data, avatar: await face(ids?.[0]) })
+  const avatars = await Promise.all(ids.map(face))
+  return renderPair({ ...data, people: avatars.map((avatar, at) => ({ name: names[at], avatar })) })
+}
+
 let updating = false
 /** Gets the newest version and restarts into it. The launcher goes back if it doesn't start. */
 async function updateBot(say) {
@@ -493,17 +516,8 @@ async function respond(message, request) {
     botName: cleanName(sock.user.name) || 'me',
     me: userIds(sock.user.id, sock.user.lid),
     /** Someone's profile picture, or null when they have none, hide it, or WhatsApp is slow about it. */
-    async photoOf(id, { isBig = false } = {}) {
-      try {
-        const url = await sock.profilePictureUrl(id, isBig ? 'image' : 'preview', 3000)
-        if (!url || !new URL(url).hostname.endsWith('.whatsapp.net')) return null
-        const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
-        const data = response.ok ? Buffer.from(await response.arrayBuffer()) : null
-        return data && data.length < 1_000_000 ? data : null
-      } catch {
-        return null
-      }
-    },
+    photoOf,
+    draw,
     async setMuted(on) {
       if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
     },

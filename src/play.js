@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { ACT_PRIZE, readKind } from './act.js'
 import { dayOf } from './activity.js'
+import { pictured } from './board.js'
 import { duration } from './afk.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { oneOf, tag } from './fun.js'
@@ -72,10 +73,15 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         hint: (asked, { number, total }, at) => post(hint(asked, number, total, at)),
         late: (asked, { number, total, results }) => post(lines.late(asked, number, total, results)),
         broken: () => post({ text: lines.broken }),
-        done(ranked) {
+        async done(ranked) {
           const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, PRIZES[at] ?? TOOK_PART, dayOf(now())).paid : 0 }))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, win)
-          return post({ text: LINES.raceDone(lines.title, rows) })
+          const text = LINES.raceDone(lines.title, rows)
+          if (!rows[0]?.score) return post({ text })
+          return post(await pictured({ text }, chat.draw, {
+            title: lines.title.replace(/\*/g, '').replace(/[,.]? OVER$/, ''), ids: rows[0].ids,
+            rows: rows.map(({ name, score, paid }) => ({ name, value: score, note: paid ? `+${paid} coins` : score ? 'daily max' : '' }))
+          }))
         }
       }
     })
@@ -196,7 +202,10 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         const parts = Object.entries(entry.games).map(([g, n]) => `${g} ${n}`).join(', ')
         return `${medal} ${show(entry)} — *${entry.total}* win${entry.total === 1 ? '' : 's'}\n   _${parts}_`
       })
-      await send({ text: [LINES.winsTitle, ...rows].join('\n'), mentions })
+      await send(await pictured({ text: [LINES.winsTitle, ...rows].join('\n'), mentions }, chat.draw, {
+        title: 'all game winners', ids: board[0].ids,
+        rows: board.map(({ name, ids, total }) => ({ name: name || nameOf(ids), value: total, note: total === 1 ? 'win' : 'wins' }))
+      }))
     }),
 
     whosaid: inGroup(async ({ group }) => {
@@ -280,7 +289,10 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const ranking = group.people.map(ids => ({ ids, has: balance(ids), played: coins.get(chatId, ids, 'ids') }))
         .filter(({ played }) => played).sort((a, b) => b.has - a.has).slice(0, LISTED)
       if (!ranking.length) return say(LINES.richEmpty)
-      await send({ text: [LINES.richTitle, ...ranking.map(({ ids, has }, index) => `${index + 1}. ${show(ids)} *${has}*`)].join('\n'), mentions })
+      await send(await pictured({ text: [LINES.richTitle, ...ranking.map(({ ids, has }, index) => `${index + 1}. ${show(ids)} *${has}*`)].join('\n'), mentions }, chat.draw, {
+        title: 'richest here', ids: ranking[0].ids,
+        rows: ranking.map(({ ids, has }) => ({ name: activity.nameOf(chatId, ids), value: has, note: 'coins' }))
+      }))
     })
   }
 }

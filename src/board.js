@@ -1,0 +1,67 @@
+import path from 'node:path'
+import sharp from 'sharp'
+import { shape } from './caption.js'
+import { paths, plain, shapeAll, widthOf } from './lettering.js'
+import { DEFS, EDGE, fitName, HEIGHT, inAnyFont, inOneLine, INK, loadFonts, polaroid, scraps, SOFT, strap, WIDTH } from './profile.js'
+
+/** As many as fit on the paper. The text under the picture has everyone. */
+const ROWS = 6
+const CHIPS = ['#ffe777', '#a9dcff', '#ff9cc4', '#fffdf8', '#fffdf8', '#fffdf8']
+const HEART = 'M12 21C5 15 1 11.500 1 7.200 1 3.800 3.600 1.500 6.600 1.500 8.800 1.500 10.800 2.700 12 4.700 13.200 2.700 15.200 1.500 17.400 1.500 20.400 1.500 23 3.800 23 7.200 23 11.500 19 15 12 21z'
+
+/** A name in the letters the fonts know, without the ones that are only there to look fancy. */
+const written = name => plain(String(name ?? '').normalize('NFKC')) || 'someone'
+const picture = body => sharp(path.join(import.meta.dirname, 'cloth-pink.webp'))
+  .composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WIDTH}" height="${HEIGHT}">${DEFS}${body}</svg>`) }])
+  .jpeg({ quality: 86 }).toBuffer()
+
+/**
+ * A ranking in the look of /profile: whoever is first in a taped photo, the title cut out of paper, and the list.
+ * `rows` are { name, value, note }, best first, and `avatar` is the first one's photo.
+ */
+export async function renderBoard({ title, rows, avatar = null }) {
+  const { bold: [bold], text } = loadFonts()
+  const shown = rows.slice(0, ROWS)
+  const list = shown.map(({ name, value = '', note = '' }, at) => {
+    const top = 892 + at * 84, baseline = top + 56
+    const rank = [shape(String(at + 1), bold)], score = [shape(String(value), bold)], scoreAt = WIDTH - EDGE - widthOf(score, 54)
+    const aside = note ? shapeAll(note, text) : null, asideAt = aside ? scoreAt - 24 - widthOf(aside, 30) : scoreAt
+    // The name gets whatever the numbers leave over.
+    const who = inOneLine(written(name), 42, asideAt - 200) ?? inAnyFont('someone')
+    return `${at ? `<rect x="${EDGE}" y="${top - 1}" width="${WIDTH - 2 * EDGE}" height="2" fill="${INK}" fill-opacity="0.15"/>` : ''}
+<g transform="rotate(${at % 2 ? 3 : -3} ${EDGE + 34} ${top + 42})"><rect x="${EDGE}" y="${top + 16}" width="68" height="58" fill="${INK}" fill-opacity="0.24"/><rect x="${EDGE}" y="${top + 11}" width="68" height="58" fill="${CHIPS[at]}"/>${paths(rank, EDGE + 34 - widthOf(rank, 38) / 2, baseline - 3, 38, INK)}</g>
+${paths(who, 176, baseline, 42, INK)}${aside ? paths(aside, asideAt, baseline - 2, 30, SOFT) : ''}${value === '' ? '' : paths(score, scoreAt, baseline + 4, 54, INK)}`
+  }).join('\n')
+  const more = rows.length - shown.length, rest = more > 0 ? shapeAll(`and ${more} more`, text) : null
+  const first = written(rows[0]?.name)
+  return picture(`${strap('TOP')}
+${await polaroid({ x: 350, y: 66, width: 380, height: 440, side: 338, turn: -4 }, { name: first, avatar, label: first }, '#ff9cc4')}
+${scraps(fitName(title), 840)}
+${list}
+${rest ? paths(rest, (WIDTH - widthOf(rest, 30)) / 2, HEIGHT - 18, 30, SOFT) : ''}`)
+}
+
+/** Two people side by side with a heart, their score large below, and one line about them. */
+export async function renderPair({ people: [a, b], score, line = '' }) {
+  const { bold: [bold], text } = loadFonts()
+  const frame = (x, turn) => ({ x, y: 150, width: 420, height: 490, side: 372, turn })
+  const number = [shape(`${score}%`, bold)], about = shapeAll(plain(line), text)
+  const size = about ? Math.min(46, Math.floor(46 * (WIDTH - 2 * EDGE) / widthOf(about, 46))) : 0
+  return picture(`${await polaroid(frame(66, -5), { name: written(a.name), avatar: a.avatar, label: written(a.name) }, '#8fd3ff')}
+${await polaroid(frame(594, 5), { name: written(b.name), avatar: b.avatar, label: written(b.name) }, '#ffe36b')}
+<path transform="translate(492 340) rotate(-8) scale(4)" d="${HEART}" fill="#ff5c9d" stroke="#fffdfb" stroke-width="2.400" stroke-linejoin="round"/>
+${scraps(fitName('love score'), 830)}
+${paths(number, (WIDTH - widthOf(number, 260)) / 2, 1170, 260, INK)}
+${about ? paths(about, (WIDTH - widthOf(about, size)) / 2, 1290, size, SOFT) : ''}`)
+}
+
+/** The message with a picture in front, and its text under it. Without one, the text goes alone, as it always did. */
+export async function pictured({ text, mentions }, draw, data) {
+  try {
+    const image = await draw?.(data)
+    if (image) return { image, caption: text, ...(mentions && { mentions }) }
+  } catch (error) {
+    console.error('Could not draw a board:', error.message)
+  }
+  return { text, ...(mentions && { mentions }) }
+}

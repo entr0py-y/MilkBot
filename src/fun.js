@@ -1,3 +1,4 @@
+import { pictured } from './board.js'
 import { createHash, randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
 import { duration } from './afk.js'
@@ -75,7 +76,8 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       if (pair[0] === pair[1]) return say(LINES.shipSelf)
       const score = shipScore(...pair)
       const { lines } = LINES.shipped.find(({ from }) => score >= from)
-      await send({ text: `${tag(pair[0])} + ${tag(pair[1])}\n*${score}%* ${oneOf(lines)}`, mentions: pair })
+      const line = oneOf(lines)
+      await send(await pictured({ text: `${tag(pair[0])} + ${tag(pair[1])}\n*${score}%* ${line}`, mentions: pair }, chat.draw, { kind: 'pair', ids: pair, names: pair.map(id => nameOf([id])), score, line }))
     },
 
     async top() {
@@ -95,7 +97,10 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
         lines.push('', LINES.ghost(tag(ghost), least))
       }
       const since = activity.since(chatId)
-      await send({ text: [LINES.topTitle(since && shortDate(since)), ...lines].join('\n'), mentions })
+      await send(await pictured({ text: [LINES.topTitle(since && shortDate(since)), ...lines].join('\n'), mentions }, chat.draw, {
+        title: 'biggest yappers', ids: active[0].ids,
+        rows: active.slice(0, LISTED).map(({ ids, count }) => ({ name: nameOf(ids), value: count, note: 'messages' }))
+      }))
     },
 
     async recap() {
@@ -117,7 +122,11 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       const word = args.replace(/@\S+/g, ' ').trim().toLowerCase()
       if (word === 'top') {
         const { people } = await chat.group(), ranking = stones.ranking(people).slice(0, 5)
-        return say(ranking.length ? [LINES.stoneTop, ...ranking.map(({ name: who, count }, index) => `${index + 1}. ${who}: *${count}* 💎`)].join('\n') : LINES.stoneNobody)
+        if (!ranking.length) return say(LINES.stoneNobody)
+        return send(await pictured({ text: [LINES.stoneTop, ...ranking.map(({ name: who, count }, index) => `${index + 1}. ${who}: *${count}* 💎`)].join('\n') }, chat.draw, {
+          title: 'most stones', ids: ranking[0].ids,
+          rows: ranking.map(({ name: who, count }) => ({ name: who, value: count, note: count === 1 ? 'stone' : 'stones' }))
+        }))
       }
       const { people } = await chat.group(), other = targets.length ? people.find(ids => ids.includes(targets[0])) : null, ids = other ?? sender
       if (targets.length && !other) return say(LINES.coinsNobody)

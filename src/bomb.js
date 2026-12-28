@@ -1,3 +1,4 @@
+import { pictured } from './board.js'
 import { randomInt } from 'node:crypto'
 import { CATEGORIES, findThing, simple } from './things.js'
 import { LINES } from './voice.js'
@@ -30,11 +31,14 @@ const tagOf = ({ ids, bot }) => bot ? 'me' : `@${ids[0].split('@')[0]}`
  * The lists decide, so it needs no AI. Only for things nobody can list, like movies, `check(category, answer)` has a last look at what isn't on them.
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`. `pay(chat, ids, amount)` returns how many coins someone really got.
  */
-export function createBomb({ say, pay, check = async () => false, mark = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
+export function createBomb({ say, draw, pay, check = async () => false, mark = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
   const games = new Map()
   /** Does something later, unless the game is over by then. */
   const after = (chat, game, ms, act) => { later(() => { if (games.get(chat) === game) act() }, ms)?.unref?.() }
-  const tell = (chat, text, about = []) => say(chat, { text, mentions: about.filter(({ bot }) => !bot).map(({ ids }) => ids[0]) })
+  const tell = (chat, text, about = [], board) => {
+    const content = { text, mentions: about.filter(({ bot }) => !bot).map(({ ids }) => ids[0]) }
+    return board && draw ? pictured(content, draw, board).then(message => say(chat, message)) : say(chat, content)
+  }
   const alive = game => game.players.filter(({ hearts }) => hearts > 0)
   const nextTo = (game, player) => {
     const { players } = game, at = players.indexOf(player)
@@ -153,7 +157,14 @@ export function createBomb({ say, pay, check = async () => false, mark = () => {
       return { tag: tagOf(person), person, coins: prize ? pay(chat, person.ids, prize) : 0 }
     })
     if (winner && !winner.bot && winner.right > 0) mark(chat, winner.ids, winner.name, 'bombWins')
-    tell(chat, LINES.bombWon(tagOf(winner), winner.bot, paid), [winner, ...people.filter(person => person !== winner)])
+    const ranked = [...game.players].sort((a, b) => (b === winner) - (a === winner) || b.right - a.right)
+    tell(chat, LINES.bombWon(tagOf(winner), winner.bot, paid), [winner, ...people.filter(person => person !== winner)], winner && {
+      title: 'bomb survivor', ids: winner.bot ? null : winner.ids,
+      rows: ranked.map(person => {
+        const coins = paid.find(each => each.person === person)?.coins
+        return { name: person.bot ? 'me, the bot' : person.name, value: person.right, note: coins ? `+${coins} coins` : 'named' }
+      })
+    })
   }
 
   return {
