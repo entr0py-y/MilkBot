@@ -668,7 +668,7 @@ test('commands do their job without the AI', async () => {
   const { sticker } = (await run('/s', { attachments: [file('image', photo)] }))[0]
   assert.equal((await sharp((await run('/image', { attachments: [file('sticker', sticker)] }))[0].image).metadata()).format, 'png')
   assert.deepEqual((await run('/poll goa or manali? | goa | manali'))[0].poll.values, ['goa', 'manali'])
-  assert.match((await run('/poll goa'))[0].text, /like this/)
+  assert.match((await run('/poll goa'))[0].text, /like `\/poll /)
   assert.ok((await run('/ping'))[0].text)
 })
 test('/song finds the song people mean, and never sends a different one', async () => {
@@ -912,7 +912,7 @@ test('register @all registers every member once, and can be undone', async () =>
   const admin = (name, group = { jid: '1@g.us', name: 'G', members }) => runAdmin({ request: { admin: name, targets: [], number: '', everyone: name !== 'registered' }, chatId: '1@g.us', group, state: createState(store), send: async content => { sent.push(content) } })
   createState(store).register(['3@lid'])
   await admin('register')
-  assert.match(sent.at(-1).text, /40 people, 39 new[\s\S]*send \/register/)
+  assert.match(sent.at(-1).text, /40 people, 39 new[\s\S]*send `\/register`/)
   assert.equal(createState(store).users().length, 40)
   assert.ok(createState(store).isRegistered(['919876543207@s.whatsapp.net']))
   createState(store).addGroup('1@g.us', 'G')

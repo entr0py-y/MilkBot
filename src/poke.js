@@ -431,7 +431,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
   /** Someone who walks away loses, so nobody can dodge a defeat by going quiet. */
   const watchDuel = (chat, duel) => watch(duels, chat, duel, () => {
     const loser = duel.players[duel.turn], winner = duel.players[1 - duel.turn]
-    announce(chat, `${LINES.pokeAsleep(loser.name)} ${endDuel(chat, winner, loser)}`)
+    announce(chat, `${LINES.pokeAsleep(loser.name)}. ${endDuel(chat, winner, loser)}`)
   })
   function playDuel(chat, duel, index) {
     const act = duelScreen(duel).options[index][1], player = duel.players[duel.turn], other = duel.players[1 - duel.turn], log = []
@@ -474,7 +474,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
   }
   const watchTrade = (chat, trade) => watch(trades, chat, trade, () => {
     trades.delete(chat)
-    announce(chat, `${LINES.pokeAsleep(trade.players[trade.step % 2].name)} ${LINES.pokeTradeOff}`)
+    announce(chat, `${LINES.pokeAsleep(trade.players[trade.step % 2].name)}. ${LINES.pokeTradeOff}`)
   })
   async function playTrade(chat, trade, index) {
     const act = tradeScreen(chat, trade).options[index][1], player = trade.players[trade.step % 2], other = trade.players[1 - trade.step % 2]

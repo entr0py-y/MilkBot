@@ -171,7 +171,7 @@ test('a big collection comes in pages of 25 pictures', async () => {
   const { give, run } = setup()
   give(A, 'Asha', ...HEROES.slice(0, 27).map(({ name }) => name))
   const first = await run(), second = await run('list 2')
-  assert.match(first.caption, /\(27 of 259\)\npage 1 of 2\. \/card list 2/)
+  assert.match(first.caption, /\(27 of 259\)\npage 1 of 2\. next: `\/card list 2`/)
   assert.match(second.caption, /page 2 of 2/)
   const [a, b] = [await sharp(first.image).metadata(), await sharp(second.image).metadata()]
   assert.ok(a.width > 1300 && a.height > 1700 && b.height < 500, `${a.width}x${a.height} ${b.width}x${b.height}`)

@@ -46,7 +46,7 @@ export function pickStat({ cards, chat, sender, text }) {
   const line = `*${STATS[stat]}*: ${both[0].hero.name} ${values[0]}, ${both[1].hero.name} ${values[1]}. ${winner ? `*${winner}* takes it` : 'a tie'}`
   return over ? [line, '', ...(byLuck ? [LINES.cardByLuck] : byStrength ? [LINES.cardByStrength] : []), LINES.cardWon(over.winner, over.loser, `${Math.max(a.won, b.won)}-${Math.min(a.won, b.won)}`, over.paid)].join('\n') : `${line}\n\n${duelScreen(cards.duel(chat))}`
 }
-export const TOO_SLOW = { tooSlow: (loser, { winner, paid }) => `${LINES.cardAsleep(loser)} ${LINES.cardWon(winner, loser, '', paid)}` }
+export const TOO_SLOW = { tooSlow: (loser, { winner, paid }) => `${LINES.cardAsleep(loser)}. ${LINES.cardWon(winner, loser, '', paid)}` }
 
 /** /card and what comes after it. None of it uses the AI. */
 export function cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }) {
