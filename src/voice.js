@@ -185,6 +185,8 @@ const HELP_PAGES = {
   i wish you on the day
 \`/week\`
   the week in this group, as a card
+\`/wanted @someone\`
+  puts them on a wanted poster
 \`/marry @someone\`
   they have to say yes. /divorce costs 200
 \`/snipe\`
@@ -1166,6 +1168,13 @@ export const LINES = {
   weekRich: 'richest, coins',
   weekWinner: 'most game wins, all time',
   weekQuiet: 'quietest, messages',
+  wantedMe: "you'll never catch me",
+  wanted: (who, crime, bounty) => `🚨 *WANTED* ${who}\n${crime}\nreward: ${bounty} 🪙`,
+  crimes: [
+    'for replying "k" to a paragraph', 'for saying 5 minutes and meaning 50', 'for leaving the group on seen', 'for sending the same meme twice',
+    'for a 4 minute voice note', 'for starting plans and vanishing', 'for typing for ages and sending "ok"', 'for laughing at their own joke first',
+    'for eating the last slice', 'for "i was asleep" while online', 'for spoiling the ending', 'for owing everyone and forgetting'
+  ],
   marryHow: 'marry who. like /marry @someone',
   marrySelf: "that's just being single with extra steps",
   marryBot: "i'm flattered. no",

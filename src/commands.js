@@ -13,7 +13,7 @@ import { formatSize, parseResize, resizeImage } from './tools.js'
 import { runGroups } from './groups.js'
 import { pokeCommands } from './poke.js'
 import { birthdayCommands } from './birthday.js'
-import { renderStrip, STRIP } from './board.js'
+import { pictured, renderStrip, STRIP } from './board.js'
 import { marryCommands } from './marry.js'
 import { playCommands, personOf, runningGame } from './play.js'
 import { shopCommands } from './shop.js'
@@ -26,7 +26,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -413,6 +413,17 @@ export async function runCommand({ command: { name, word = name, args }, request
         spouse: spouse && { name: (idsOf(spouse.ids[0]) && activity.nameOf?.(chatId, spouse.ids)) || spouse.name || 'someone', avatar: theirs }, ...people.lookOf(whoIds)
       })
       await send({ image, caption: `${tag(targetId)}'s profile`, mentions: [targetId] })
+    },
+    /** Someone on a wanted poster. The reward is what they have, and no coins move. */
+    async wanted() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      if (!targets.length && request.tagsMe) return say(LINES.wantedMe)
+      // A reply without a tag means whoever wrote that message.
+      const targetId = targets[0] ?? (quotedKey && !quotedKey.fromMe ? quotedAuthor[0] : null) ?? sender[0]
+      const members = (await chat.group()).people ?? [], whoIds = members.find(ids => ids.includes(targetId)) ?? [targetId]
+      const who = activity.nameOf?.(chatId, whoIds) || (sender.includes(targetId) && request.name) || people.nameOf(whoIds)
+      const crime = oneOf(LINES.crimes), bounty = coins.balance(chatId, whoIds)
+      await send(await pictured({ text: LINES.wanted(tag(targetId), crime, bounty), mentions: [targetId] }, chat.draw, { kind: 'wanted', ids: [targetId], names: [who], crime, bounty }))
     },
     async ai() {
       const wanted = args.replace(/^(?:chat\s+)?(?:to|=)?\s*/i, '').trim().toLowerCase()

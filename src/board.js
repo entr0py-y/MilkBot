@@ -100,6 +100,30 @@ ${tape(540, y, '#ffe36b', 1)}
 </g>`)
 }
 
+/** A wanted poster taped to the cloth: their photo, what they did, and what they're worth. */
+export async function renderWanted({ name, crime, bounty, avatar = null }) {
+  const { bold: [bold], text } = loadFonts(), who = written(name)
+  const face = avatar && await sharp(avatar).resize(620, 620, { fit: 'cover' }).flatten({ background: '#fff' }).modulate({ saturation: 0.35 }).jpeg({ quality: 90 }).toBuffer().catch(() => null)
+  const middle = (words, y, size, colour) => paths(words, 540 - widthOf(words, size) / 2, y, size, colour)
+  const heading = [shape('WANTED', bold)], reward = [shape(bounty.toLocaleString('en-US'), bold)]
+  const initial = inAnyFont([...who][0].toUpperCase()) ?? inAnyFont('?'), did = shapeAll(crime, text)
+  return picture(`<g transform="rotate(-1.5 540 725)">
+<rect x="148" y="112" width="800" height="1260" fill="${INK}" fill-opacity="0.4" filter="url(#soft)"/>
+<rect x="140" y="90" width="800" height="1260" rx="4" fill="#fff6e0"/>
+<rect x="164" y="114" width="752" height="1212" fill="none" stroke="${INK}" stroke-width="5"/>
+${middle(heading, 300, 620 / widthOf(heading, 1), INK)}
+${face
+    ? `<image x="230" y="350" width="620" height="620" xlink:href="data:image/jpeg;base64,${face.toString('base64')}"/>`
+    : `<rect x="230" y="350" width="620" height="620" fill="#bfe3ff"/>${middle(initial, 790, 360, INK)}`}
+<rect x="230" y="350" width="620" height="620" fill="none" stroke="${INK}" stroke-width="6"/>
+${middle(inOneLine(who, 76, 680) ?? inAnyFont('someone'), 1070, 76, INK)}
+${did ? middle(did, 1140, Math.min(38, 38 * 680 / widthOf(did, 38)), SOFT) : ''}
+${middle(shapeAll('reward, in coins', text), 1208, 32, SOFT)}
+${middle(reward, 1300, 92, INK)}
+${tape(540, 90, '#ff9cc4', 1.2)}
+</g>`)
+}
+
 /** The message with a picture in front, and its text under it. Without one, the text goes alone, as it always did. */
 export async function pictured({ text, mentions }, draw, data) {
   try {

@@ -11,7 +11,7 @@ import { createAway } from './away.js'
 import { createBackup } from './backup.js'
 import { createBomb } from './bomb.js'
 import { dueIn, isWishingTime, wish } from './birthday.js'
-import { renderBirthday, renderBoard, renderPair, renderWeek } from './board.js'
+import { renderBirthday, renderBoard, renderPair, renderWanted, renderWeek } from './board.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { graphemes } from './emoji.js'
@@ -357,6 +357,7 @@ async function photoOf(id, { isBig = false } = {}) {
 async function draw({ kind, ids, names, ...data }) {
   const face = id => id ? photoOf(id, { isBig: true }) : null
   if (kind === 'bday') return renderBirthday({ name: names[0], avatar: await face(ids[0]) })
+  if (kind === 'wanted') return renderWanted({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'week') return renderWeek({ ...data, avatar: await face(ids[0]) })
   if (kind !== 'pair') return renderBoard({ ...data, avatar: await face(ids?.[0]) })
   const avatars = await Promise.all(ids.map(face))
