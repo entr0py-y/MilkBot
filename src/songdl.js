@@ -26,7 +26,7 @@ async function fromCache(videoId) {
     if (Date.now() - meta.at > CACHE_MS) { await rm(CACHE_DIR, { recursive: true, force: true }); return null }
     const data = await readFile(path.join(CACHE_DIR, `${videoId}.flac`))
     if (data.length < 1024 || !flacInfo(data)?.rate) return null
-    return { data, format: 'flac', bytes: data.length, sampleRate: meta.sampleRate, bitDepth: meta.bitDepth }
+    return { data, format: 'flac', bytes: data.length, sampleRate: meta.sampleRate, bitDepth: meta.bitDepth, fromCache: true }
   } catch {
     return null
   }
@@ -157,13 +157,36 @@ const metaOf = (track, found = {}) => ({
  * A whole song as a file, from the configured lossless sources first and YouTube after.
  * `format` is "mp3" for /song or "flac" for /flac. It returns what it really got:
  * { data, ext, mimetype, bytes, title, artist, album, seconds, label, source }.
+ * When /flac can't have a FLAC it gets YouTube's MP3, with the SongError that says why as `fallback`.
  */
-export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonTrack, find = findOne, onFound = () => {} } = {}) {
+export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonTrack, find = findOne, youtube = fromYoutube, onFound = () => {} } = {}) {
   const track = await resolve(text, find)
   onFound(track)
   if (track.seconds > MAX_SECONDS) throw new SongError('That one is longer than 20 minutes. Pick a single song.', { tooLong: true })
+  if (format !== 'flac') return fromSources(track, { format, addons, youtube })
+  try {
+    return await fromSources(track, { format, addons, youtube })
+  } catch (error) {
+    if (!(error instanceof SongError)) throw error
+    try {
+      return { ...await mp3FromYoutube(track, youtube), fallback: error }
+    } catch (second) {
+      console.error('MP3 instead of FLAC:', second.message)
+      // Why there is no FLAC says more than why there is no MP3 either, unless the link was never a single song.
+      throw second.tooLong ? second : error
+    }
+  }
+}
 
-  // The same song again is already on the disk, from the last four minutes or so.
+async function mp3FromYoutube(track, youtube) {
+  const file = await youtube(track, metaOf(track))
+  const heard = file.seconds ? null : await probeAudio(file.data)
+  return { ...file, seconds: file.seconds || heard.seconds }
+}
+
+/** The song in the asked format, from the disk, the lossless sources, or for an MP3 from YouTube. */
+async function fromSources(track, { format, addons, youtube }) {
+  // The same song again is already on the disk, from the last 15 minutes or so.
   let source = await fromCache(track.videoId)
   try {
     if (!source) source = await addons({ ...track })
@@ -181,9 +204,7 @@ export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonT
 
   if (!source) {
     if (format === 'flac') throw new SongError('The lossless source does not have this song.', { noFlac: true })
-    const file = await fromYoutube(track, metaOf(track))
-    const heard = await probeAudio(file.data)
-    return { ...file, seconds: file.seconds || heard.seconds }
+    return mp3FromYoutube(track, youtube)
   }
   // For /flac the file is remembered after tagging, so a repeat sends the ready one.
   if (!source.fromCache && format === 'mp3') await remember(track.videoId, source)

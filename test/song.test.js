@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -77,6 +77,14 @@ test('a song is converted and named for the phone', async () => {
   assert.equal(lossless.data.subarray(0, 4).toString('latin1'), 'fLaC')
   assert.equal(songFileName(lossless), 'Test Tune - Test Artist.flac')
 
+  // The same song again comes off the disk, and the kept file is neither written again nor given more time.
+  const kept = path.join(tmpdir(), 'wa-song-cache', 'abcdefghijk')
+  const before = [readFileSync(`${kept}.json`, 'utf8'), statSync(`${kept}.flac`).ino]
+  const again = await downloadTrack('test tune', { format: 'flac', find, addons: async () => { throw new Error('unexpected') } })
+  assert.equal(again.ext, 'flac')
+  await downloadTrack('test tune', { format: 'mp3', find, addons: async () => { throw new Error('unexpected') } })
+  assert.deepEqual([readFileSync(`${kept}.json`, 'utf8'), statSync(`${kept}.flac`).ino], before)
+
   // A source that only has AAC is passed on as AAC, never called flac.
   const other = async () => ({ id: 'zzzzzzzzzzz', title: 'Test Tune', artist: 'Test Artist', album: '', seconds: 1 })
   const aac = await downloadTrack('test tune', { format: 'flac', find: other, addons: async () => ({ data: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4000)]), format: 'm4a', bytes: 4008 }) })
@@ -146,6 +154,30 @@ test('/flac sends a flac, or says why it can\'t', async () => {
 
   const nothing = await run(async () => { throw new SongError('The lossless source does not have this song.', { noFlac: true }) }, '')
   assert.equal(nothing[0].text, LINES.flacHow)
+})
+
+test('/flac falls back to a labelled mp3 when there is no flac', async () => {
+  const find = async () => ({ id: 'yyyyyyyyyyy', title: 'Test Tune', artist: 'Test Artist', album: '', seconds: 5 })
+  const addons = async () => { throw new AddonError('Muzo Data daily quota used up; it resets at 00:00 UTC.', { status: 429 }) }
+  const youtube = async (_track, meta) => ({ data: Buffer.from('mp3'), ext: 'mp3', mimetype: 'audio/mpeg', bytes: 3, ...meta, label: 'MP3 320 kbps', source: 'youtube' })
+
+  const song = await downloadTrack('test tune', { format: 'flac', find, addons, youtube })
+  assert.deepEqual([song.ext, song.source, song.seconds], ['mp3', 'youtube', 5])
+  assert.match(song.fallback.message, /daily quota/)
+  assert.equal((await downloadTrack('test tune', { format: 'mp3', find, addons, youtube })).fallback, undefined)
+
+  // With no mp3 either, the reason there is no flac is the one people see.
+  await assert.rejects(downloadTrack('test tune', { format: 'flac', find, addons, youtube: async () => { throw new SongError('blocked') } }), /daily quota/)
+  await assert.rejects(downloadTrack('test tune', { format: 'flac', find, addons, youtube: async () => { throw new SongError('long', { tooLong: true }) } }), /long/)
+
+  const sent = []
+  await runCommand({
+    command: readCommand('/flac test tune'), request: { sender: ['a@lid'], quotedText: '', attachments: [] }, chatId: 'g',
+    send: async (content, options = {}) => { sent.push({ ...content, ...options }) }, chat: { isGroup: true }, fetchTrack: async () => song
+  })
+  assert.match(sent[0].text, /daily quota.*not lossless/)
+  assert.deepEqual([sent[1].audio, sent[1].mimetype, sent[1].ptt, sent[1].document], [song.data, 'audio/mpeg', false, undefined])
+  for (const flag of ['queued', 'retired', 'unset', 'noFlac', 'tooBig']) assert.match(LINES.flacMp3(new SongError('x', { [flag]: true })), /not lossless/)
 })
 
 test('a retired link and a queued song are told apart', async () => {

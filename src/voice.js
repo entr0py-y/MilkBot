@@ -134,7 +134,7 @@ const HELP_PAGES = {
 \`/song kesariya\`
   the whole song as an mp3
 \`/flac kesariya\`
-  the same song in flac, when a source has it
+  the song in flac, or mp3 if there is none
 \`/kiss @someone\`
   anime kiss sticker (weeb mode only)
 \`/hug @someone\`
@@ -1016,6 +1016,14 @@ export const LINES = {
   flacMissing: 'no flac for this one. `/song` gets the mp3',
   flacUnset: 'no lossless source is set up yet. put a neptune add link in `FLAC_ADDONS`',
   flacRetired: 'that lossless link was retired. make a fresh one on the site and put it in `FLAC_ADDONS`',
+  flacMp3: ({ queued, retired, unset, noFlac, tooBig, message = '' } = {}) => {
+    const why = queued ? 'the lossless source is still fetching this one'
+      : retired ? 'the lossless link was retired and needs a fresh one in `FLAC_ADDONS`'
+        : unset ? 'no lossless source is set up yet'
+          : tooBig ? 'the flac is too big to send'
+            : noFlac || !message ? 'no flac for this one' : `no flac right now (${message.replace(/\.$/, '')})`
+    return `${why}. here's the mp3 instead, *not lossless*`
+  },
   flacAac: 'the source only had aac, so this one is m4a and not flac',
   flacTooBig: size => `this flac is ${size}, too big to send. \`/song\` gets a smaller mp3`,
   songTooBig: size => `that file is ${size}, too big to send. try a shorter one`,

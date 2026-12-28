@@ -214,7 +214,7 @@ export async function runCommand({ command: { name, word = name, args }, request
         await say(inOwnWords(error))
       }
     },
-    /** The same song as a flac, when a lossless source has it. */
+    /** The same song as a flac, or as an mp3 that says it isn't one when no lossless source has it. */
     async flac() {
       if (!config.songs) return say(LINES.inDevelopment)
       const asked = (args || quotedText).trim()
@@ -225,6 +225,11 @@ export async function runCommand({ command: { name, word = name, args }, request
           format: 'flac',
           onFound: async ({ title }) => { said = true; await say(LINES.flacGetting(title || asked)) }
         })
+        if (song.fallback) {
+          await say(LINES.flacMp3(song.fallback))
+          await send({ audio: song.data, mimetype: song.mimetype, ptt: false, ...(song.seconds > 0 && { seconds: Math.max(1, Math.round(song.seconds)) }) }, { quote: false })
+          return
+        }
         await send({ document: song.data, fileName: songFileName(song), mimetype: song.mimetype, caption: songCaption(song, song.ext === 'flac' ? '' : LINES.flacAac) }, { quote: !said })
       } catch (error) {
         if (!(error instanceof SongError)) throw error
