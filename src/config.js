@@ -24,6 +24,8 @@ export const config = {
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.
     // Nemotron is faster and has more room, but sounds stiff in chat. So it is the backup, and judges who a reply is for.
-    chat: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', ...(process.env.NVIDIA_API_KEY ? ['nvidia/nemotron-3.5-super-vl-120b-a12b'] : []), 'gemini-4-hydrogen']
+    chat: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', ...(process.env.NVIDIA_API_KEY ? ['nvidia/nemotron-3.5-super-vl-120b-a12b'] : []), 'gemini-4-hydrogen'],
+    // For /say, quickest first.
+    speech: ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'],
   }
 }

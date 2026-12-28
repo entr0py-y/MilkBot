@@ -19,6 +19,31 @@ export function isExtraCopy(message) {
   return Boolean(message?.associatedChildMessage || link?.associationType) && link?.associationType !== proto.MessageAssociation.AssociationType.MEDIA_ALBUM
 }
 
+/** Everything /copify can take from one message: a file, or words. Null when there is neither, and for view-once. */
+export function readCopy(message) {
+  const content = normalizeMessageContent(message) ?? {}
+  const key = ['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage'].find(name => content[name]), file = content[key]
+  if (isViewOnce(message, file)) return null
+  if (file) return { media: { kind: MEDIA[key] ?? 'document', mimetype: file.mimetype ?? '', fileName: file.fileName ?? '', bytes: Number(file.fileLength ?? 0), message: content } }
+
+  const place = content.locationMessage ?? content.liveLocationMessage
+  const poll = content.pollCreationMessage ?? content.pollCreationMessageV2 ?? content.pollCreationMessageV3
+  const contacts = [content.contactMessage, ...content.contactsArrayMessage?.contacts ?? []].filter(Boolean)
+  const text = content.conversation || content.extendedTextMessage?.text ||
+    (place && [place.name, place.address, `https://maps.google.com/?q=${place.degreesLatitude},${place.degreesLongitude}`].filter(Boolean).join('\n')) ||
+    (poll && [poll.name, ...(poll.options ?? []).map(({ optionName }) => `- ${optionName}`)].join('\n')) ||
+    (contacts.length && [...contacts.map(({ displayName }) => displayName), ...new Set(numbersOn(message))].filter(Boolean).join('\n')) ||
+    [content.eventMessage?.name, content.eventMessage?.description].filter(Boolean).join('\n')
+  return text ? { text } : null
+}
+
+/** What /copify is about: the replied-to message, or else what came with the command. */
+function copyOf(message, context, text) {
+  if (context?.quotedMessage) return readCopy(context.quotedMessage)
+  const own = readCopy(message), typed = /\/copify\s+([\s\S]+)$/i.exec(text)?.[1].trim()
+  return own?.media ? own : typed ? { text: typed } : null
+}
+
 /** The text without the bot's own tag in it. */
 export const withoutTag = (text, mine) =>
   mine.reduce((rest, id) => rest.replace(`@${id.split('@')[0]}`, ''), text).replace(/\s+/g, ' ').trim()
@@ -164,6 +189,7 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
       ? { remoteJid: chat, id: context.stanzaId, fromMe: quotedAuthor.some(id => mine.includes(id)) || isBotMessage(context.stanzaId), participant: context.participant }
       : null,
     quotedText: quoted?.text ?? '',
+    ...(command?.name === 'copify' && { copy: copyOf(message, context, text) }),
     quotedNumbers: context?.quotedMessage ? numbersOn(context.quotedMessage) : [],
     /** With its line breaks, for what someone wants to have kept word for word. */
     raw: text,

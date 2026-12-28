@@ -21,13 +21,15 @@ import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { isAudioDocument, toModelImage, toOpus, toPicture } from './media.js'
 import { isVariant } from './songs.js'
 import { clock, downloadTrack, songFileName, SongError } from './songdl.js'
+import { footballScores } from './football.js'
+import { copify, CopifyError, MAX_COPY_BYTES } from './copify.js'
 import { suggest } from './suggest.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', paper: 'paper', news: 'paper', newspaper: 'paper', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', paper: 'paper', news: 'paper', newspaper: 'paper', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', score: 'score', scores: 'score', football: 'score', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -35,12 +37,14 @@ export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote',
 /** The ones that do something to people, and don't depend on what the bot said before. */
 export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 /** Commands that can take a while, mostly waiting on another website. */
-export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio'])
+export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
 /** How many seconds /transcribe listens to. */
 const MAX_HEARD = 300
+/** How many letters /say reads out. */
+const MAX_SAID = 500
 const MAX_READ = 20_000
 /** Long answers, with a note where they stop. */
 const shorten = text => text.length > 4000 ? `${text.slice(0, 4000)}...\n\n${LINES.cutOff}` : text
@@ -124,7 +128,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, waits, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, waits, judgeQuote, readText, transcribe, summarize, speak, roast, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -454,6 +458,60 @@ export async function runCommand({ command: { name, word = name, args }, request
     cry: () => reactAnime('cry'),
     blush: () => reactAnime('blush'),
     wave: () => reactAnime('wave'),
+    /** Puts the replied-to message on Copify and gives its code and a QR code to scan. */
+    async copify() {
+      const { copy } = request
+      if (!copy) return say(LINES.copifyHow)
+      const { media, text } = copy
+      // Said before anything is downloaded.
+      if (media?.bytes > MAX_COPY_BYTES) return say(LINES.copifyBig)
+      let made
+      try {
+        made = await upload(media ? { data: await load(media), kind: media.kind, mimetype: media.mimetype, fileName: media.fileName } : { text })
+      } catch (error) {
+        if (!(error instanceof CopifyError)) throw error
+        return say(error.message)
+      }
+      await send({ image: await qrPicture(made.link), caption: LINES.copified(made) })
+    },
+    /** The words, or the message it replies to, as a voice note. */
+    async say() {
+      const text = (args || quotedText).trim()
+      if (!text) return say(LINES.sayHow)
+      if (text.length > MAX_SAID) return say(LINES.sayLong(MAX_SAID))
+      const spoken = await speak({ text })
+      await send({ audio: await toOpus(spoken, { max: 90 }), mimetype: 'audio/ogg; codecs=opus', ptt: true })
+    },
+    async roast() {
+      if (!targets.length && request.tagsMe) return say(LINES.roastMe)
+      const targetId = targets[0] ?? (quotedKey && !quotedKey.fromMe ? quotedAuthor[0] : null) ?? sender[0]
+      if (!targetId) return say(LINES.failed)
+      const people = chat.isGroup ? (await chat.group()).people ?? [] : [sender]
+      const ids = people.find(each => each.includes(targetId)) ?? [targetId]
+      const ranking = chat.isGroup ? activity.ranking(chatId, people) : []
+      const place = ranking.findIndex(each => each.ids.includes(targetId))
+      const facts = {
+        coins: coins.balance(chatId, ids),
+        ...(place >= 0 && { messagesInThisGroup: ranking[place].count, rankByMessages: `${place + 1} of ${ranking.length}` })
+      }
+      // What was typed besides the tags, or else the message it replies to.
+      const about = (args.replace(/@\w+/g, '').trim() || quotedText.trim()).slice(0, 300)
+      const line = (await roast({ facts, about, language: mode.language })).slice(0, 500)
+      if (!line) return say(LINES.failed)
+      await send({ text: `${tag(targetId)} ${presentable(line)}`, mentions: [targetId] })
+    },
+    /** Football scores: everything on now, one league, or one team. */
+    async score() {
+      const asked = args.trim().slice(0, 40)
+      let found
+      try {
+        found = await scores(asked)
+      } catch (error) {
+        console.error('Football scores:', error.message)
+        return say(LINES.scoreDown)
+      }
+      await say(found ? `⚽ ${found}` : LINES.scoreNone(asked.replace(/[*_~`]/g, '')))
+    },
     /** Summarizes a replied-to or pasted long message into 3-5 bullet points. */
     async tldr() {
       const text = (quotedText.trim() || args).trim()

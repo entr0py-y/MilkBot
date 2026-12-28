@@ -135,6 +135,8 @@ const HELP_PAGES = {
   the whole song as an mp3
 \`/flac kesariya\`
   the song in flac, or mp3 if there is none
+\`/say happy birthday\`
+  reads it out as a voice note
 \`/kiss @someone\`
   anime kiss sticker (weeb mode only)
 \`/hug @someone\`
@@ -155,6 +157,8 @@ const HELP_PAGES = {
   anime bite sticker (weeb mode only)
 \`/cry\`, \`/blush\`, \`/wave\`
   anime mood stickers (weeb mode only)
+\`/copify\`
+  reply to anything for a code and qr
 \`/steal pack | author\`
   re-pack a sticker with your own name
 
@@ -197,6 +201,10 @@ const HELP_PAGES = {
   they have to say yes. /divorce costs 200
 \`/snipe\`
   shows the last deleted text message
+\`/roast @someone\`
+  a friendly dig at them
+\`/score arsenal\`
+  football scores, or \`/score epl\` for a league
 \`/globalstat\`
   how much i get used, everywhere
 \`/ping\`
@@ -1023,6 +1031,14 @@ export const LINES = {
   songDone: parts => parts.filter(Boolean).join(' · '),
   flacHow: 'which song in flac. `/flac kesariya arijit singh`, or `/flac` with a youtube link',
   flacGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…'}${usually(usual)}`,
+  copifyHow: 'reply to a message with `/copify` and i give you a code and a qr for it. view-once stays view-once',
+  copifyBig: 'that file is too big. copify takes up to 50 MB from here',
+  copified: ({ code, link, minutes }) => `code: *${code}*\nscan the qr, or open ${link}\nworks once, for ${minutes} minutes`,
+  sayHow: 'say what. `/say happy birthday bhai`, or reply to a message with `/say`',
+  sayLong: most => `too long to read out. keep it under ${most} letters`,
+  roastMe: "nice try. i roast, i don't get roasted",
+  scoreDown: "can't get the scores right now. try again in a bit",
+  scoreNone: asked => asked ? `no match for *${asked}* around now. try a team like \`/score arsenal\`, or a league like \`/score epl\`` : 'no football on right now',
   fetching: usual => `getting it…${usually(usual)}`,
   flacMp3: error => `${whyNoFlac(error)}. here's the mp3 instead, *not lossless*`,
   flacNothing: (error, noMp3) => `${whyNoFlac(error)}. i tried the mp3 too, but ${noMp3}`,
