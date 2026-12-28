@@ -1144,6 +1144,18 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
     await command().stats()
     assert.equal(sent.at(-1), '*GAME STATS*: Asha\nbets: *0 won, 1 lost*')
     await command().shame()
-    assert.match(sent.at(-1), /^🍅 [^\n]*@a[^\n]*$/)
+    assert.match(sent.at(-1), /^(?:🍅|🥚|🩴|🎂) [^\n]*@a[^\n]*$/u)
+    // Passes the target id to chat.draw (like /wanted) so their DP is used when available.
+    const drawn = []
+    const withDraw = playCommands({
+      request: { sender: ['a@lid'], targets: ['b@lid'], name: 'Asha' }, args: '@b', chatId: 'g', say: async text => { sent.push(text) }, send: async content => { sent.push(content) },
+      chat: { isGroup: true, group: async () => ({ people, isAdmin: () => false }), draw: async data => { drawn.push(data); return Buffer.from('img') } }, activity: { nameOf: () => 'Bo' }, coins, stones, mark: (...about) => stones.mark(...about), random: () => 0
+    })
+    await withDraw.shame()
+    assert.deepEqual(drawn[0].ids, ['b@lid'])
+    const { renderShame } = await import('../src/board.js')
+    const dp = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#00ff88' } }).jpeg().toBuffer()
+    const [withDp, withoutDp] = await Promise.all([renderShame({ name: 'Bo', seed: 'b@lid', thrown: 'tomatoes', avatar: dp }), renderShame({ name: 'Bo', seed: 'b@lid', thrown: 'tomatoes' })])
+    assert.ok(!withDp.equals(withoutDp))
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })

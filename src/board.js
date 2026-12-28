@@ -158,21 +158,63 @@ function splat(x, y, size, seed) {
   return `<g fill="#d9271c"><path d="M${at(0, size * 0.75)}${edge}z"/>${drips}${drops}</g><circle cx="${x}" cy="${y}" r="${size * 0.5}" fill="#f0482f"/>${seeds}<circle cx="${x - size * 0.28}" cy="${y - size * 0.3}" r="${size * 0.1}" fill="#fff" fill-opacity="0.5"/>`
 }
 
+/** Someone's own cartoon, the same every time. It's made up from a number, and has nothing to do with how they look. */
+function cartoon(seed) {
+  let number = [...seed].reduce((sum, letter) => (Math.imul(sum, 31) + letter.codePointAt(0)) >>> 0, 7)
+  const pick = list => { const found = list[number % list.length]; number = (Math.imul(number, 2654435761) >>> 0) >>> 7 ^ number >>> 3; return found }
+  const back = pick(['#bfe3ff', '#d9f5c9', '#ffe9a8', '#e8d9ff']), skin = pick(['#ffd9a8', '#f2c091', '#d99b6c', '#b97a4f', '#ffe3c4'])
+  const shirt = pick(['#8a7bd1', '#ff8a65', '#4db6ac', '#5c8df6', '#f06292']), hair = pick(['#3b0b24', '#7a4a21', '#e0a030', '#c0392b', '#5b6170'])
+  const style = pick([
+    `<path d="M400 290q0-150 140-150t140 150q-60-70-140-70t-140 70z"/>`,
+    `<path d="M398 300l12-130 45 40 30-75 40 68 55-62 20 75 62-28 20 112q-60-80-142-80t-142 80z"/>`,
+    `<circle cx="440" cy="205" r="55"/><circle cx="505" cy="170" r="62"/><circle cx="585" cy="172" r="60"/><circle cx="645" cy="212" r="52"/>`,
+    `<path d="M392 420q-30-270 148-270t148 270q-40-20-45-150-60 40-206 0-5 130-45 150z"/>`,
+    `<path d="M516 165q-8-60 40-75-20 35 6 78z"/>`
+  ])
+  const eyes = pick([
+    `<path d="M470 265l40 40m0-40l-40 40M570 265l40 40m0-40l-40 40"/>`,
+    `<circle cx="490" cy="285" r="26" fill="#fff"/><circle cx="590" cy="285" r="26" fill="#fff"/><circle cx="498" cy="292" r="7" fill="${INK}"/><circle cx="582" cy="278" r="7" fill="${INK}"/>`,
+    `<path d="M465 285q25-30 50 0M565 285q25-30 50 0"/>`,
+    `<path d="M466 270l44 18-44 18M614 270l-44 18 44 18"/>`
+  ])
+  const mouth = pick([
+    `<path d="M485 380q55-40 110 0"/>`, `<path d="M478 372q20-22 40 0t40 0 40 0"/>`, `<ellipse cx="540" cy="377" rx="32" ry="40" fill="#7a1f3d"/>`, `<path d="M490 365h100"/><path d="M548 366v26q18 16 36 0v-26" fill="#ff7a9c"/>`
+  ])
+  const glasses = pick([true, false, false]) ? `<circle cx="490" cy="285" r="47"/><circle cx="590" cy="285" r="47"/><path d="M537 285h6"/>` : ''
+  return `<rect x="320" y="100" width="440" height="440" fill="${back}"/><path d="M370 540q10-120 170-120t170 120z" fill="${shirt}"/>
+<circle cx="540" cy="300" r="140" fill="${skin}" stroke="${INK}" stroke-width="8"/><g fill="${hair}">${style}</g>
+<g stroke="${INK}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none">${eyes}${mouth}${glasses}</g>`
+}
+
+/** A cracked egg: the white running down, the yolk, and bits of shell. */
+const egg = (x, y, size) => `<path fill="#fffdf3" stroke="#d8c9a0" stroke-width="3" d="M${x - size} ${y}q${size * 0.1}-${size} ${size}-${size * 0.8}t${size * 1.1} ${size * 0.5}q${size * 0.2} ${size * 0.5}-${size * 0.3} ${size * 0.6}v${size * 0.8}q-${size * 0.2} ${size * 0.3}-${size * 0.4} 0v-${size * 0.5}q-${size * 0.3} ${size * 0.2}-${size * 0.5} 0v${size * 0.3}q-${size * 0.2} ${size * 0.25}-${size * 0.4} 0z"/><circle cx="${x}" cy="${y}" r="${size * 0.46}" fill="#ffb300"/><circle cx="${x - size * 0.15}" cy="${y - size * 0.16}" r="${size * 0.11}" fill="#fff" fill-opacity="0.7"/><path fill="#f3e3c3" d="M${x + size} ${y - size}l${size * 0.4} ${size * 0.1}-${size * 0.25} ${size * 0.35}zM${x - size * 1.3} ${y - size * 0.6}l${size * 0.45}-${size * 0.15}-${size * 0.1} ${size * 0.45}z"/>`
+
+/** A flip-flop that has just landed, with lines around the hit. */
+const slipper = (x, y, size, seed) => `<g transform="translate(${x} ${y}) rotate(${(seed * 57) % 90 - 45}) scale(${size / 60})">
+<path d="M0-95c38 0 50 35 45 70-6 40-2 50 0 78 3 30-18 47-45 47s-48-17-45-47c2-28 6-38 0-78-5-35 7-70 45-70z" fill="#2f9fd8" stroke="${INK}" stroke-width="6"/>
+<path d="M-34-8Q-16-52 0-62 16-52 34-8M0-62v-12" fill="none" stroke="#ffe25c" stroke-width="11" stroke-linecap="round"/>
+<path d="M-78-70l-26-18M-82-20h-30M78-70l26-18M82-20h30" stroke="${INK}" stroke-width="7" stroke-linecap="round"/></g>`
+
+/** A faceful of cake: cream everywhere, a lump of sponge and a cherry. */
+const cake = (x, y, size, seed) => `<g fill="#fff3f8">${splat(x, y, size, seed).replace(/fill="#[0-9a-f]{3,6}"/g, 'fill="#fff3f8"')}</g><path d="M${x - size * 0.5} ${y}h${size}v${size * 0.45}h-${size}z" fill="#f4c983"/><path d="M${x - size * 0.5} ${y + size * 0.18}h${size}v${size * 0.1}h-${size}z" fill="#ff8fb3"/><circle cx="${x}" cy="${y - size * 0.14}" r="${size * 0.17}" fill="#d81b43"/>`
+
+/** What can be thrown at someone's cartoon. */
+export const THROWN = { tomatoes: splat, eggs: egg, slippers: slipper, cake }
+
 /**
- * The wall of shame: a made-up cartoon takes the tomatoes, with the name under it. Nobody's own photo is used, on purpose.
+ * The wall of shame: their photo (or cartoon stand-in when they have none) takes whatever is thrown, with the name under it.
  */
-export async function renderShame({ name }) {
-  const { bold: [bold] } = loadFonts(), title = shapeAll('wall of shame', bold)
-  const cartoon = `<g transform="translate(540 440) scale(1.3) translate(-540 -340) rotate(-4 540 340)">
+export async function renderShame({ name, seed = name, thrown = 'tomatoes', avatar = null }) {
+  const { bold: [bold] } = loadFonts(), title = shapeAll('wall of shame', bold), hit = THROWN[thrown] ?? splat
+  const face = avatar && await sharp(avatar).rotate().resize(440, 440, { fit: 'cover' }).flatten({ background: '#fff' }).jpeg({ quality: 90 }).toBuffer().catch(() => null)
+  const framed = `<g transform="translate(540 440) scale(1.3) translate(-540 -340) rotate(-4 540 340)">
 <rect x="300" y="96" width="480" height="520" fill="${INK}" fill-opacity="0.35" filter="url(#soft)"/>
-<rect x="290" y="70" width="500" height="540" rx="3" fill="#fffdfb"/><rect x="320" y="100" width="440" height="440" fill="#bfe3ff"/>
-<path d="M370 540q10-120 170-120t170 120z" fill="#8a7bd1"/><circle cx="540" cy="300" r="140" fill="#ffd9a8" stroke="${INK}" stroke-width="8"/>
-<g stroke="${INK}" stroke-width="10" stroke-linecap="round" fill="none"><path d="M470 265l40 40m0-40l-40 40M570 265l40 40m0-40l-40 40M485 380q55-40 110 0"/></g>
+<rect x="290" y="70" width="500" height="540" rx="3" fill="#fffdfb"/>${face ? `<image x="320" y="100" width="440" height="440" xlink:href="data:image/jpeg;base64,${face.toString('base64')}"/>` : cartoon(seed)}
 </g>`
-  return picture(`${cartoon}
+  return picture(`${framed}
 ${scraps(fitName(written(name)), 1100)}
 ${paths(title, 540 - widthOf(title, 92) / 2, 1280, 92, INK)}
-${splat(400, 280, 104, 1)}${splat(712, 548, 80, 2)}${splat(560, 712, 50, 5)}${splat(84, 940, 42, 3)}${splat(930, 900, 74, 4)}${splat(960, 190, 56, 6)}${splat(160, 1340, 48, 8)}`)
+${[[400, 250, 96, 1], [715, 560, 76, 2], [560, 725, 50, 5], [90, 930, 42, 3], [925, 900, 70, 4], [955, 195, 54, 6]].map(at => hit(...at)).join('')}`)
 }
 
 /** The message with a picture in front, and its text under it. Without one, the text goes alone, as it always did. */

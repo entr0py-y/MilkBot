@@ -359,7 +359,7 @@ async function draw({ kind, ids, names, ...data }) {
   if (kind === 'bday') return renderBirthday({ name: names[0], avatar: await face(ids[0]) })
   if (kind === 'wanted') return renderWanted({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'sheet') return renderSheet({ ...data, name: names[0], avatar: await face(ids[0]) })
-  if (kind === 'shame') return renderShame({ name: names[0] })
+  if (kind === 'shame') return renderShame({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'week') return renderWeek({ ...data, avatar: await face(ids[0]) })
   if (kind !== 'pair') return renderBoard({ ...data, avatar: await face(ids?.[0]) })
   const avatars = await Promise.all(ids.map(face))

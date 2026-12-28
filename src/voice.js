@@ -236,7 +236,7 @@ const HELP_PAGES = {
 \`/stats @someone\`
   games won and lost
 \`/shame @someone\`
-  boo them, with tomatoes
+  wall of shame card with their dp
 \`/shop\`
   new looks for your /profile
 \`/wins\`
@@ -1189,7 +1189,11 @@ export const LINES = {
   gave: (who, amount) => `🎁 ${who} got ${amount} 🪙. someone's generous`,
   sheetEmpty: who => `nothing on ${who} yet. i only started counting just now`,
   shameMe: 'you throw tomatoes at me? i run this place',
-  boos: [who => `🍅 boo ${who}`, who => `🍅 ${who}, the tomatoes have spoken`, who => `🍅 everyone point at ${who}`, who => `🍅 ${who} this is for your own good`, who => `🍅 ${who} has been booed off stage`],
+  boos: [
+    who => `boo ${who}`, who => `everyone point at ${who}`, who => `${who} has been booed off stage`, who => `${who} this is for your own good`,
+    (who, thing) => `${who}, the ${thing === 'cake' ? 'cake has' : `${thing} have`} spoken`, (who, thing) => `we had ${thing} left over, ${who}`, who => `${who} tried. that was the problem`, who => `${who}, even the bot is embarrassed`,
+    who => `nobody was surprised, ${who}`, who => `${who} please log off with dignity`
+  ],
   marryHow: 'marry who. like /marry @someone',
   marrySelf: "that's just being single with extra steps",
   marryBot: "i'm flattered. no",

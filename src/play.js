@@ -15,6 +15,8 @@ const STREAK_BONUS = 20
 const MAX_STREAK = 7
 const ROB_EVERY = 60 * 60_000
 const ROB_MIN = 50
+/** What /shame can throw, by the sign in front of its line. */
+const THROWN = [['tomatoes', '🍅'], ['eggs', '🥚'], ['slippers', '🩴'], ['cake', '🎂']]
 const BET_MAX = 500
 const GIVE_A_DAY = 500
 /** What everyone starts with can't be given away, or new people would be free money. */
@@ -335,8 +337,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const them = asked ? idsOf(asked) : me
       if (!them) return say(LINES.coinsNobody)
       const person = activity.nameOf(chatId, them) || (them.some(id => sender.includes(id)) ? who : '') || 'someone'
-      const id = asked ?? sender[0]
-      await send(await pictured({ text: oneOf(LINES.boos)(tag(id)), mentions: [id] }, chat.draw, { kind: 'shame', names: [person] }))
+      const id = asked ?? sender[0], [thrown, sign] = THROWN[random(THROWN.length) % THROWN.length]
+      await send(await pictured({ text: `${sign} ${oneOf(LINES.boos)(tag(id), thrown)}`, mentions: [id] }, chat.draw, { kind: 'shame', ids: [id], names: [person], seed: them.join(), thrown }))
     }),
 
     rich: inGroup(async ({ group }) => {
