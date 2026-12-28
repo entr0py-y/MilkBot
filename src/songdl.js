@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fetchAddonTrack } from './addons.js'
+import { fetchLossless } from './lossless.js'
 import { flacInfo, probeAudio, tagFlac, toMp3 } from './media.js'
 import { findOne, shortTitle } from './songs.js'
 import { REFUSED, save } from './ytdlp.js'
@@ -52,9 +52,9 @@ const tagsFit = (tags, { title, artist }) => Boolean(title && artist) &&
 
 /** A failure that says what a person can do about it. */
 export class SongError extends Error {
-  constructor(message, { queued = false, retired = false, unset = false, noFlac = false, tooLong = false, tooBig = false } = {}) {
+  constructor(message, { noFlac = false, tooLong = false, tooBig = false } = {}) {
     super(message)
-    Object.assign(this, { queued, retired, unset, noFlac, tooLong, tooBig })
+    Object.assign(this, { noFlac, tooLong, tooBig })
   }
 }
 
@@ -78,14 +78,14 @@ export function youtubeId(text) {
 async function resolve(text, find) {
   const link = text.match(LINK)?.[0] ?? ''
   if (link) {
-    // Lossless sources only know YouTube. Anything else goes straight to yt-dlp.
+    // Only a YouTube link can be looked up for a FLAC. Anything else goes straight to yt-dlp.
     return { link, videoId: youtubeId(link), query: '', title: '', artist: '', album: '', seconds: 0 }
   }
   const song = await find(text).catch(error => { console.error('Song search:', error.message); return null })
   if (!song) return { link: '', videoId: '', query: text, title: text, artist: '', album: '', seconds: 0 }
   return {
     link: song.link ?? '', videoId: song.id ?? '', query: text,
-    title: shortTitle(song.title ?? ''), artist: song.artist || song.by || '', album: song.album ?? '', seconds: Number(song.seconds) || 0
+    title: shortTitle(song.title ?? ''), fullTitle: song.title ?? '', artist: song.artist || song.by || '', album: song.album ?? '', seconds: Number(song.seconds) || 0
   }
 }
 
@@ -144,7 +144,7 @@ export function clock(seconds) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-/** The song's own name and singer, from the source when the search didn't know them. */
+/** The song's own name and singer, from the FLAC's source when the search didn't know them. */
 const metaOf = (track, found = {}) => ({
   title: track.title || found.title || '',
   artist: track.artist || found.artist || '',
@@ -153,20 +153,19 @@ const metaOf = (track, found = {}) => ({
 })
 
 /**
- * A whole song as a file, from the configured lossless sources first and YouTube after.
+ * A whole song as a file, losslessly from NetEase first and from YouTube after.
  * `format` is "mp3" for /song or "flac" for /flac. It returns what it really got:
  * { data, ext, mimetype, bytes, title, artist, album, seconds, label, source }.
- * `onOut` hears about it when every lossless source is retired or over its limit.
  * When /flac can't have a FLAC it gets YouTube's MP3, with the SongError that says why as `fallback`.
  * When that fails too, the SongError has what went wrong with the MP3 as `noMp3`.
  */
-export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonTrack, find = findOne, youtube = fromYoutube, onFound = () => {}, onOut = () => {} } = {}) {
+export async function downloadTrack(text, { format = 'mp3', lossless = fetchLossless, find = findOne, youtube = fromYoutube, onFound = () => {} } = {}) {
   const track = await resolve(text, find)
   onFound(track)
   if (track.seconds > MAX_SECONDS) throw tooLong()
-  if (format !== 'flac') return fromSources(track, { format, addons, youtube, onOut })
+  if (format !== 'flac') return fromSources(track, { format, lossless, youtube })
   try {
-    return await fromSources(track, { format, addons, youtube, onOut })
+    return await fromSources(track, { format, lossless, youtube })
   } catch (error) {
     if (!(error instanceof SongError)) throw error
     try {
@@ -185,29 +184,22 @@ async function mp3FromYoutube(track, youtube) {
   return { ...file, seconds: file.seconds || heard.seconds }
 }
 
-/** The song in the asked format, from the disk, the lossless sources, or for an MP3 from YouTube. */
-async function fromSources(track, { format, addons, youtube, onOut }) {
+/** The song in the asked format, from the disk, NetEase, or for an MP3 from YouTube. */
+async function fromSources(track, { format, lossless, youtube }) {
   // The same song again is already on the disk, from the last 15 minutes or so.
   let source = await fromCache(track.videoId)
   try {
-    if (!source) source = await addons({ ...track })
+    if (!source) source = await lossless({ ...track })
   } catch (error) {
-    console.error('Lossless source:', `${error.retired ? 'retired link: ' : ''}${error.message}`)
-    if (error.isOut) onOut(error)
+    console.error('Lossless source:', error.message)
     if (format === 'flac') {
       if (error.status === 413) throw new SongError(error.message, { tooBig: true })
-      const said = error?.status === undefined || !error.message ? 'The lossless source did not answer.' : error.message
-      throw new SongError(said, {
-        queued: Boolean(error.queued), retired: Boolean(error.retired),
-        unset: /FLAC_ADDONS/.test(said)
-      })
+      const said = error.status === undefined || !error.message ? 'The flac website did not answer.' : error.message
+      throw new SongError(said, { noFlac: Boolean(error.missing) })
     }
   }
 
-  if (!source) {
-    if (format === 'flac') throw new SongError('The lossless source does not have this song.', { noFlac: true })
-    return mp3FromYoutube(track, youtube)
-  }
+  if (!source) return mp3FromYoutube(track, youtube)
   // For /flac the file is remembered after tagging, so a repeat sends the ready one.
   if (!source.fromCache && format === 'mp3') await remember(track.videoId, source)
 
@@ -226,7 +218,7 @@ async function fromSources(track, { format, addons, youtube, onOut }) {
       label: 'MP3 320 kbps', source: 'lossless'
     }
   }
-  // Every source is asked for lossless, but one that only has AAC is passed on as it is, with its real name.
+  // Lossless was asked for, but a file that turns out to be AAC is passed on as it is, with its real name.
   if (source.format !== 'flac' && source.format !== 'm4a') throw new SongError('The source sent a file in a format that cannot be played.')
   if (source.format !== 'flac') {
     return { data: source.data, ext: 'm4a', mimetype: 'audio/mp4', bytes: source.bytes, ...meta, seconds, label: 'AAC', source: 'lossless' }

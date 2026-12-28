@@ -31,6 +31,7 @@ const mentions = (text, versions) => [...found(text, VERSION), ...found(text, NE
 export const isVariant = (title, asked) => { const versions = versionsOf(title); return versions.length > 0 && !mentions(asked, versions) }
 /** Whether a title could be what was asked for. When that's a version, like "slowed", the original isn't. */
 const fits = (title, asked, versions = found(asked, VERSION)) => !isVariant(title, asked) && (!versions.length || mentions(title, versions))
+export { fits as fitsAsked }
 /** Videos about a song or a film that aren't the song. */
 const NOT_A_SONG = /\b(?:trailer|teaser|promo|full movie|movie clip|movie scene|interview|reaction|reacts?|behind the scenes|making of|tutorial|lesson|how to|dance practice|podcast|review|explained|news|shorts?)\b/i
 
@@ -45,7 +46,7 @@ function share(query, text) {
 /** Parts of names that lots of artists have. */
 const COMMON = new Set('the and feat with dj mc lil young big los las official music songs song band orchestra records singers kids cast love'.split(' '))
 /** Whether one of the artists is named among some words. YouTube cuts long lists short, often after the first name, so that's enough. */
-const credits = (artist, there) => artist.split(/,|&|\+|\bfeat\b|\bft\b|\sx\s/i).some(name => {
+export const credits = (artist, there) => artist.split(/,|&|\+|\bfeat\b|\bft\b|\sx\s/i).some(name => {
   const words = wordsOf(name), first = words.find(word => word.length > 2 && !COMMON.has(word) && !found(word, VERSION).length)
   return words.length > 0 && (words.every(word => there.has(word)) || there.has(first))
 })

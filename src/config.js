@@ -21,8 +21,6 @@ export const config = {
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
   // Whether songs can be asked for in chat, by command or by the AI. `SONGS=off` turns them off again.
   songs: process.env.SONGS !== 'off',
-  // NepTune-style lossless sources for /flac and /song, comma or newline separated. Each link carries a personal key.
-  flacAddons: process.env.FLAC_ADDONS ?? '',
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.
     // Nemotron is faster and has more room, but sounds stiff in chat. So it is the backup, and judges who a reply is for.

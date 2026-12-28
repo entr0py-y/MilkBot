@@ -4,11 +4,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
-import { addonRoots, AddonError, fetchAddonTrack, fetchAudio, formatOf, normalizeRoot, pickTrack } from '../src/addons.js'
 import { readCommand, runCommand } from '../src/commands.js'
 import { clock, downloadTrack, songFileName, SongError, youtubeId } from '../src/songdl.js'
+import { fetchAudio, fetchLossless, formatOf, linkNetease, LosslessError, matchTracks, searchNetease } from '../src/lossless.js'
 import { downloadPost } from '../src/posts.js'
 import { LINES } from '../src/voice.js'
+import { videoInfo } from '../src/youtube.js'
 import { save } from '../src/ytdlp.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wa-song-'))
@@ -21,34 +22,6 @@ test('a youtube link is read in every shape it comes in', () => {
     `https://m.youtube.com/shorts/${id}`, `https://www.youtube.com/live/${id}`, `https://youtube.com/embed/${id}`
   ]) assert.equal(youtubeId(`play ${link} please`), id, link)
   for (const text of ['kesariya arijit singh', 'https://open.spotify.com/track/x', 'https://youtu.be/short']) assert.equal(youtubeId(text), '', text)
-})
-
-test('a source link keeps its personal key, and a manifest link is the same service', () => {
-  assert.equal(normalizeRoot('https://serein.gaury.dev/addon/ephemera/c_abc/'), 'https://serein.gaury.dev/addon/ephemera/c_abc')
-  assert.equal(normalizeRoot('https://bitchord-addon.kouzu.in/muzo_live_x/manifest.json'), 'https://bitchord-addon.kouzu.in/muzo_live_x')
-  assert.equal(normalizeRoot('https://aertune.aerluc.workers.dev/'), 'https://aertune.aerluc.workers.dev')
-  assert.equal(normalizeRoot('http://insecure.example'), null)
-  assert.equal(normalizeRoot('not a link'), null)
-  assert.deepEqual(addonRoots('https://a.example/k1, https://b.example\nhttps://a.example/k1'), ['https://a.example/k1', 'https://b.example'])
-})
-
-test('the source\'s own search picks the right recording', () => {
-  const tracks = [
-    { id: '1', title: 'Kesariya (Lofi Mix)', artist: 'Somebody', seconds: 250 },
-    { id: '2', title: 'Kesariya (From "Brahmastra")', artist: 'Arijit Singh', seconds: 269 },
-    { id: '3', title: 'Raataan Lambiyan', artist: 'Jubin Nautiyal', seconds: 230 }
-  ]
-  assert.equal(pickTrack(tracks, { title: 'Kesariya', artist: 'Arijit Singh', seconds: 269 }).id, '2')
-  assert.equal(pickTrack(tracks, { title: 'Kesariya', artist: 'Arijit Singh', seconds: 269 }).title, 'Kesariya (From "Brahmastra")')
-  // A song the source doesn't have is no match at all.
-  assert.equal(pickTrack(tracks, { title: 'Tum Hi Ho', artist: 'Arijit Singh', seconds: 260 }), null)
-
-  // A lyrics upload with missing duration must not beat the real artist recording even if durations drift slightly.
-  const shapeTracks = [
-    { id: 'fake', title: 'Ed Sheeran - Shape of you (Lyrics)', artist: 'Deep Ocean', seconds: 0 },
-    { id: 'real', title: 'Shape of You', artist: 'Ed Sheeran', seconds: 264 }
-  ]
-  assert.equal(pickTrack(shapeTracks, { title: 'Shape of You', artist: 'Ed Sheeran', seconds: 234 }).id, 'real')
 })
 
 test('the bytes say what they are, whatever the source called them', () => {
@@ -64,17 +37,17 @@ test('a song is converted and named for the phone', async () => {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=1', '-c:a', 'flac', target])
   const source = readFileSync(target)
   assert.ok(source.length > 1024)
-  const addons = async () => ({ data: source, format: 'flac', bytes: source.length, sampleRate: 44100, bitDepth: 16, found: { title: 'Test Tune', artist: 'Test Artist' } })
+  const stub = async () => ({ data: source, format: 'flac', bytes: source.length, sampleRate: 44100, bitDepth: 16, found: { title: 'Test Tune', artist: 'Test Artist' } })
   const find = async () => ({ id: 'abcdefghijk', title: 'Test Tune (From "Somewhere")', artist: 'Test Artist', album: 'Somewhere', seconds: 1, link: 'https://youtu.be/abcdefghijk' })
 
-  const mp3 = await downloadTrack('test tune', { format: 'mp3', addons, find })
+  const mp3 = await downloadTrack('test tune', { format: 'mp3', lossless: stub, find })
   assert.deepEqual([mp3.ext, mp3.mimetype, mp3.title, mp3.artist], ['mp3', 'audio/mpeg', 'Test Tune', 'Test Artist'])
   assert.match(mp3.data.subarray(0, 3).toString('latin1'), /ID3/)
   assert.equal(mp3.label, 'MP3 320 kbps')
   assert.equal(songFileName(mp3), 'Test Tune - Test Artist.mp3')
   assert.equal(clock(mp3.seconds), '0:01')
 
-  const lossless = await downloadTrack('test tune', { format: 'flac', addons, find })
+  const lossless = await downloadTrack('test tune', { format: 'flac', lossless: stub, find })
   assert.deepEqual([lossless.ext, lossless.mimetype, lossless.label], ['flac', 'audio/flac', 'FLAC 16-bit/44.1 kHz'])
   assert.equal(lossless.data.subarray(0, 4).toString('latin1'), 'fLaC')
   assert.equal(songFileName(lossless), 'Test Tune - Test Artist.flac')
@@ -82,14 +55,14 @@ test('a song is converted and named for the phone', async () => {
   // The same song again comes off the disk, and the kept file is neither written again nor given more time.
   const kept = path.join(tmpdir(), 'wa-song-cache', 'abcdefghijk')
   const before = [readFileSync(`${kept}.json`, 'utf8'), statSync(`${kept}.flac`).ino]
-  const again = await downloadTrack('test tune', { format: 'flac', find, addons: async () => { throw new Error('unexpected') } })
+  const again = await downloadTrack('test tune', { format: 'flac', find, lossless: async () => { throw new Error('unexpected') } })
   assert.equal(again.ext, 'flac')
-  await downloadTrack('test tune', { format: 'mp3', find, addons: async () => { throw new Error('unexpected') } })
+  await downloadTrack('test tune', { format: 'mp3', find, lossless: async () => { throw new Error('unexpected') } })
   assert.deepEqual([readFileSync(`${kept}.json`, 'utf8'), statSync(`${kept}.flac`).ino], before)
 
-  // A source that only has AAC is passed on as AAC, never called flac.
+  // A file that turns out to be AAC is passed on as AAC, never called flac.
   const other = async () => ({ id: 'zzzzzzzzzzz', title: 'Test Tune', artist: 'Test Artist', album: '', seconds: 1 })
-  const aac = await downloadTrack('test tune', { format: 'flac', find: other, addons: async () => ({ data: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4000)]), format: 'm4a', bytes: 4008 }) })
+  const aac = await downloadTrack('test tune', { format: 'flac', find: other, lossless: async () => ({ data: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4000)]), format: 'm4a', bytes: 4008 }) })
   assert.deepEqual([aac.ext, aac.mimetype], ['m4a', 'audio/mp4'])
 })
 
@@ -147,7 +120,7 @@ test('/flac sends a flac, or says why it can\'t', async () => {
   assert.match(aac[0].caption, new RegExp(LINES.flacAac))
 
   // When there is no mp3 either, it says both, and doesn't send people to /song for the same mp3.
-  for (const [flags, why] of [[{ queued: true }, /still fetching/], [{ retired: true }, /retired/], [{ unset: true }, /set up/], [{ noFlac: true }, /no flac/], [{ tooBig: true }, /too big/], [{}, /\(nope\)/]]) {
+  for (const [flags, why] of [[{ noFlac: true }, /no flac/], [{ tooBig: true }, /too big/], [{}, /\(nope\)/]]) {
     const [{ text }, ...more] = await run(async () => { throw Object.assign(new SongError('nope.', flags), { noMp3: 'That song is private.' }) })
     assert.match(text, why)
     assert.match(text, /mp3 too, but that song is private\.$/)
@@ -163,54 +136,31 @@ test('/flac sends a flac, or says why it can\'t', async () => {
 
 test('/flac falls back to a labelled mp3 when there is no flac', async () => {
   const find = async () => ({ id: 'yyyyyyyyyyy', title: 'Test Tune', artist: 'Test Artist', album: '', seconds: 5 })
-  const addons = async () => { throw new AddonError('Muzo Data daily quota used up; it resets at 00:00 UTC.', { status: 429 }) }
+  const lossless = async () => { throw new LosslessError('The flac website did not answer.', { status: 502 }) }
   const youtube = async (_track, meta) => ({ data: Buffer.from('mp3'), ext: 'mp3', mimetype: 'audio/mpeg', bytes: 3, ...meta, label: 'MP3 320 kbps', source: 'youtube' })
 
-  const song = await downloadTrack('test tune', { format: 'flac', find, addons, youtube })
+  const song = await downloadTrack('test tune', { format: 'flac', find, lossless, youtube })
   assert.deepEqual([song.ext, song.source, song.seconds], ['mp3', 'youtube', 5])
-  assert.match(song.fallback.message, /daily quota/)
-  assert.equal((await downloadTrack('test tune', { format: 'mp3', find, addons, youtube })).fallback, undefined)
+  assert.match(song.fallback.message, /did not answer/)
+  assert.equal((await downloadTrack('test tune', { format: 'mp3', find, lossless, youtube })).fallback, undefined)
 
   // With no mp3 either, both reasons are passed on, but nothing technical.
-  const failing = error => downloadTrack('test tune', { format: 'flac', find, addons, youtube: async () => { throw error } })
-  await assert.rejects(failing(new SongError('blocked')), error => error instanceof SongError && /daily quota/.test(error.message) && error.noMp3 === 'blocked')
-  await assert.rejects(failing(new TypeError('/tmp/x is not a function')), error => /daily quota/.test(error.message) && error.noMp3 === 'That song could not be downloaded right now.')
-  await assert.rejects(downloadTrack('test tune', { format: 'flac', find, addons, youtube: async () => { throw new SongError('long', { tooLong: true }) } }), /long/)
+  const failing = error => downloadTrack('test tune', { format: 'flac', find, lossless, youtube: async () => { throw error } })
+  await assert.rejects(failing(new SongError('blocked')), error => error instanceof SongError && /did not answer/.test(error.message) && error.noMp3 === 'blocked')
+  await assert.rejects(failing(new TypeError('/tmp/x is not a function')), error => /did not answer/.test(error.message) && error.noMp3 === 'That song could not be downloaded right now.')
+  await assert.rejects(downloadTrack('test tune', { format: 'flac', find, lossless, youtube: async () => { throw new SongError('long', { tooLong: true }) } }), /long/)
 
   const sent = []
   await runCommand({
     command: readCommand('/flac test tune'), request: { sender: ['a@lid'], quotedText: '', attachments: [] }, chatId: 'g',
     send: async (content, options = {}) => { sent.push({ ...content, ...options }) }, chat: { isGroup: true }, fetchTrack: async () => song
   })
-  assert.match(sent[0].text, /daily quota.*not lossless/)
+  assert.match(sent[0].text, /the flac website did not answer.*not lossless/)
   assert.deepEqual([sent[1].audio, sent[1].mimetype, sent[1].ptt, sent[1].document], [song.data, 'audio/mpeg', false, undefined])
-  for (const flag of ['queued', 'retired', 'unset', 'noFlac', 'tooBig']) assert.match(LINES.flacMp3(new SongError('x', { [flag]: true })), /not lossless/)
-})
-
-test('the owner only hears about lossless links when none of them can be used', async () => {
-  const song = { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }, roots = ['https://addon.example/k1', 'https://addon.example/k2']
-  const over = new AddonError('Daily quota used up.', { status: 429 }), missing = new AddonError('Queued.', { status: 404, queued: true })
-  // Muzo says "queued" for every song once a link is over its limit, and only the search tells the truth.
-  const ask = second => fetchAddonTrack(song, roots, { stream: async () => { throw missing }, search: async root => { if (root.endsWith('k1') || second) throw second ?? over; return [] } })
-  await assert.rejects(ask(over), error => error.isOut)
-  await assert.rejects(ask(new AddonError('Retired.', { retired: true, status: 401 })), error => error.isOut && error.retired)
-  await assert.rejects(ask(null), error => !error.isOut)
-
-  const told = []
-  const find = async () => ({ id: 'wwwwwwwwwww', title: 'Test Tune', artist: 'Test Artist', seconds: 5 })
-  const youtube = async () => ({ data: Buffer.from('mp3'), ext: 'mp3', seconds: 5 })
-  for (const format of ['mp3', 'flac']) await downloadTrack('test tune', { format, find, youtube, onOut: error => told.push(error.status), addons: async () => { throw new AddonError('x', { status: 429, isOut: true }) } })
-  await downloadTrack('test tune', { format: 'flac', find, youtube, onOut: () => told.push('no'), addons: async () => { throw missing } })
-  assert.deepEqual(told, [429, 429])
-  assert.match(LINES.flacOut({}), /00:00 utc.*FLAC_ADDONS/s)
-})
-
-test('a retired link and a queued song are told apart', async () => {
-  const retired = new AddonError('This Ephemera link was retired.', { retired: true, status: 401 })
-  const queued = new AddonError('This track is not in the Muzo catalog yet; it has been queued.', { queued: true, status: 404 })
-  assert.equal(retired.retired, true)
-  assert.equal(queued.queued, true)
-  assert.equal(queued.retired, false)
+  for (const flag of ['noFlac', 'tooBig']) assert.match(LINES.flacMp3(new SongError('x', { [flag]: true })), /not lossless/)
+  // A song that just isn't there is said plainly.
+  const gone = await downloadTrack('test tune', { format: 'flac', find, youtube, lossless: async () => { throw new LosslessError('NetEase does not have this song.', { status: 404, missing: true }) } })
+  assert.equal(LINES.flacMp3(gone.fallback), 'no flac for this one. here\'s the mp3 instead, *not lossless*')
 })
 
 test('fetchAudio aborts stalled streams promptly with a clean timeout error', async () => {
@@ -228,71 +178,102 @@ test('fetchAudio aborts stalled streams promptly with a clean timeout error', as
   })
   await assert.rejects(
     () => fetchAudio('https://cdn.example/song.flac', { fetchImpl: stalled, stallMs: 30, totalMs: 500 }),
-    error => error instanceof AddonError && error.status === 504 && /timed out/i.test(error.message)
+    error => error instanceof LosslessError && error.status === 504 && /timed out/i.test(error.message)
   )
 })
 
-test('fetchAddonTrack skips duplicate id lookups, retries transient 403s, and tries alternate recordings', async () => {
-  const flac = Buffer.concat([Buffer.from('fLaC'), Buffer.alloc(2048)])
-  const streamCalls = []
-  const fileCalls = []
+const listed = (title, artist, seconds, more = {}) => ({ id: `${title}|${artist}|${seconds}`, title, artist, aliases: [], names: [], album: '', seconds, isOriginal: false, isCover: false, ...more })
 
-  // First ID is queued, search returns the same ID plus an alternate cached ID whose signed link 403s once then succeeds.
-  const out = await fetchAddonTrack(
-    { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 },
-    ['https://addon.example/k1'],
-    {
-      stream: async (_root, id) => {
-        streamCalls.push(id)
-        if (id === 'vid1') throw new AddonError('This track is not in the Muzo catalog yet; it has been queued.', { queued: true, status: 404 })
-        return { url: `https://cdn.example/${id}-${streamCalls.length}.flac`, sampleRate: 48000, bitDepth: 24, encrypted: false }
-      },
-      search: async () => [
-        { id: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 },
-        { id: 'vid2', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }
-      ],
-      fetchFile: async url => {
-        fileCalls.push(url)
-        if (fileCalls.length === 1) throw new AddonError('The file could not be downloaded (403).', { status: 403 })
-        return { data: flac, format: 'flac', bytes: flac.length }
-      }
-    }
-  )
-  assert.deepEqual(streamCalls, ['vid1', 'vid2', 'vid2'])
-  assert.equal(out.format, 'flac')
-  assert.equal(out.found.id, 'vid2')
+test('only the very same recording counts as the flac of a song', () => {
+  const pick = (song, ...tracks) => matchTracks(tracks, song).map(({ title, artist, seconds }) => `${title}|${artist}|${seconds}`)
+  const kesariya = { title: 'Kesariya', artist: 'Arijit Singh', seconds: 269 }
+  // The right one wins over a lofi flip, a stranger's cover, another length and another song.
+  assert.deepEqual(pick(kesariya,
+    listed('Kesariya (From "Brahmastra") (Lofi Flip)', 'VIBIE, Arijit Singh', 268), listed('Kesariya', 'Somebody Else', 269),
+    listed('Kesariya', 'Arijit Singh', 190), listed('Kesariya Rangi', 'Arijit Singh', 269), listed('Kesariya (From "Brahmastra")', 'Pritam, Arijit Singh', 268)
+  ), ['Kesariya (From "Brahmastra")|Pritam, Arijit Singh|268'])
+  // When the lofi one is what was asked for, the original is the wrong one.
+  assert.deepEqual(pick({ title: 'Kesariya', artist: 'VIBIE, Arijit Singh', seconds: 241, asked: 'Kesariya (Lofi Flip) kesariya lofi' },
+    listed('Kesariya', 'Arijit Singh', 241), listed('Kesariya (Lofi Flip)', 'VIBIE, Arijit Singh', 240)), ['Kesariya (Lofi Flip)|VIBIE, Arijit Singh|240'])
+  for (const title of ['Kesariya (Live)', 'Kesariya (Remix)', 'Kesariya (Sped Up)', 'Kesariya (伴奏)', 'Kesariya (加速版)']) assert.deepEqual(pick(kesariya, listed(title, 'Arijit Singh', 269)), [], title)
+  // Without a singer or a length there is nothing to check a result against.
+  assert.deepEqual(pick({ title: 'Kesariya', artist: '', seconds: 269 }, listed('Kesariya', 'Arijit Singh', 269)), [])
+  assert.deepEqual(pick({ title: 'Kesariya', artist: 'Arijit Singh', seconds: 0 }, listed('Kesariya', 'Arijit Singh', 269)), [])
 
+  // Japanese singers are often listed only in Japanese. Then it has to come first and be marked as the original.
+  const kick = { title: 'KICK BACK', artist: 'Kenshi Yonezu', seconds: 194 }, original = listed('KICK BACK', '米津玄師', 194, { isOriginal: true })
+  assert.equal(pick(kick, original).length, 1)
+  assert.equal(pick(kick, listed('KICK BACK', '米津玄師', 194)).length, 0)
+  assert.equal(pick(kick, listed('Other', 'Someone', 100), original).length, 0)
+  assert.equal(pick(kick, listed('KICK BACK', 'Some Band', 194, { isOriginal: true })).length, 0)
+  // A cover that says who sang it first is never it, however the singer is written.
+  assert.deepEqual(pick({ title: '晴天', artist: '周杰倫', seconds: 270 }, listed('晴天 (原唱 周杰伦)', 'RyaVocal', 271, { isCover: true })), [])
+  // A song under its Japanese name, with the English one beside it.
+  assert.equal(pick({ title: 'Silhouette', artist: 'KANA-BOON', seconds: 240 }, listed('シルエット', 'KANA-BOON', 242, { names: ['剪影 Silhouette'] })).length, 1)
 })
 
-test('a used-up link neither hides what a working one says nor stops at the first', async () => {
+test('the flac comes from the first result that really has one', async () => {
+  const flac = Buffer.concat([Buffer.from('fLaC'), Buffer.alloc(2048)]), got = { data: flac, format: 'flac', bytes: flac.length }
   const song = { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }
-  const [used, fresh, spare] = ['a', 'b', 'c'].map(key => `https://addon.example/key_${key.repeat(48)}`), other = 'https://other.example/another-long-key-123'
-  const missing = new AddonError('This track is not in the Muzo catalog yet; it has been queued.', { queued: true, status: 404 })
-  const over = new AddonError('Muzo Data daily quota used up; it resets at 00:00 UTC.', { status: 429 })
-  let asked = []
-  const ask = (roots, { stream = async () => { throw missing }, search = async root => { if (root === used) throw over; return [] }, ...track } = {}) => {
-    asked = []
-    const noted = work => async (root, ...rest) => { asked.push(root); return work(root, ...rest) }
-    return fetchAddonTrack({ ...song, ...track }, roots, { stream: noted(stream), search: noted(search), fetchFile: async () => { throw new AddonError('That file is too big to send.', { status: 413 }) } })
-  }
-  const flac = async () => ({ url: 'https://cdn.example/a.flac' })
+  const tracks = [listed('Starboy', 'The Weeknd', 231), listed('Starboy', 'The Weeknd, Daft Punk', 230)]
+  const asked = []
+  const deps = (more = {}) => ({
+    search: async words => { asked.push(words); return tracks },
+    link: async id => ({ url: `https://cdn.example/${id.split('|')[2]}`, bytes: flac.length }),
+    fetchFile: async () => got, ...more
+  })
+  const file = await fetchLossless(song, deps())
+  assert.deepEqual([file.format, file.found.artist, file.found.seconds], ['flac', 'The Weeknd', 231])
+  assert.deepEqual(asked, ['Starboy The Weeknd'])
 
-  // Once it is used up, a link says every song is queued, and only its search tells the truth.
-  await assert.rejects(ask([used]), error => error.status === 429 && error.isOut && !error.queued && /daily quota/.test(error.message))
-  // The next one works, and its no goes for every other link to the same service, but not for another service.
-  await assert.rejects(ask([used, fresh, spare, other]), error => error.queued && error.status === 0 && !error.isOut)
-  assert.deepEqual([...new Set(asked)], [used, fresh, other])
-  await assert.rejects(ask([fresh, used]), error => error.queued)
-  assert.deepEqual([...new Set(asked)], [fresh])
-  await assert.rejects(ask([fresh, spare], { videoId: '' }), error => !error.queued && !error.isOut && /does not have/.test(error.message))
-  assert.deepEqual(asked, [fresh])
-  await assert.rejects(ask([fresh, spare], { stream: flac }), error => error.status === 413)
-  assert.deepEqual(asked, [fresh])
-  // A source that only stumbled says nothing about the song, and neither does "queued" from a link that wasn't searched.
-  await assert.rejects(ask([fresh, spare], { search: async () => { throw new TypeError('fetch failed') } }))
-  assert.deepEqual([...new Set(asked)], [fresh, spare])
-  await assert.rejects(ask([used, fresh], { title: '', artist: '' }))
-  assert.deepEqual([...new Set(asked)], [used, fresh])
+  // No lossless file for the first one, so the next.
+  assert.equal((await fetchLossless(song, deps({ link: async id => id.endsWith('231') ? null : { url: 'https://cdn.example/b', bytes: 0 } }))).found.seconds, 230)
+  // A link that is refused, or gives only part of the song, is asked for once more.
+  for (const bad of [async () => { throw new LosslessError('refused', { status: 403 }) }, async () => ({ ...got, bytes: 100 })]) {
+    let calls = 0
+    assert.equal((await fetchLossless(song, deps({ fetchFile: async url => ++calls === 1 ? bad(url) : got }))).format, 'flac')
+    assert.equal(calls, 2)
+  }
+  await assert.rejects(fetchLossless(song, deps({ link: async () => null })), error => error.missing)
+  await assert.rejects(fetchLossless(song, deps({ search: async () => [] })), error => error.missing)
+  await assert.rejects(fetchLossless(song, deps({ fetchFile: async () => { throw new LosslessError('That file is too big to send.', { status: 413 }) } })), error => error.status === 413)
+  // Nothing technical gets out.
+  await assert.rejects(fetchLossless(song, deps({ search: async () => { throw new TypeError('fetch failed') } })), error => error instanceof LosslessError && !error.missing && error.message === 'The flac website did not answer.')
+
+  // A link only says which video it is, so the video is asked about first.
+  asked.length = 0
+  const linked = await fetchLossless({ videoId: 'vid1' }, deps({ describe: async () => ({ title: 'Starboy (Official Audio)', artist: 'The Weeknd', seconds: 231 }) }))
+  assert.deepEqual([linked.format, asked], ['flac', ['Starboy The Weeknd']])
+  await assert.rejects(fetchLossless({ videoId: 'vid1' }, deps({ describe: async () => null })), error => error.missing)
+})
+
+test('the website\'s and youtube\'s answers are read as they really look', async t => {
+  let answer, status = 200
+  const urls = []
+  t.mock.method(globalThis, 'fetch', async url => { urls.push(String(url)); return new Response(JSON.stringify(answer), { status }) })
+
+  answer = { result: { songs: [{ id: 7, name: 'KICK BACK', ar: [{ name: '米津玄師', alias: ['ハチ'] }], al: { name: 'KICK BACK' }, dt: 193_700, originCoverType: 1, alia: ['TV'], tns: ['x'] }, { name: 'no id' }] } }
+  assert.deepEqual(await searchNetease('kick back'), [{ id: '7', title: 'KICK BACK', artist: '米津玄師', aliases: ['ハチ'], names: ['x', 'TV'], album: 'KICK BACK', seconds: 194, isOriginal: true, isCover: false }])
+  assert.equal(urls.at(-1), 'https://ncm.squid.wtf/api/cloudsearch?keywords=kick+back&limit=10')
+
+  answer = { data: [{ url: 'http://m7.music.126.net/a.flac', type: 'flac', size: 5000, freeTrialInfo: null }] }
+  assert.deepEqual(await linkNetease('7'), { url: 'https://m7.music.126.net/a.flac', bytes: 5000 })
+  assert.equal(urls.at(-1), 'https://ncm.squid.wtf/api/song/url?id=7&br=999000')
+  // A preview, an mp3 or no link at all is no flac.
+  for (const file of [{ url: 'http://m7.music.126.net/a.flac', type: 'flac', freeTrialInfo: { start: 0 } }, { url: 'http://m7.music.126.net/a.mp3', type: 'mp3' }, { url: null }]) {
+    answer = { data: [file] }
+    assert.equal(await linkNetease('7'), null)
+  }
+  status = 502
+  await assert.rejects(searchNetease('x'), error => error instanceof LosslessError && error.status === 502)
+  status = 200
+
+  answer = { videoDetails: { title: 'Kesariya (From "Brahmastra")', author: 'Arijit Singh - Topic', lengthSeconds: '268' } }
+  assert.deepEqual(await videoInfo('a'), { title: 'Kesariya (From "Brahmastra")', artist: 'Arijit Singh', seconds: 268 })
+  answer = { videoDetails: { title: 'Ed Sheeran - Shape of You (Official Music Video)', author: 'Ed Sheeran', lengthSeconds: '263' } }
+  assert.equal((await videoInfo('a')).title, 'Shape of You (Official Music Video)')
+  answer = {}
+  assert.equal(await videoInfo('a'), null)
 })
 
 test('a song comes from yt-dlp, or fails for the reason it really had', async () => {
@@ -317,10 +298,10 @@ console.log('Silhouette\\tNA\\tKANA-BOON - Topic\\t241')
 `)
   process.env.PATH = `${bin}${path.delimiter}${before}`
   try {
-    const get = (id, format = 'mp3') => downloadTrack(id.includes('/') ? id : `https://youtu.be/${id}`, { format, addons: async () => { throw new AddonError('Queued.', { status: 404, queued: true }) } })
+    const get = (id, format = 'mp3') => downloadTrack(id.includes('/') ? id : `https://youtu.be/${id}`, { format, lossless: async () => { throw new LosslessError('Not there.', { status: 404, missing: true }) } })
     const song = await get('silhouette1')
     assert.deepEqual([song.title, song.artist, song.seconds, song.data.toString()], ['Silhouette', 'KANA-BOON', 241, 'whole song'])
-    assert.equal((await get('silhouette1', 'flac')).fallback.queued, true)
+    assert.equal((await get('silhouette1', 'flac')).fallback.noFlac, true)
     // A video in a post gets the same second try.
     assert.deepEqual(await downloadPost('https://www.youtube.com/shorts/silhouette1'), [{ kind: 'video', data: Buffer.from('whole song') }])
     for (const [id, why] of [
@@ -328,7 +309,7 @@ console.log('Silhouette\\tNA\\tKANA-BOON - Topic\\t241')
       ['https://example.com/song.mp3', /could not be downloaded\.$/], ['offline1234', /could not be downloaded right now/],
       ['agelocked12', /age-locked/], ['members1234', /private/], ['deleted1234', /not on YouTube/]
     ]) await assert.rejects(get(id), error => error instanceof SongError && why.test(error.message), id)
-    await assert.rejects(get('refused1234', 'flac'), error => error.queued && /refused by YouTube/.test(error.noMp3))
+    await assert.rejects(get('refused1234', 'flac'), error => error.noFlac && /refused by YouTube/.test(error.noMp3))
     await assert.rejects(get('hourlong123', 'flac'), error => error.tooLong && !error.noMp3)
   } finally {
     process.env.PATH = before

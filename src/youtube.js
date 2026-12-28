@@ -73,6 +73,23 @@ export async function searchVideos(query) {
   return found
 }
 
+/** A video's name, maker and length, or null. A link alone says none of this. */
+export async function videoInfo(id) {
+  const response = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+    method: 'POST',
+    signal: AbortSignal.timeout(TIMEOUT),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ videoId: id, context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'en', gl: config.musicCountry } } })
+  })
+  if (!response.ok) return null
+  const { title, author = '', lengthSeconds } = (await response.json()).videoDetails ?? {}
+  if (!title) return null
+  const artist = author.replace(/\s*-\s*topic$/i, '').replace(/\s*VEVO$/i, '')
+  // "Ed Sheeran - Shape of You (Official Video)" on their own channel is just the song.
+  const isLed = title.toLowerCase().startsWith(`${artist.toLowerCase()} - `)
+  return { title: isLed ? title.slice(artist.length + 3) : title, artist, seconds: Number(lengthSeconds) || 0 }
+}
+
 /** What makes a link show up in the chat with a title and its own picture. */
 export async function previewOf({ id, title, by, length, link }) {
   const picture = await fetch(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`, { signal: AbortSignal.timeout(4000), redirect: 'error' })

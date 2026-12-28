@@ -9,7 +9,6 @@ import { asksForAnswer, createFlags } from './flags.js'
 import { isBombMessage, wantsCompany } from './bomb.js'
 import { readFuse, wantsBomb } from './fuse.js'
 import { createHangman } from './hangman.js'
-import { downloadTrack } from './songdl.js'
 import { createWhoSaid } from './whosaid.js'
 import { downloadPost } from './posts.js'
 import { isBadMedia, isOffline } from './trouble.js'
@@ -61,7 +60,6 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
   search = watched('song and sound search', 2, search)
   fetchSound = watched('sounds', 3, fetchSound)
   /** Songs still work without a lossless source, so the owner would never notice that it needs a new link. */
-  const fetchTrack = (text, options) => downloadTrack(text, { ...options, onOut: error => trouble.note?.('flac links', LINES.flacOut(error)) })
   const [readText, transcribe, summarize] = ['readText', 'transcribe', 'summarize'].map(name => watched('ai', 2, request => gemini[name](request)))
   const chatWithAi = watched('ai', 2, request => gemini.chat(request)), answerSticker = watched('ai', 2, request => gemini.answerSticker(request))
 
@@ -260,7 +258,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, fetchTrack, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, fetchReaction, postSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

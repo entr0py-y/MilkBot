@@ -525,11 +525,8 @@ const day = time => new Date(time).toLocaleDateString('en-GB', { day: 'numeric',
 const raceLobby = (title, prizes) => `*${title}*\nreact to this message to join, 30 seconds\n\n${prizes.map((prize, at) => `${['🥇', '🥈', '🥉'][at]} ${prize} 🪙`).join('  ')}`
 
 /** Why a song doesn't come as a FLAC, from what the download said. */
-const whyNoFlac = ({ queued, retired, unset, noFlac, tooBig, message = '' } = {}) => queued ? 'the lossless source is still fetching this one'
-  : retired ? 'the lossless link was retired and needs a fresh one in `FLAC_ADDONS`'
-    : unset ? 'no lossless source is set up yet'
-      : tooBig ? 'the flac is too big to send'
-        : noFlac || !message ? 'no flac for this one' : `no flac right now (${message.replace(/\.$/, '')})`
+const whyNoFlac = ({ noFlac, tooBig, message = '' } = {}) => tooBig ? 'the flac is too big to send'
+  : noFlac || !message ? 'no flac for this one' : `no flac right now (${message.replace(/\.$/, '').replace(/^The /, 'the ')})`
 
 export const LINES = {
   everyoneOn: "ok everyone here can use me now. be normal about it",
@@ -1025,7 +1022,6 @@ export const LINES = {
   flacGetting: title => title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…',
   flacMp3: error => `${whyNoFlac(error)}. here's the mp3 instead, *not lossless*`,
   flacNothing: (error, noMp3) => `${whyNoFlac(error)}. i tried the mp3 too, but ${noMp3}`,
-  flacOut: ({ retired }) => `⚠️ time for a new flac link. ${retired ? 'the ones i have were retired or hit their limit' : 'every one i have hit its daily limit. it resets at 00:00 utc, so waiting works too'}\n\nadd it to \`FLAC_ADDONS\` in the .env file where i run, with a comma between links, then restart me. until then songs come as mp3 from youtube`,
   flacAac: 'the source only had aac, so this one is m4a and not flac',
   songTooBig: size => `that file is ${size}, too big to send. try a shorter one`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
