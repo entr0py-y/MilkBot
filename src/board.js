@@ -55,6 +55,31 @@ ${paths(number, (WIDTH - widthOf(number, 260)) / 2, 1170, 260, INK)}
 ${about ? paths(about, (WIDTH - widthOf(about, size)) / 2, 1290, size, SOFT) : ''}`)
 }
 
+/** A birthday card: their photo large, taped to the cloth. */
+export async function renderBirthday({ name, avatar = null }) {
+  const who = written(name)
+  return picture(`${strap('HBD')}
+${await polaroid({ x: 160, y: 130, width: 640, height: 722, side: 578, turn: -4 }, { name: who, avatar, label: who }, '#ff9cc4')}
+${scraps(fitName('happy birthday'), 1140)}
+${scraps(fitName(who), 1370)}`)
+}
+
+/** The week in a group: the busiest one in a photo, and who was what. `rows` are { title, name, value }. */
+export async function renderWeek({ rows, avatar = null }) {
+  const { bold: [bold], text } = loadFonts()
+  const list = rows.map(({ title, name, value }, at) => {
+    const top = 900 + at * 126, score = [shape(String(value), bold)], scoreAt = WIDTH - EDGE - widthOf(score, 62)
+    const who = inOneLine(written(name), 54, scoreAt - EDGE - 30) ?? inAnyFont('someone')
+    return `${at ? `<rect x="${EDGE}" y="${top - 8}" width="${WIDTH - 2 * EDGE}" height="2" fill="${INK}" fill-opacity="0.15"/>` : ''}
+${paths(shapeAll(title, text), EDGE, top + 36, 32, SOFT)}${paths(who, EDGE, top + 94, 54, INK)}${paths(score, scoreAt, top + 82, 62, INK)}`
+  }).join('\n')
+  const first = written(rows[0]?.name)
+  return picture(`${strap('WEEK')}
+${await polaroid({ x: 350, y: 66, width: 380, height: 440, side: 338, turn: -4 }, { name: first, avatar, label: first }, '#8fd3ff')}
+${scraps(fitName('this week'), 840)}
+${list}`)
+}
+
 /** The message with a picture in front, and its text under it. Without one, the text goes alone, as it always did. */
 export async function pictured({ text, mentions }, draw, data) {
   try {

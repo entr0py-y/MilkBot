@@ -10,7 +10,8 @@ import { createAfk } from './afk.js'
 import { createAway } from './away.js'
 import { createBackup } from './backup.js'
 import { createBomb } from './bomb.js'
-import { renderBoard, renderPair } from './board.js'
+import { dueIn, isWishingTime, wish } from './birthday.js'
+import { renderBirthday, renderBoard, renderPair, renderWeek } from './board.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { graphemes } from './emoji.js'
@@ -355,6 +356,8 @@ async function photoOf(id, { isBig = false } = {}) {
 /** The picture of a ranking, or of two people for /ship, with the photos looked up. */
 async function draw({ kind, ids, names, ...data }) {
   const face = id => id ? photoOf(id, { isBig: true }) : null
+  if (kind === 'bday') return renderBirthday({ name: names[0], avatar: await face(ids[0]) })
+  if (kind === 'week') return renderWeek({ ...data, avatar: await face(ids[0]) })
   if (kind !== 'pair') return renderBoard({ ...data, avatar: await face(ids?.[0]) })
   const avatars = await Promise.all(ids.map(face))
   return renderPair({ ...data, people: avatars.map((avatar, at) => ({ name: names[at], avatar })) })
@@ -467,6 +470,22 @@ function celebrate() {
   }
 }
 setInterval(celebrate, 1000).unref()
+
+/** Wishes people a happy birthday, once a year in every group they're in. */
+async function wishBirthdays() {
+  if (!online || !isWishingTime(Date.now())) return
+  for (const { jid } of state.groups()) {
+    if (!state.isGroupOn(jid) || pace.breakFor(jid)) continue
+    const info = await groupInfo(jid).catch(() => null)
+    if (!info) continue
+    for (const ids of dueIn({ chat: jid, members: info.people, people, now: Date.now() })) {
+      // Remembered first. A wish that failed is better than one that repeats every minute.
+      people.setWished(jid, ids, new Date().getFullYear())
+      inOrder(jid, async () => tell(jid, await wish({ ids, name: activity.nameOf(jid, ids) || people.nameOf(ids), draw })))
+    }
+  }
+}
+setInterval(() => wishBirthdays().catch(error => console.error('Could not wish a birthday:', error.message)), 60_000).unref()
 
 async function respond(message, request) {
   const chat = message.key.remoteJid

@@ -103,6 +103,27 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       }))
     },
 
+    /** Who was what, as one card. */
+    async week() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const { people } = await chat.group(), ranking = activity.ranking(chatId, people)
+      const active = ranking.filter(({ count }) => count)
+      if (active.length < 2) return say(LINES.topEmpty)
+      const mentions = []
+      const [rich] = people.filter(ids => coins.hasPlayed(chatId, ids)).map(ids => ({ ids, value: coins.balance(chatId, ids) })).sort((a, b) => b.value - a.value)
+      const [winner] = stones?.winsRanking?.(people, 1) ?? []
+      // With several people equally silent, a random one gets the title.
+      const quiet = oneOf(ranking.slice(1).filter(({ count }) => count === ranking.at(-1).count))
+      const rows = [
+        { title: LINES.weekTalker, ids: active[0].ids, value: active[0].count },
+        rich && { title: LINES.weekRich, ids: rich.ids, value: rich.value },
+        winner && { title: LINES.weekWinner, ids: winner.ids, value: winner.total, name: winner.name },
+        { title: LINES.weekQuiet, ids: quiet.ids, value: quiet.count }
+      ].filter(Boolean).map(row => ({ ...row, name: nameOf(row.ids) || row.name }))
+      const lines = rows.map(({ title, ids, name: who, value }) => `${title}: ${who || (mentions.push(ids[0]), tag(ids[0]))} *${value}*`)
+      await send(await pictured({ text: [LINES.weekTitle, ...lines].join('\n'), mentions: [...new Set(mentions)] }, chat.draw, { kind: 'week', ids: active[0].ids, rows }))
+    },
+
     async recap() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
       const group = await chat.group()

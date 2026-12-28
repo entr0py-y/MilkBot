@@ -38,6 +38,21 @@ export function createPeople({ store = openStore(path.join(DATA_DIR, 'people.jso
     },
     undress(ids) { const person = find(ids); if (person) { person.look = {}; store.save() } },
 
+    /** Someone's birthday as "MM-DD", or null. */
+    birthdayOf: ids => find(ids)?.birthday ?? null,
+    setBirthday(ids, name, value) {
+      if (!value) { const person = find(ids); if (person) { delete person.birthday; delete person.wished; store.save() } return }
+      open(ids, name).birthday = value
+      store.save()
+    },
+    wasWished: (chat, ids, year) => find(ids)?.wished?.[chat] === year,
+    setWished(chat, ids, year) {
+      const person = find(ids)
+      if (!person) return
+      person.wished = { ...person.wished, [chat]: year }
+      store.save()
+    },
+
     /** Who someone is married to, as { ids, name, since }, or null. */
     spouseOf: ids => find(ids)?.spouse ?? null,
     /** Remembers a question, until it's answered or too old. Everyone has only one open at a time. */

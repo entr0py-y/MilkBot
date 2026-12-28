@@ -11,6 +11,8 @@ import { createBot } from '../src/bot.js'
 import { createCoins } from '../src/coins.js'
 import { createClosest, inUnits, judge, numberIn } from '../src/closest.js'
 import { createMath, sum } from '../src/math.js'
+import { birthdayCommands, daysUntil, dueIn, readDay, wish } from '../src/birthday.js'
+import { createPeople } from '../src/people.js'
 import { readCommand, readNumber, runCommand } from '../src/commands.js'
 import { createFlags } from '../src/flags.js'
 import { createGemini } from '../src/gemini.js'
@@ -28,7 +30,6 @@ import { qrPicture } from '../src/qr.js'
 import { createSeen } from '../src/seen.js'
 import { createState } from '../src/state.js'
 import { createStones } from '../src/stones.js'
-import { createPeople } from '../src/people.js'
 import { answerLine } from '../src/marry.js'
 import { ITEMS } from '../src/shop.js'
 import { createActivity } from '../src/activity.js'
@@ -1070,4 +1071,40 @@ test('/math makes sums that are right, and the first right answer scores', async
   assert.equal(math.guess('g', ['x@lid'], '0'), null)
   assert.equal(math.guess('g', ['a@lid'], '5'), null)
   assert.equal(math.guess('g', ['a@lid'], '0').score, 1)
+})
+
+test('/bday reads days the way people write them, and counts to the next one', () => {
+  for (const said of ['14 march', 'March 14th', '14/3', '14-03-2004', '14th of mar']) assert.equal(readDay(said), '03-14', said)
+  for (const said of ['31 april', '14', 'march', '0/1', '12 marchh', 'tomorrow']) assert.equal(readDay(said), null, said)
+  const now = new Date(2027, 1, 28, 12).getTime()
+  assert.equal(daysUntil('02-28', now), 0)
+  // Born on the 29th: the 28th, in a year without one.
+  assert.equal(daysUntil('02-29', now), 0)
+  assert.equal(daysUntil('03-01', now), 1)
+  assert.equal(daysUntil('02-27', now), 364)
+})
+
+test('/bday saves a birthday, lists the next ones, and wishes only once', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-bd-'))
+  try {
+    const people = createPeople({ store: openStore(path.join(dir, 'people.json')) }), sent = [], now = new Date(2027, 2, 14, 10).getTime()
+    const members = [['a@lid'], ['b@lid']]
+    const command = (args, sender = 'a@lid', targets = []) => birthdayCommands({
+      request: { sender: [sender], targets, name: 'Asha' }, args, chatId: 'g', say: async text => { sent.push(text) }, send: async ({ text }) => { sent.push(text) },
+      chat: { isGroup: true, group: async () => ({ people: members, isAdmin: () => false }) }, activity: { nameOf: () => '' }, people, now: () => now
+    }).bday()
+    await command('14 march')
+    assert.equal(sent.at(-1), LINES.bdaySet('your', '14 march'))
+    await command('@b 1 jan', 'a@lid', ['b@lid'])
+    assert.equal(sent.at(-1), LINES.adminsOnly)
+    await command('')
+    assert.match(sent.at(-1), /Asha: \*14 march\* \(today\)/)
+    assert.deepEqual(dueIn({ chat: 'g', members, people, now }), [['a@lid']])
+    people.setWished('g', ['a@lid'], 2027)
+    assert.deepEqual(dueIn({ chat: 'g', members, people, now }), [])
+    const message = await wish({ ids: ['a@lid'], name: 'Asha', draw: async () => Buffer.from('x') })
+    assert.deepEqual([message.caption, message.mentions], [LINES.bdayWish('@a'), ['a@lid']])
+    await command('off')
+    assert.equal(people.birthdayOf(['a@lid']), null)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })

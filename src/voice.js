@@ -177,6 +177,10 @@ const HELP_PAGES = {
   shows my settings in this chat
 \`/profile @someone\`
   your card, the same in every group
+\`/bday 14 march\`
+  i wish you on the day
+\`/week\`
+  the week in this group, as a card
 \`/marry @someone\`
   they have to say yes. /divorce costs 200
 \`/snipe\`
@@ -1143,6 +1147,20 @@ export const LINES = {
     none: 'no /zoom running here',
     stopped: 'zoom stopped, nobody gets coins'
   },
+  bdayHow: 'tell me yours. like /bday 14 march',
+  bdaySet: (whose, day) => `🎂 got it, ${whose} birthday is *${day}*`,
+  bdayOf: (who, day) => `🎂 ${who}: *${day}*`,
+  bdayUnknown: "they haven't told me yet",
+  bdayOff: 'forgotten. no cake for you then',
+  bdayNone: "no birthdays saved here yet. /bday 14 march adds yours",
+  bdayTitle: '*🎂 COMING UP*',
+  bdayIn: days => days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`,
+  bdayWish: who => `🎂 happy birthday ${who}. one year older, same decisions`,
+  weekTitle: '*📅 THIS WEEK*',
+  weekTalker: 'biggest yapper, messages',
+  weekRich: 'richest, coins',
+  weekWinner: 'most game wins, all time',
+  weekQuiet: 'quietest, messages',
   marryHow: 'marry who. like /marry @someone',
   marrySelf: "that's just being single with extra steps",
   marryBot: "i'm flattered. no",
