@@ -35,6 +35,27 @@ export function createActivity({ file = path.join(DATA_DIR, 'activity.json'), no
       for (const old of Object.keys(data.days)) if (!keep.includes(old)) delete data.days[old]
       changed = true
     },
+    /** A game someone won, kept for the day so /paper can report it. */
+    won(chat, ids, name, game) {
+      const data = chats[chat], day = dayOf(now())
+      if (!data || !ids?.length) return
+      const id = ids.find(id => id.endsWith('@lid')) ?? ids[0]
+      // Only today's are ever read, so yesterday's go.
+      const wins = data.wins?.[day] ?? {}
+      const entry = wins[`${id} ${game}`] ??= { id, game, times: 0 }
+      entry.times += 1
+      if (name) for (const each of ids) data.names[each] = name
+      data.wins = { [day]: wins }
+      changed = true
+    },
+    /** Today in one group: how much each of `people` wrote, most first, and the games won. */
+    today(chat, people) {
+      const day = dayOf(now()), counts = chats[chat]?.days[day] ?? {}
+      return {
+        talkers: people.map(ids => ({ ids, count: ids.reduce((sum, id) => sum + (counts[id] ?? 0), 0) })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
+        wins: Object.values(chats[chat]?.wins?.[day] ?? {}).filter(({ id }) => people.some(ids => ids.includes(id))).sort((a, b) => b.times - a.times)
+      }
+    },
     /** People with their counts, most active first. `people` are lists of ids. */
     ranking(chat, people) {
       const keep = recentDays()

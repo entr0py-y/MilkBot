@@ -185,6 +185,8 @@ const HELP_PAGES = {
   i wish you on the day
 \`/week\`
   the week in this group, as a card
+\`/paper\`
+  today as a newspaper front page
 \`/wanted @someone\`
   puts them on a wanted poster
 \`/marry @someone\`
@@ -1170,6 +1172,16 @@ export const LINES = {
   bdayTitle: '*🎂 COMING UP*',
   bdayIn: days => days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`,
   bdayWish: who => `🎂 happy birthday ${who}. one year older, same decisions`,
+  paperTitle: '*📰 THE GROUP TIMES*',
+  paperEmpty: "nothing to print, nobody's said a word today",
+  paperHeadlines: [
+    who => `${who} would not stop typing`,
+    who => `${who} takes over the chat`,
+    who => `locals beg ${who} to rest`,
+    who => `${who} has no other plans`,
+    who => `breaking: ${who} still online`,
+    who => `experts baffled by ${who}`
+  ],
   weekTitle: '*📅 THIS WEEK*',
   weekTalker: 'biggest yapper, messages',
   weekRich: 'richest, coins',

@@ -11,7 +11,7 @@ import { createAway } from './away.js'
 import { createBackup } from './backup.js'
 import { createBomb } from './bomb.js'
 import { dueIn, isWishingTime, wish } from './birthday.js'
-import { renderBirthday, renderBoard, renderPair, renderShame, renderSheet, renderWanted, renderWeek } from './board.js'
+import { renderBirthday, renderBoard, renderPair, renderPaper, renderShame, renderSheet, renderWanted, renderWeek } from './board.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { graphemes } from './emoji.js'
@@ -130,6 +130,7 @@ const portrait = createPortraits(), claimLimit = createLimit()
 const found = new Map()
 const stones = createStones({
   store: openStore(path.join(DATA_DIR, 'stones.json')), today: () => dayOf(Date.now()),
+  won: (...about) => activity.won(...about),
   lookUp(ids) {
     const own = cards.everywhere(ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
     return {
@@ -357,6 +358,7 @@ async function photoOf(id, { isBig = false } = {}) {
 async function draw({ kind, ids, names, ...data }) {
   const face = id => id ? photoOf(id, { isBig: true }) : null
   if (kind === 'bday') return renderBirthday({ name: names[0], avatar: await face(ids[0]) })
+  if (kind === 'paper') return renderPaper({ ...data, avatar: data.photo ? null : await face(ids[0]) })
   if (kind === 'wanted') return renderWanted({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'sheet') return renderSheet({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'shame') return renderShame({ ...data, name: names[0], avatar: await face(ids[0]) })

@@ -21,6 +21,8 @@ export function createPhotos({ now = Date.now } = {}) {
     },
     /** Deleted for everyone, so it shouldn't come back in a PDF. */
     remove(chat, id) { for (const [key, list] of sent) if (key.startsWith(`${chat} `)) sent.set(key, list.filter(each => each.id !== id)) },
+    /** The newest photo anyone sent in this chat within the hour, or null. */
+    latest: chat => [...sent.keys()].filter(key => key.startsWith(`${chat} `)).flatMap(key => fresh(key)).sort((a, b) => b.at - a.at)[0]?.photo ?? null,
     /** What someone sent in the last minutes, oldest first. */
     of: (chat, person, minutes = USUAL) => fresh(`${chat} ${person}`, minutes).map(({ photo }) => photo),
     /** Forgets the ones that were used. Any that came in meanwhile stay. */

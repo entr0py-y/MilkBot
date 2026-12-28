@@ -62,11 +62,17 @@ function merge(player, other) {
   Object.assign(player, { name: player.name || other.name, have: { ...other.have, ...player.have } })
 }
 
+/** The counts that mean a game was won, and what that game is called. */
+const WINS = {
+  flagWins: 'flag', pokeGuessWins: 'whosthat', zoomWins: 'zoom', closestWins: 'closest', mathWins: 'math', words: 'hangman',
+  whoWins: 'whosaid', actWins: 'act', bombWins: 'bomb', cardWins: 'cards', pokeWins: 'poke'
+}
+
 /**
  * Who has which stone, the same in every group. `lookUp(ids)` returns what someone has right now, and `earned(chat, name, stones)` is told
- * about new ones, all of them at once, with the group it happened in.
+ * about new ones, all of them at once, with the group it happened in. `won` hears about every game someone wins.
  */
-export function createStones({ store, lookUp = () => ({}), earned = () => {}, today = () => '' }) {
+export function createStones({ store, lookUp = () => ({}), earned = () => {}, won = () => {}, today = () => '' }) {
   const players = openForEveryone(store)
   let changed = false
 
@@ -103,6 +109,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     /** Counts something that just happened. */
     mark(chat, ids, name, what, amount = 1) {
       if (!ids?.length) return []
+      if (WINS[what]) won(chat, ids, name, WINS[what])
       const player = open(ids, name), before = player.counts[what] ?? 0, after = before + amount
       player.counts[what] = after
       if (!FREQUENT.has(what)) { store.save(); return check(chat, ids, name) }
@@ -119,23 +126,10 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     ranking: people => among(people).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
     /** Overall game-win leaderboard across flag races, hangman, whosaid, act, bomb, cards and poke. */
     winsRanking(people, limit = 10) {
-      const KEYS = [
-        ['flagWins', 'flag'],
-        ['pokeGuessWins', 'whosthat'],
-        ['zoomWins', 'zoom'],
-        ['closestWins', 'closest'],
-        ['mathWins', 'math'],
-        ['words', 'hangman'],
-        ['whoWins', 'whosaid'],
-        ['actWins', 'act'],
-        ['bombWins', 'bomb'],
-        ['cardWins', 'cards'],
-        ['pokeWins', 'poke']
-      ]
       return among(people).map(({ name, ids, counts = {} }) => {
         const games = {}
         let total = 0
-        for (const [key, label] of KEYS) {
+        for (const [key, label] of Object.entries(WINS)) {
           const n = counts[key] ?? 0
           if (n > 0) { games[label] = n; total += n }
         }

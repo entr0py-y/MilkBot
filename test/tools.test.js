@@ -6,6 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { proto } from 'baileys'
 import sharp from 'sharp'
+import { renderPaper } from '../src/board.js'
 import { fetchAnimeGif } from '../src/anime.js'
 import { createBot } from '../src/bot.js'
 import { createCoins } from '../src/coins.js'
@@ -1158,4 +1159,37 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
     const [withDp, withoutDp] = await Promise.all([renderShame({ name: 'Bo', seed: 'b@lid', thrown: 'tomatoes', avatar: dp }), renderShame({ name: 'Bo', seed: 'b@lid', thrown: 'tomatoes' })])
     assert.ok(!withDp.equals(withoutDp))
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('/paper prints the day: top chatter, who won what and the last photo', async () => {
+  let now = new Date(2026, 11, 28, 12).getTime()
+  const activity = createActivity({ file: path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'activity.json'), now: () => now })
+  const people = [['1@lid'], ['2@lid']]
+  activity.count('g', people[0], 'Sam')
+  activity.won('g', people[0], 'Sam', 'flag')
+  now += 86_400_000
+  assert.deepEqual(activity.today('g', people), { talkers: [], wins: [] })
+  for (let i = 0; i < 3; i++) activity.count('g', people[1], 'Alex')
+  activity.count('g', people[0], 'Sam')
+  activity.won('g', people[1], 'Alex', 'math')
+  activity.won('g', people[1], 'Alex', 'math')
+  const { talkers, wins } = activity.today('g', people)
+  assert.deepEqual(talkers.map(({ count }) => count), [3, 1])
+  assert.deepEqual(wins, [{ id: '2@lid', game: 'math', times: 2 }])
+
+  const photos = createPhotos()
+  assert.equal(photos.latest('g'), null)
+  photos.add('g', 'a', 'first', 'm1')
+  photos.add('other', 'a', 'elsewhere', 'm2')
+  assert.equal(photos.latest('g'), 'first')
+
+  const won = []
+  const stones = createStones({ store: openStore(path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'stones.json')), won: (chat, ids, name, game) => won.push(game) })
+  stones.mark('g', ['1@lid'], 'Sam', 'closestWins')
+  stones.mark('g', ['1@lid'], 'Sam', 'messages')
+  assert.deepEqual(won, ['closest'])
+
+  const photo = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#888' } }).png().toBuffer()
+  const card = { date: 'Monday 28 December 2026', headline: 'experts baffled by a very long name indeed yes', talkers: [{ name: 'Alex', value: 3 }], wins: [], total: 4 }
+  for (const extra of [{ photo }, { avatar: photo }, {}]) assert.equal((await sharp(await renderPaper({ ...card, ...extra })).metadata()).width, 1080)
 })
