@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { addonRoots, AddonError, fetchAddonTrack, fetchAudio, formatOf, normalizeRoot, pickTrack } from '../src/addons.js'
 import { readCommand, runCommand } from '../src/commands.js'
 import { clock, downloadTrack, songFileName, SongError, youtubeId } from '../src/songdl.js'
+import { downloadPost } from '../src/posts.js'
 import { LINES } from '../src/voice.js'
+import { save } from '../src/ytdlp.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wa-song-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -144,13 +146,16 @@ test('/flac sends a flac, or says why it can\'t', async () => {
   assert.equal(aac[0].mimetype, 'audio/mp4')
   assert.match(aac[0].caption, new RegExp(LINES.flacAac))
 
-  for (const [flags, line] of [
-    [{ queued: true }, LINES.flacQueued], [{ retired: true }, LINES.flacRetired],
-    [{ unset: true }, LINES.flacUnset], [{ noFlac: true }, LINES.flacMissing], [{ tooBig: true }, LINES.flacTooBig('over 80 MB')]
-  ]) {
-    const out = await run(async () => { throw Object.assign(new SongError('nope'), flags) })
-    assert.equal(out[0].text, line)
+  // When there is no mp3 either, it says both, and doesn't send people to /song for the same mp3.
+  for (const [flags, why] of [[{ queued: true }, /still fetching/], [{ retired: true }, /retired/], [{ unset: true }, /set up/], [{ noFlac: true }, /no flac/], [{ tooBig: true }, /too big/], [{}, /\(nope\)/]]) {
+    const [{ text }, ...more] = await run(async () => { throw Object.assign(new SongError('nope.', flags), { noMp3: 'That song is private.' }) })
+    assert.match(text, why)
+    assert.match(text, /mp3 too, but that song is private\.$/)
+    assert.doesNotMatch(text, /\/song/)
+    assert.equal(more.length, 0)
   }
+  const long = await run(async () => { throw new SongError('That one is longer than 20 minutes.', { tooLong: true }) })
+  assert.equal(long[0].text, 'that one is longer than 20 minutes.')
 
   const nothing = await run(async () => { throw new SongError('The lossless source does not have this song.', { noFlac: true }) }, '')
   assert.equal(nothing[0].text, LINES.flacHow)
@@ -166,8 +171,10 @@ test('/flac falls back to a labelled mp3 when there is no flac', async () => {
   assert.match(song.fallback.message, /daily quota/)
   assert.equal((await downloadTrack('test tune', { format: 'mp3', find, addons, youtube })).fallback, undefined)
 
-  // With no mp3 either, the reason there is no flac is the one people see.
-  await assert.rejects(downloadTrack('test tune', { format: 'flac', find, addons, youtube: async () => { throw new SongError('blocked') } }), /daily quota/)
+  // With no mp3 either, both reasons are passed on, but nothing technical.
+  const failing = error => downloadTrack('test tune', { format: 'flac', find, addons, youtube: async () => { throw error } })
+  await assert.rejects(failing(new SongError('blocked')), error => error instanceof SongError && /daily quota/.test(error.message) && error.noMp3 === 'blocked')
+  await assert.rejects(failing(new TypeError('/tmp/x is not a function')), error => /daily quota/.test(error.message) && error.noMp3 === 'That song could not be downloaded right now.')
   await assert.rejects(downloadTrack('test tune', { format: 'flac', find, addons, youtube: async () => { throw new SongError('long', { tooLong: true }) } }), /long/)
 
   const sent = []
@@ -255,23 +262,112 @@ test('fetchAddonTrack skips duplicate id lookups, retries transient 403s, and tr
   assert.equal(out.format, 'flac')
   assert.equal(out.found.id, 'vid2')
 
-  // Quota exhaustion (429) must not be masked by an earlier queued error or trigger a duplicate search.
-  const quotaCalls = []
-  await assert.rejects(
-    () => fetchAddonTrack(
-      { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 },
-      ['https://addon.example/k1', 'https://addon.example/k2'],
-      {
-        stream: async (root, id) => {
-          quotaCalls.push([root, id])
-          if (root.endsWith('k1')) throw new AddonError('queued', { queued: true, status: 404 })
-          throw new AddonError('Muzo Data daily quota used up; it resets at 00:00 UTC.', { status: 429 })
-        },
-        search: async () => [{ id: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }],
-        fetchFile: async () => { throw new Error('unexpected') }
-      }
-    ),
-    error => error instanceof AddonError && error.status === 429 && !error.queued && !error.isOut && /daily quota/i.test(error.message)
-  )
-  assert.deepEqual(quotaCalls, [['https://addon.example/k1', 'vid1'], ['https://addon.example/k2', 'vid1']])
+})
+
+test('a used-up link neither hides what a working one says nor stops at the first', async () => {
+  const song = { videoId: 'vid1', title: 'Starboy', artist: 'The Weeknd', seconds: 231 }
+  const [used, fresh, spare] = ['a', 'b', 'c'].map(key => `https://addon.example/key_${key.repeat(48)}`), other = 'https://other.example/another-long-key-123'
+  const missing = new AddonError('This track is not in the Muzo catalog yet; it has been queued.', { queued: true, status: 404 })
+  const over = new AddonError('Muzo Data daily quota used up; it resets at 00:00 UTC.', { status: 429 })
+  let asked = []
+  const ask = (roots, { stream = async () => { throw missing }, search = async root => { if (root === used) throw over; return [] }, ...track } = {}) => {
+    asked = []
+    const noted = work => async (root, ...rest) => { asked.push(root); return work(root, ...rest) }
+    return fetchAddonTrack({ ...song, ...track }, roots, { stream: noted(stream), search: noted(search), fetchFile: async () => { throw new AddonError('That file is too big to send.', { status: 413 }) } })
+  }
+  const flac = async () => ({ url: 'https://cdn.example/a.flac' })
+
+  // Once it is used up, a link says every song is queued, and only its search tells the truth.
+  await assert.rejects(ask([used]), error => error.status === 429 && error.isOut && !error.queued && /daily quota/.test(error.message))
+  // The next one works, and its no goes for every other link to the same service, but not for another service.
+  await assert.rejects(ask([used, fresh, spare, other]), error => error.queued && error.status === 0 && !error.isOut)
+  assert.deepEqual([...new Set(asked)], [used, fresh, other])
+  await assert.rejects(ask([fresh, used]), error => error.queued)
+  assert.deepEqual([...new Set(asked)], [fresh])
+  await assert.rejects(ask([fresh, spare], { videoId: '' }), error => !error.queued && !error.isOut && /does not have/.test(error.message))
+  assert.deepEqual(asked, [fresh])
+  await assert.rejects(ask([fresh, spare], { stream: flac }), error => error.status === 413)
+  assert.deepEqual(asked, [fresh])
+  // A source that only stumbled says nothing about the song, and neither does "queued" from a link that wasn't searched.
+  await assert.rejects(ask([fresh, spare], { search: async () => { throw new TypeError('fetch failed') } }))
+  assert.deepEqual([...new Set(asked)], [fresh, spare])
+  await assert.rejects(ask([used, fresh], { title: '', artist: '' }))
+  assert.deepEqual([...new Set(asked)], [used, fresh])
+})
+
+test('a song comes from yt-dlp, or fails for the reason it really had', async () => {
+  const bin = mkdtempSync(path.join(dir, 'bin-')), before = process.env.PATH
+  const standIn = (name, code) => writeFileSync(path.join(bin, name), `#!${process.execPath}\n${code}`, { mode: 0o755 })
+  standIn('ffprobe', "console.log('10')")
+  // The real words of yt-dlp. YouTube refuses its links here until it is allowed to use Node.
+  standIn('yt-dlp', `
+const args = process.argv.slice(2), id = args.at(-1).slice(-11)
+const errors = {
+  offline1234: 'Unable to download API page: [Errno 61] Connection refused', agelocked12: 'Sign in to confirm your age. This video may be inappropriate for some users.',
+  members1234: 'Join this channel to get access to members-only content like this video, and other exclusive perks.', deleted1234: 'This video is unavailable',
+  suspicious1: 'Sign in to confirm you’re not a bot.', nolookup123: 'Requested format is not available. Use --list-formats for a list of available formats'
+}
+const fail = text => { console.error('ERROR: ' + text); process.exit(1) }
+if (args.includes('--dump-single-json')) { console.log('{"formats":[{}],"duration":10}'); process.exit(0) }
+if (id === 'hourlong123' || id.endsWith('.mp3')) process.exit(0)
+if (errors[id]) fail('[youtube] ' + id + ': ' + errors[id])
+if (id === 'refused1234' || !args.includes('--js-runtimes')) fail('unable to download video data: HTTP Error 403: Forbidden')
+process.getBuiltinModule('node:fs').writeFileSync(args[args.indexOf('-o') + 1].replace('%(ext)s', args.includes('mp3') ? 'mp3' : 'mp4'), 'whole song')
+console.log('Silhouette\\tNA\\tKANA-BOON - Topic\\t241')
+`)
+  process.env.PATH = `${bin}${path.delimiter}${before}`
+  try {
+    const get = (id, format = 'mp3') => downloadTrack(id.includes('/') ? id : `https://youtu.be/${id}`, { format, addons: async () => { throw new AddonError('Queued.', { status: 404, queued: true }) } })
+    const song = await get('silhouette1')
+    assert.deepEqual([song.title, song.artist, song.seconds, song.data.toString()], ['Silhouette', 'KANA-BOON', 241, 'whole song'])
+    assert.equal((await get('silhouette1', 'flac')).fallback.queued, true)
+    // A video in a post gets the same second try.
+    assert.deepEqual(await downloadPost('https://www.youtube.com/shorts/silhouette1'), [{ kind: 'video', data: Buffer.from('whole song') }])
+    for (const [id, why] of [
+      ['refused1234', /refused by YouTube/], ['suspicious1', /refused by YouTube/], ['nolookup123', /refused by YouTube/], ['hourlong123', /longer than 20 minutes/],
+      ['https://example.com/song.mp3', /could not be downloaded\.$/], ['offline1234', /could not be downloaded right now/],
+      ['agelocked12', /age-locked/], ['members1234', /private/], ['deleted1234', /not on YouTube/]
+    ]) await assert.rejects(get(id), error => error instanceof SongError && why.test(error.message), id)
+    await assert.rejects(get('refused1234', 'flac'), error => error.queued && /refused by YouTube/.test(error.noMp3))
+    await assert.rejects(get('hourlong123', 'flac'), error => error.tooLong && !error.noMp3)
+  } finally {
+    process.env.PATH = before
+  }
+})
+
+test('a link youtube cuts off is fetched again with node, from scratch', async () => {
+  const folder = mkdtempSync(path.join(dir, 'save-')), runs = []
+  const refused = Object.assign(new Error('Command failed'), { stderr: 'ERROR: unable to download video data: HTTP Error 403: Forbidden\n' })
+  const exec = (...answers) => async (name, args, options) => {
+    runs.push({ name, args, options, found: readdirSync(folder) })
+    const answer = answers[runs.length - 1]
+    if (answer instanceof Error) { writeFileSync(path.join(folder, 'song.m4a.part'), 'half'); await new Promise(done => { setTimeout(done, 30) }); throw answer }
+    return answer
+  }
+  const go = (answers, timeout = 180_000) => { runs.length = 0; return save(folder, ['-x', '--', 'link'], { timeout, maxBuffer: 5, exec: exec(...answers) }) }
+
+  assert.deepEqual(await go([{ stdout: 'a' }]), { stdout: 'a' })
+  assert.equal(runs.length, 1)
+
+  assert.deepEqual(await go([refused, { stdout: 'b' }]), { stdout: 'b' })
+  assert.deepEqual(runs.map(({ name, found }) => [name, found]), [['yt-dlp', []], ['yt-dlp', []]])
+  // Its own arguments stay last, because the link comes after "--".
+  const always = ['--ignore-config', '--no-warnings', '--quiet']
+  assert.deepEqual(runs.map(({ args }) => args), [[...always, '-x', '--', 'link'], [...always, '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-x', '--', 'link']])
+  for (const { options } of runs) assert.equal(options.maxBuffer, 5)
+  // Both tries share the time.
+  assert.ok(runs[0].options.timeout > 170_000 && runs[0].options.timeout <= 180_000 && runs[0].options.timeout - runs[1].options.timeout >= 25)
+
+  for (const said of [
+    'Unable to download API page: HTTP Error 403: Forbidden', 'unable to download video data: timed out', 'No video formats found!', 'Requested format is not available.',
+    'Sign in to confirm you’re not a bot.', 'Video unavailable. The current session has been rate-limited by YouTube for up to an hour.'
+  ]) assert.deepEqual(await go([Object.assign(new Error('Command failed'), { stderr: `ERROR: [youtube] x: ${said}` }), { stdout: 'c' }]), { stdout: 'c' }, said)
+
+  await assert.rejects(go([refused, refused]), error => error === refused)
+  assert.equal(runs.length, 2)
+  // Anything else would only fail the same way again, and so would a try without enough time.
+  const gone = Object.assign(new Error('Command failed'), { stderr: 'ERROR: Video unavailable' })
+  await assert.rejects(go([gone]), error => error === gone)
+  await assert.rejects(go([refused], 5000), error => error === refused)
+  assert.equal(runs.length, 1)
 })

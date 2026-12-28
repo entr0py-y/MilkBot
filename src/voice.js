@@ -524,6 +524,13 @@ const day = time => new Date(time).toLocaleDateString('en-GB', { day: 'numeric',
 
 const raceLobby = (title, prizes) => `*${title}*\nreact to this message to join, 30 seconds\n\n${prizes.map((prize, at) => `${['🥇', '🥈', '🥉'][at]} ${prize} 🪙`).join('  ')}`
 
+/** Why a song doesn't come as a FLAC, from what the download said. */
+const whyNoFlac = ({ queued, retired, unset, noFlac, tooBig, message = '' } = {}) => queued ? 'the lossless source is still fetching this one'
+  : retired ? 'the lossless link was retired and needs a fresh one in `FLAC_ADDONS`'
+    : unset ? 'no lossless source is set up yet'
+      : tooBig ? 'the flac is too big to send'
+        : noFlac || !message ? 'no flac for this one' : `no flac right now (${message.replace(/\.$/, '')})`
+
 export const LINES = {
   everyoneOn: "ok everyone here can use me now. be normal about it",
   everyoneOff: "back to the guest list only",
@@ -1016,21 +1023,10 @@ export const LINES = {
   songDone: parts => parts.filter(Boolean).join(' · '),
   flacHow: 'which song in flac. `/flac kesariya arijit singh`, or `/flac` with a youtube link',
   flacGetting: title => title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…',
-  flacQueued: 'the lossless source is still fetching this one. try again in a few minutes, or `/song` for the mp3 now',
-  flacMissing: 'no flac for this one. `/song` gets the mp3',
-  flacUnset: 'no lossless source is set up yet. put a neptune add link in `FLAC_ADDONS`',
-  flacRetired: 'that lossless link was retired. make a fresh one on the site and put it in `FLAC_ADDONS`',
-  flacMp3: ({ queued, retired, unset, noFlac, tooBig, message = '' } = {}) => {
-    const why = queued ? 'the lossless source is still fetching this one'
-      : retired ? 'the lossless link was retired and needs a fresh one in `FLAC_ADDONS`'
-        : unset ? 'no lossless source is set up yet'
-          : tooBig ? 'the flac is too big to send'
-            : noFlac || !message ? 'no flac for this one' : `no flac right now (${message.replace(/\.$/, '')})`
-    return `${why}. here's the mp3 instead, *not lossless*`
-  },
+  flacMp3: error => `${whyNoFlac(error)}. here's the mp3 instead, *not lossless*`,
+  flacNothing: (error, noMp3) => `${whyNoFlac(error)}. i tried the mp3 too, but ${noMp3}`,
   flacOut: ({ retired }) => `⚠️ time for a new flac link. ${retired ? 'the ones i have were retired or hit their limit' : 'every one i have hit its daily limit. it resets at 00:00 utc, so waiting works too'}\n\nadd it to \`FLAC_ADDONS\` in the .env file where i run, with a comma between links, then restart me. until then songs come as mp3 from youtube`,
   flacAac: 'the source only had aac, so this one is m4a and not flac',
-  flacTooBig: size => `this flac is ${size}, too big to send. \`/song\` gets a smaller mp3`,
   songTooBig: size => `that file is ${size}, too big to send. try a shorter one`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try /daily',
   coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,

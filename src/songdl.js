@@ -1,13 +1,11 @@
-import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import { fetchAddonTrack } from './addons.js'
 import { flacInfo, probeAudio, tagFlac, toMp3 } from './media.js'
 import { findOne, shortTitle } from './songs.js'
+import { REFUSED, save } from './ytdlp.js'
 
-const run = promisify(execFile)
 const MAX_BYTES = 80_000_000
 /** Longer than this is a mix or an album, not a song. */
 export const MAX_SECONDS = 20 * 60
@@ -60,6 +58,8 @@ export class SongError extends Error {
   }
 }
 
+const tooLong = () => new SongError('That one is longer than 20 minutes. Pick a single song.', { tooLong: true })
+
 const LINK = /https?:\/\/[^\s<>"']+/i
 
 /** The YouTube video in a link, or nothing. "youtu.be/x", "watch?v=x", "shorts/x" and "music.youtube.com" all count. */
@@ -94,9 +94,8 @@ function explain(error) {
   if (error.code === 'ENOENT') return new SongError('The downloader is not installed.')
   const said = String(error.stderr ?? error.message ?? '')
   console.error('yt-dlp:', said.trim().split('\n').at(-1) || error.message)
-  if (/403|unable to download video data|no video formats/i.test(said)) return new SongError('YouTube is blocking downloads from this network right now.')
-  if (/does not pass filter|duration/i.test(said) && !/unable to download/i.test(said)) return new SongError('That one is longer than 20 minutes. Pick a single song.', { tooLong: true })
-  if (/login|private|sign in|age|members only|confirm your age/i.test(said)) return new SongError('That song is private or age-locked.')
+  if (REFUSED.test(said)) return new SongError('The download was refused by YouTube, so try again in a minute.')
+  if (/login|private|sign in|\bage\b|members.only/i.test(said)) return new SongError('That song is private or age-locked.')
   if (/unavailable|not available|removed|does not exist/i.test(said)) return new SongError('That song is not on YouTube any more.')
   return new SongError('That song could not be downloaded right now.')
 }
@@ -106,15 +105,15 @@ async function fromYoutube({ link, videoId, query }, meta) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-song-'))
   const target = link || (videoId ? `https://www.youtube.com/watch?v=${videoId}` : `ytsearch1:${query}`)
   try {
-    const { stdout } = await run('yt-dlp', [
-      '--ignore-config', '--no-warnings', '--quiet', '--no-playlist',
-      '--max-filesize', String(MAX_BYTES), '--match-filter', `duration<=${MAX_SECONDS}`,
+    const { stdout } = await save(dir, [
+      '--no-playlist', '--max-filesize', String(MAX_BYTES), '--match-filter', `duration<=${MAX_SECONDS}`,
       '-f', 'ba[ext=m4a]/ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '320K', '--embed-metadata',
       '--no-simulate', '--print', '%(title)s\t%(artist)s\t%(uploader)s\t%(duration)s',
       '-o', path.join(dir, 'song.%(ext)s'), '--', target
     ], { timeout: TIMEOUT, maxBuffer: 10_000_000 })
     const [file] = (await readdir(dir)).filter(name => name.endsWith('.mp3'))
-    if (!file) throw new SongError('That song could not be downloaded.')
+    // A video over the limit is no error to yt-dlp. It just prints nothing, like for a file on another site that has no length.
+    if (!file) throw videoId && !stdout.trim() ? tooLong() : new SongError('That song could not be downloaded.')
     const full = path.join(dir, file)
     if ((await stat(full)).size > MAX_BYTES) throw new SongError('That song is too big to send.')
     const [title = '', artist = '', uploader = '', length = ''] = (stdout.trim().split('\n').at(-1) ?? '').split('\t')
@@ -159,11 +158,12 @@ const metaOf = (track, found = {}) => ({
  * { data, ext, mimetype, bytes, title, artist, album, seconds, label, source }.
  * `onOut` hears about it when every lossless source is retired or over its limit.
  * When /flac can't have a FLAC it gets YouTube's MP3, with the SongError that says why as `fallback`.
+ * When that fails too, the SongError has what went wrong with the MP3 as `noMp3`.
  */
 export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonTrack, find = findOne, youtube = fromYoutube, onFound = () => {}, onOut = () => {} } = {}) {
   const track = await resolve(text, find)
   onFound(track)
-  if (track.seconds > MAX_SECONDS) throw new SongError('That one is longer than 20 minutes. Pick a single song.', { tooLong: true })
+  if (track.seconds > MAX_SECONDS) throw tooLong()
   if (format !== 'flac') return fromSources(track, { format, addons, youtube, onOut })
   try {
     return await fromSources(track, { format, addons, youtube, onOut })
@@ -173,8 +173,8 @@ export async function downloadTrack(text, { format = 'mp3', addons = fetchAddonT
       return { ...await mp3FromYoutube(track, youtube), fallback: error }
     } catch (second) {
       console.error('MP3 instead of FLAC:', second.message)
-      // Why there is no FLAC says more than why there is no MP3 either, unless the link was never a single song.
-      throw second.tooLong ? second : error
+      if (second.tooLong) throw second
+      throw Object.assign(error, { noMp3: second instanceof SongError ? second.message : 'That song could not be downloaded right now.' })
     }
   }
 }

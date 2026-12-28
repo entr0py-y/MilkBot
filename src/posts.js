@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { toPhoto } from './media.js'
+import { save } from './ytdlp.js'
 
 const run = promisify(execFile)
 const MAX_BYTES = 60_000_000
@@ -94,8 +95,8 @@ async function fetchVideo({ url, position, seconds }) {
   if (seconds > MAX_SECONDS) throw new Error('That video is longer than 2 minutes. Send a shorter one.')
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-post-'))
   try {
-    await run('yt-dlp', [
-      '--ignore-config', '--no-warnings', '--quiet', ...(position ? ['--playlist-items', String(position)] : ['--no-playlist']),
+    await save(dir, [
+      ...(position ? ['--playlist-items', String(position)] : ['--no-playlist']),
       '--max-filesize', String(MAX_BYTES),
       // H.264 plays everywhere. 720p keeps the file small enough to send quickly.
       // -S res counts the short side, so tall videos count as 720p too.

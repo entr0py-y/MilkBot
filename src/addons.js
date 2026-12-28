@@ -185,51 +185,67 @@ async function pullStream(root, id, { stream = streamAddon, fetchFile = fetchAud
   }
 }
 
+/** The service behind a link. Links that only differ in the key at the end have the same songs, so more of them only add requests. */
+const serviceOf = root => root.replace(/\/[\w-]{16,}$/, '')
+
+/** Asks one source for a song, by its id first and then by its name. Gives back the file as `track`, or the `problems` it ran into. */
+async function askSource(root, { videoId, query, title, artist, seconds }, { search, stream, fetchFile }) {
+  const problems = [], tried = new Set()
+  const attempt = async (id, found = null) => {
+    tried.add(id)
+    const { info, file } = await pullStream(root, id, { stream, fetchFile })
+    return { ...file, sampleRate: info.sampleRate, bitDepth: info.bitDepth, addon: root, found }
+  }
+  try {
+    if (videoId) {
+      try { return { track: await attempt(videoId) } } catch (error) {
+        if (error.retired || error.status === 413 || error.status === 429) throw error
+        problems.push(error)
+      }
+    }
+    const text = `${title || query} ${artist}`.trim() || query
+    if (!text) throw new AddonError('The source cannot look up that link.')
+    const tracks = await search(root, text)
+    const candidates = rankTracks(tracks, { title: title || query, artist, seconds }).filter(track => !tried.has(track.id))
+    if (!candidates.length && !problems.length) throw new AddonError('The source does not have this song.', { status: 404 })
+    for (const match of candidates.slice(0, 2)) {
+      try { return { track: await attempt(match.id, match) } } catch (error) {
+        if (error.retired || error.status === 413 || error.status === 429) throw error
+        problems.push(error)
+      }
+    }
+  } catch (error) {
+    problems.push(error)
+  }
+  return { problems }
+}
+
 /**
  * The best file for a song from the configured sources: { data, format, bytes, sampleRate, bitDepth, addon }.
- * Each source is asked for the song by its own id first, then by its name.
+ * They are asked in order until one has it.
  */
 export async function fetchAddonTrack({ videoId = '', query = '', title = '', artist = '', seconds = 0 }, roots = addonRoots(), deps = {}) {
   if (!roots.length) throw new AddonError('No lossless source is set up. Add a link to FLAC_ADDONS.')
   const { search = searchAddon, stream = streamAddon, fetchFile = fetchAudio } = deps
-  const problems = [], out = new Set()
+  const failed = [], settled = new Set()
   for (const root of roots) {
-    const tried = new Set()
-    const attempt = async (id, found = null) => {
-      tried.add(id)
-      const { info, file } = await pullStream(root, id, { stream, fetchFile })
-      return { ...file, sampleRate: info.sampleRate, bitDepth: info.bitDepth, addon: root, found }
-    }
-    try {
-      if (videoId) {
-        try { return await attempt(videoId) } catch (error) {
-          if (error.retired || error.status === 413 || error.status === 429) throw error
-          problems.push(error)
-        }
-      }
-      const text = `${title || query} ${artist}`.trim() || query
-      if (!text) throw new AddonError('The source cannot look up that link.')
-      const tracks = await search(root, text)
-      const candidates = rankTracks(tracks, { title: title || query, artist, seconds }).filter(track => !tried.has(track.id))
-      if (!candidates.length && problems.length) continue
-      if (!candidates.length) throw new AddonError('The source does not have this song.')
-      for (const match of candidates.slice(0, 2)) {
-        try { return await attempt(match.id, match) } catch (error) {
-          if (error.retired || error.status === 413 || error.status === 429) throw error
-          problems.push(error)
-        }
-      }
-    } catch (error) {
-      if (error.retired || error.status === 429) out.add(root)
-      if (!problems.includes(error)) problems.push(error)
-    }
+    if (settled.has(serviceOf(root))) continue
+    const { track, problems } = await askSource(root, { videoId, query, title, artist, seconds }, { search, stream, fetchFile })
+    if (track) return track
+    const isOut = problems.some(error => error.retired || error.status === 429)
+    failed.push({ isOut, problems })
+    // Not there, or too big: the other links to the same service would only say it again.
+    if (!isOut && problems.every(error => error.status === 404 || error.status === 413)) settled.add(serviceOf(root))
   }
+  // A link that is over its limit says "queued" for every song, so what it said only counts when no link works.
+  const working = failed.filter(({ isOut }) => !isOut)
+  const problems = (working.length ? working : failed).flatMap(({ problems }) => problems)
   const retired = problems.find(error => error.retired)
   const big = problems.find(error => error.status === 413)
   const quota = problems.find(error => error.status === 429)
   const queued = !retired && !big && !quota && problems.some(error => error.queued)
   const reason = retired?.message ?? big?.message ?? quota?.message ?? problems.find(error => !error.queued)?.message
   throw new AddonError(reason || 'The lossless source is still fetching this song.', {
-    queued, retired: Boolean(retired), status: big ? 413 : quota ? 429 : 0, isOut: out.size === roots.length
+    queued, retired: Boolean(retired), status: big ? 413 : quota ? 429 : 0, isOut: !working.length
   })
 }

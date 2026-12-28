@@ -234,12 +234,7 @@ export async function runCommand({ command: { name, word = name, args }, request
         await send({ document: song.data, fileName: songFileName(song), mimetype: song.mimetype, caption: songCaption(song, song.ext === 'flac' ? '' : LINES.flacAac) }, { quote: !said })
       } catch (error) {
         if (!(error instanceof SongError)) throw error
-        if (error.tooBig) return say(LINES.flacTooBig('over 80 MB'))
-        if (error.queued) return say(LINES.flacQueued)
-        if (error.retired) return say(LINES.flacRetired)
-        if (error.unset) return say(LINES.flacUnset)
-        if (error.noFlac) return say(LINES.flacMissing)
-        await say(inOwnWords(error))
+        await say(error.noMp3 ? LINES.flacNothing(error, lowerFirst(error.noMp3)) : inOwnWords(error))
       }
     },
     /** Photos sent in the last 10 minutes, or the one it replies to. The rest of the message names the file. */
