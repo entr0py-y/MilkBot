@@ -89,7 +89,7 @@ Send `/help` in WhatsApp for the interactive category menu (lines formatted for 
 - `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/closest`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/rules`
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
 - `/help poke` — `/poke`, `/poke team`, `/poke battle`, `/poke trade`
-- `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime GIF, `/remove` takes someone out of the group)
+- `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime sticker, `/remove` takes someone out of the group)
 - `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/health`, `/newyear` *(owner only)*
 - `/help all` — prints every public category at once
 
@@ -121,7 +121,7 @@ See [.env.example](.env.example) for the full list:
 - **Opt-in groups:** the bot ignores groups until the owner sends `/register`, then welcomes the group with 5 starter commands. `/unregister` silences it and wipes that group's memory and activity stats.
 - **Permissions:** `/register @someone`, `/register @all`, or tagging with `everyone on` controls access. Group admins can always use moderation commands, `/language`, `/ai`, and `/recap` without being registered.
 - **AI toggle:** `/ai off` stops freeform AI chatting per group while keeping commands, games, and plain sticker requests working.
-- **Weeb mode:** `/register weebmode=on` enables reaction stickers from `data/weeb/` (`stickers.json` + `.webp` files, not committed) and anime GIF commands (fetched from public sites like `otakugifs.xyz`, `gifukai.com` and `nekos.best`).
+- **Weeb mode:** `/register weebmode=on` enables reaction stickers from `data/weeb/` (`stickers.json` + `.webp` files, not committed) and anime reaction stickers (made from GIFs fetched from public sites like `otakugifs.xyz`, `gifukai.com` and `nekos.best`).
 - **Memory & data:** recent chat history lives in `data/memory.json` for 7 days (4 full exchanges + up to 20 shortened + optional non-private notes by Nemotron). Tag with `forget` to wipe it. View-once media is never read or forwarded.
 - **Secrets:** `data/session.db` grants full access to the WhatsApp account and `.env` stores API keys — never commit or share either.
 - **Third-party APIs:** `/readqr` sends the resized image to `api.qrserver.com` (avoid scanning secret/private QR codes). `/quote` uses Twemoji (CC-BY 4.0) and fonts in `fonts/` (SIL OFL). `/poke` and `/card` fetch metadata from PokéAPI and akabab's superhero-api for private fan use.

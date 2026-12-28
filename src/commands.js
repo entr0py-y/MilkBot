@@ -1,5 +1,5 @@
 import { duration } from './afk.js'
-import { fetchAnimeGif, REACTIONS, SOLO_REACTIONS } from './anime.js'
+import { fetchAnimeGif, SOLO_REACTIONS } from './anime.js'
 import { config } from './config.js'
 import { labelSticker } from './label.js'
 import { renderProfileCard } from './profile.js'
@@ -435,20 +435,11 @@ export async function runCommand({ command: { name, word = name, args }, request
     if (!mode.weeb) return say(action === 'kick' && chat.isGroup && (isOwner || (await chat.group()).isAdmin(sender)) ? LINES.kickMoved : LINES.weebNeeded(isOwner))
     // The bot is never among the targets, but people do like to hit it.
     const target = targets[0] ?? (request.tagsMe || request.quotedKey?.fromMe ? chat.me?.[0] : undefined)
-    const actor = sender[0]
-    const solo = SOLO_REACTIONS[action]
-    if (!target && !solo) return say(LINES.animeWho(action))
-    if (target && sender.includes(target) && !solo) return say(LINES.animeSelf(action))
-    const video = await fetchReaction(action)
-    const isSelf = !target || sender.includes(target)
-    const verb = REACTIONS[action]
-    const caption = isSelf
-      ? `${actor ? tag(actor) : 'someone'} ${solo}`
-      : verb.includes('{target}')
-        ? `${actor ? tag(actor) : 'someone'} ${verb.replace('{target}', tag(target))}`
-        : `${actor ? tag(actor) : 'someone'} ${verb} ${tag(target)}`
-    const mentions = [...new Set([actor, isSelf ? null : target].filter(Boolean))]
-    await send({ video, gifPlayback: true, mimetype: 'video/mp4', caption, mentions })
+    const isSolo = SOLO_REACTIONS.has(action)
+    if (!target && !isSolo) return say(LINES.animeWho(action))
+    if (target && sender.includes(target) && !isSolo) return say(LINES.animeSelf(action))
+    // It answers the command, so everyone sees who did it to whom.
+    await send({ sticker: labelSticker(await fetchReaction(action)) })
   }
 
   /** These are about the bot itself, so they stay in the owner's private chat. */

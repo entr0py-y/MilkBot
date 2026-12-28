@@ -13,7 +13,8 @@ import { createClosest, inUnits, judge, numberIn } from '../src/closest.js'
 import { readCommand, readNumber, runCommand } from '../src/commands.js'
 import { createFlags } from '../src/flags.js'
 import { createGemini } from '../src/gemini.js'
-import { gifToMp4 } from '../src/media.js'
+import { gifToSticker } from '../src/media.js'
+import { labelSticker } from '../src/label.js'
 import { createPhotos } from '../src/photos.js'
 import { compressPdf, makePdf } from '../src/pdf.js'
 import { createRaces } from '../src/race.js'
@@ -212,15 +213,19 @@ test('/ai on/off toggles freeform AI chat per group while keeping commands worki
   }
 })
 
-test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 conversion', async () => {
-  const fakeGif = await sharp({ create: { width: 16, height: 16, channels: 4, background: { r: 255, g: 120, b: 180, alpha: 1 } } }).gif().toBuffer()
-  const mp4 = await gifToMp4(fakeGif)
-  assert.ok(mp4.length > 100 && mp4.includes(Buffer.from('ftyp')))
+test('fetchAnimeGif and /kiss, /hug, /pat send animated stickers in weeb mode', async () => {
+  // Wide like the real ones, and moving.
+  const frames = Buffer.concat(['#f7b', '#4af', '#fd5', '#5c8'].map(colour => Buffer.alloc(160 * 90 * 3, Buffer.from([...colour.slice(1)].map(digit => parseInt(digit + digit, 16))))))
+  const fakeGif = await sharp(frames, { raw: { width: 160, height: 360, channels: 3, pageHeight: 90 } }).gif({ delay: [200, 200, 200, 200] }).toBuffer()
+  const webp = await gifToSticker(fakeGif), { format, width, pageHeight, pages } = await sharp(webp, { animated: true }).metadata()
+  assert.deepEqual([format, width, pageHeight, pages > 1, webp.length < 500_000], ['webp', 512, 512, true, true])
+  // Anything that isn't a GIF, like a playlist that opens other files, is refused.
+  await assert.rejects(gifToSticker(Buffer.from('#EXTM3U\n#EXTINF:1,\nfile:///etc/hosts\n')), /could not be converted/)
 
   const fetched = await fetchAnimeGif('hug', {
     get: async url => url.includes('api.otakugifs.xyz')
       ? Response.json({ url: 'https://cdn.otakugifs.xyz/gifs/hug/sample.gif' })
-      : new Response(fakeGif),
+      : url.includes('cdn.otakugifs.xyz') ? new Response(fakeGif) : new Response('', { status: 503 }),
     convert: buf => buf
   })
   assert.ok(fetched.equals(fakeGif))
@@ -240,7 +245,7 @@ test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 c
   }), /host/)
 
   const sent = []
-  const handle = createBot({ gemini: {}, state: { isOpen: () => true }, fetchReaction: async () => mp4 })
+  const handle = createBot({ gemini: {}, state: { isOpen: () => true }, fetchReaction: async () => webp })
   const run = async (prompt, { weeb = true, targets = ['b@lid'] } = {}) => {
     sent.length = 0
     await handle({
@@ -254,22 +259,12 @@ test('fetchAnimeGif and /kiss, /hug, /pat work in weeb mode with real gif->mp4 c
   assert.equal((await run('/kiss @b', { weeb: false })).text, LINES.weebNeeded(false))
   assert.equal((await run('/hug', { targets: [] })).text, LINES.animeWho('hug'))
   assert.equal((await run('/pat @a', { targets: ['a@lid'] })).text, LINES.animeSelf('pat'))
-  const kiss = await run('/kiss @b')
-  assert.deepEqual([kiss.gifPlayback, kiss.mimetype, kiss.caption, kiss.mentions], [true, 'video/mp4', '@a kissed @b', ['a@lid', 'b@lid']])
-  assert.ok(kiss.video.equals(mp4))
-  assert.equal((await run('/hug @b')).caption, '@a hugged @b')
-  assert.equal((await run('/pat @b')).caption, '@a patted @b')
-  assert.equal((await run('/punch @b')).caption, '@a punched @b')
-  assert.equal((await run('/kick @b')).caption, '@a kicked @b')
-  assert.equal((await run('/slap @b')).caption, '@a slapped @b')
-  assert.equal((await run('/bonk @b')).caption, '@a bonked @b')
-  assert.equal((await run('/cuddle @b')).caption, '@a cuddled @b')
-  assert.equal((await run('/bite @b')).caption, '@a bit @b')
-  assert.equal((await run('/cry', { targets: [] })).caption, '@a is crying')
-  assert.equal((await run('/cry @b')).caption, '@a made @b cry')
-  assert.equal((await run('/blush', { targets: [] })).caption, '@a is blushing')
-  assert.equal((await run('/wave', { targets: [] })).caption, '@a waved at everyone')
-  assert.equal((await run('/wave @b')).caption, '@a waved at @b')
+  for (const prompt of ['/kiss @b', '/hug @b', '/pat @b', '/punch @b', '/kick @b', '/slap @b', '/bonk @b', '/cuddle @b', '/bite @b', '/cry @b', '/blush @b', '/wave @b']) {
+    const content = await run(prompt)
+    assert.deepEqual([Object.keys(content), sent.length], [['sticker'], 1], prompt)
+    assert.ok(content.sticker.equals(labelSticker(webp)), prompt)
+  }
+  for (const prompt of ['/cry', '/blush', '/wave']) assert.ok((await run(prompt, { targets: [] })).sticker, prompt)
   assert.equal((await run('/punch @a', { targets: ['a@lid'] })).text, LINES.animeSelf('punch'))
 })
 
@@ -702,10 +697,10 @@ test('/readqr sends a small file, and /tldr cannot be used to cheat', async () =
 })
 
 test('hitting the bot and stealing odd stickers', async () => {
-  const sent = [], handle = createBot({ gemini: {}, state: { isOpen: () => true }, fetchReaction: async () => Buffer.from('x') })
+  const sent = [], handle = createBot({ gemini: {}, state: { isOpen: () => true }, fetchReaction: () => sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } }).webp().toBuffer() })
   const run = async (prompt, over = {}) => { await handle({ chatId: 'g', weeb: over.weeb ?? true, chat: { isGroup: true, me: ['bot@lid'], group: async () => ({ isAdmin: () => Boolean(over.admin) }) }, request: { prompt, command: readCommand(prompt), sender: ['a@lid'], quotedText: '', attachments: [], targets: [], ...over }, send: async content => { sent.push(content) } }); return sent.pop() }
-  assert.equal((await run('/hug @bot', { tagsMe: true })).caption, '@a hugged @bot')
-  assert.equal((await run('/cry')).caption, '@a is crying')
+  assert.ok((await run('/hug @bot', { tagsMe: true })).sticker)
+  assert.ok((await run('/cry')).sticker)
   assert.equal((await run('/kick @b', { weeb: false, admin: true, targets: ['b@lid'] })).text, LINES.kickMoved)
   assert.equal((await run('/profile @bot', { tagsMe: true })).text, LINES.profileMe)
   assert.equal((await run('/steal a | b', { attachments: [{ kind: 'sticker', data: Buffer.from('PK a zip file, not a sticker') }] })).text, LINES.stealCant)

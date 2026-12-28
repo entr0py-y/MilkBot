@@ -146,25 +146,25 @@ const HELP_PAGES = {
   sends a meme sound effect
 ${SONG_HELP}
 \`/kiss @someone\`
-  anime kiss gif (weeb mode only)
+  anime kiss sticker (weeb mode only)
 \`/hug @someone\`
-  anime hug gif (weeb mode only)
+  anime hug sticker (weeb mode only)
 \`/pat @someone\`
-  anime pat gif (weeb mode only)
+  anime pat sticker (weeb mode only)
 \`/punch @someone\`
-  anime punch gif (weeb mode only)
+  anime punch sticker (weeb mode only)
 \`/kick @someone\`
-  anime kick gif (weeb mode only)
+  anime kick sticker (weeb mode only)
 \`/slap @someone\`
-  anime slap gif (weeb mode only)
+  anime slap sticker (weeb mode only)
 \`/bonk @someone\`
-  anime bonk gif (weeb mode only)
+  anime bonk sticker (weeb mode only)
 \`/cuddle @someone\`
-  anime cuddle gif (weeb mode only)
+  anime cuddle sticker (weeb mode only)
 \`/bite @someone\`
-  anime bite gif (weeb mode only)
+  anime bite sticker (weeb mode only)
 \`/cry\`, \`/blush\`, \`/wave\`
-  anime mood gifs (weeb mode only)
+  anime mood stickers (weeb mode only)
 \`/steal pack | author\`
   re-pack a sticker with your own name
 
@@ -1019,7 +1019,7 @@ export const LINES = {
   aiStatus: on => `ai chat is *${on ? 'on' : 'off'}* here`,
   aiHow: 'use /ai on or /ai off',
   weebNeeded: isOwner => `that one needs weeb mode. ${isOwner ? 'turn it on with' : 'my owner can turn it on with'} \`/register weebmode=on\``,
-  kickMoved: 'if you want someone out of the group, that\'s `/remove` now. `/kick` only sends anime gifs, and those need weeb mode',
+  kickMoved: 'if you want someone out of the group, that\'s `/remove` now. `/kick` only sends anime stickers, and those need weeb mode',
   animeWho: action => `tag someone or reply to them with /${action}`,
   animeSelf: action => ({
     kiss: "kissing yourself is crazy. go make a friend",

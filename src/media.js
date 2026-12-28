@@ -16,45 +16,20 @@ const MAX_SOUND_SECONDS = 10
 const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
 
 // Media comes from other people, so ffmpeg may only open plain media files, never playlists or URLs.
-const SAFE_INPUT = [
-  '-protocol_whitelist', 'file',
-  '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,matroska,webm,flac,aiff'
-]
+const safeInput = formats => ['-protocol_whitelist', 'file', '-format_whitelist', formats]
+const SAFE_INPUT = safeInput('mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,matroska,webm,flac,aiff')
 
-async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000) {
+async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000, safe = SAFE_INPUT) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
   try {
     const source = path.join(dir, 'in')
     const target = path.join(dir, `out.${extension}`)
     await writeFile(source, input)
-    await run('ffmpeg', ['-v', 'error', '-nostdin', ...SAFE_INPUT, ...inputArgs, '-i', source, ...args, target], { timeout })
+    await run('ffmpeg', ['-v', 'error', '-nostdin', ...safe, ...inputArgs, '-i', source, ...args, target], { timeout })
     return await readFile(target)
   } catch (error) {
     // The raw error holds local paths, and tool errors are passed on to Gemini.
     console.error('ffmpeg:', error.stderr || error.message)
-    throw new Error('That file could not be converted.')
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-}
-
-/** Converts a GIF into a silent, looping H.264 MP4 that WhatsApp plays inline with gifPlayback. */
-export async function gifToMp4(gif) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
-  try {
-    const source = path.join(dir, 'in.gif')
-    const target = path.join(dir, 'out.mp4')
-    await writeFile(source, gif)
-    await run('ffmpeg', [
-      '-v', 'error', '-nostdin', '-protocol_whitelist', 'file', '-format_whitelist', 'gif',
-      '-i', source, '-t', '8', '-an',
-      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-movflags', '+faststart',
-      target
-    ], { timeout: 30_000 })
-    return await readFile(target)
-  } catch (error) {
-    console.error('ffmpeg gifToMp4:', error.stderr || error.message)
     throw new Error('That file could not be converted.')
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -92,6 +67,20 @@ export async function videoToSticker(video, caption) {
     if (output.length <= MAX_ANIMATED) break
   }
   return output
+}
+
+/** An anime GIF as an animated sticker. They are wide, so the sides are cut a bit, or it would be a thin strip in the middle. */
+export async function gifToSticker(gif) {
+  let output
+  for (const [seconds, fps, quality] of [[5, 12, 45], [4, 10, 25], [3, 8, 8]]) {
+    output = await ffmpeg(gif, [
+      '-t', String(seconds), '-an',
+      '-vf', `fps=${fps},crop='min(iw,ih*1.2)':'min(ih,iw*1.2)',scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease,format=rgba,pad=${SIZE}:${SIZE}:-1:-1:color=0x00000000`,
+      '-c:v', 'libwebp_anim', '-loop', '0', '-q:v', String(quality)
+    ], 'webp', [], 30_000, safeInput('gif'))
+    if (output.length <= MAX_ANIMATED) return output
+  }
+  throw new Error('That GIF is too big for a sticker.')
 }
 
 async function captionAnimated(webp, caption, quality) {

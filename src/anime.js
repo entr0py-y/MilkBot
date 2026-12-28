@@ -1,4 +1,4 @@
-import { gifToMp4 } from './media.js'
+import { gifToSticker } from './media.js'
 
 const MAX_GIF_BYTES = 8_000_000
 const LOOKUP = 4_000, DOWNLOAD = 10_000
@@ -6,25 +6,13 @@ const LOOKUP = 4_000, DOWNLOAD = 10_000
 const PATIENCE = 20_000
 const HEADERS = { 'User-Agent': 'MilkBot/1.0' }
 
-/** Anime reaction commands and the verb used when tagging someone. */
-export const REACTIONS = {
-  kiss: 'kissed', hug: 'hugged', pat: 'patted', punch: 'punched', kick: 'kicked',
-  slap: 'slapped', bonk: 'bonked', cuddle: 'cuddled', bite: 'bit',
-  cry: 'made {target} cry', blush: 'blushed at', wave: 'waved at'
-}
-
-/** Reactions that also make sense without tagging anyone. */
-export const SOLO_REACTIONS = { cry: 'is crying', blush: 'is blushing', wave: 'waved at everyone' }
+/** Anime reaction commands. */
+export const REACTIONS = new Set(['kiss', 'hug', 'pat', 'punch', 'kick', 'slap', 'bonk', 'cuddle', 'bite', 'cry', 'blush', 'wave'])
+/** The ones that also make sense without tagging anyone. */
+export const SOLO_REACTIONS = new Set(['cry', 'blush', 'wave'])
 
 /** SFW anime GIF providers tried in order so one blocked host on mobile doesn't break the command. */
 const SOURCES = [
-  {
-    name: 'otakugifs',
-    actions: ['kiss', 'hug', 'pat', 'punch', 'slap', 'cuddle', 'bite', 'cry', 'blush', 'wave'],
-    api: action => `https://api.otakugifs.xyz/gif?reaction=${action}`,
-    pick: data => data?.url,
-    hosts: ['cdn.otakugifs.xyz']
-  },
   {
     name: 'gifukai',
     actions: ['kiss', 'hug', 'pat', 'punch', 'kick', 'slap', 'bonk', 'cuddle', 'bite', 'cry', 'blush', 'wave'],
@@ -52,12 +40,20 @@ const SOURCES = [
     api: action => `https://api.purrbot.site/v2/img/sfw/${action}/gif`,
     pick: data => data?.link,
     hosts: ['cdn.purrbot.site']
+  },
+  // Last, because it often answers and then refuses the download.
+  {
+    name: 'otakugifs',
+    actions: ['kiss', 'hug', 'pat', 'punch', 'slap', 'cuddle', 'bite', 'cry', 'blush', 'wave'],
+    api: action => `https://api.otakugifs.xyz/gif?reaction=${action}`,
+    pick: data => data?.url,
+    hosts: ['cdn.otakugifs.xyz']
   }
 ]
 
-/** Fetches a random SFW anime reaction GIF (with provider failover) and converts it to a WhatsApp looping MP4. */
-export async function fetchAnimeGif(action, { get = fetch, convert = gifToMp4, sources = SOURCES } = {}) {
-  if (!Object.hasOwn(REACTIONS, action)) throw new Error('Unknown anime reaction.')
+/** Fetches a random SFW anime reaction GIF (with provider failover) and makes it an animated sticker. */
+export async function fetchAnimeGif(action, { get = fetch, convert = gifToSticker, sources = SOURCES } = {}) {
+  if (!REACTIONS.has(action)) throw new Error('Unknown anime reaction.')
   const deadline = AbortSignal.timeout(PATIENCE), within = ms => AbortSignal.any([deadline, AbortSignal.timeout(ms)])
   let lastError
   for (const source of sources) {
