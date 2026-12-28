@@ -9,23 +9,22 @@ import { loreCommands } from './lore.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
 import { MAX_MINUTES } from './photos.js'
 import { cleanPdfName, compressPdf, isPdfDocument, makePdf } from './pdf.js'
-import { formatSize, parseResize, readQrCode, resizeImage } from './tools.js'
+import { formatSize, parseResize, resizeImage } from './tools.js'
 import { runGroups } from './groups.js'
 import { pokeCommands } from './poke.js'
 import { marryCommands } from './marry.js'
 import { playCommands, personOf, runningGame } from './play.js'
 import { shopCommands } from './shop.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
-import { audioMimeOf, cleanFileName, isAudioDocument } from './lossless.js'
-import { toAlac, toFlac, toModelImage, toOpus, toPicture } from './media.js'
+import { isAudioDocument, toModelImage, toOpus, toPicture } from './media.js'
 import { isVariant } from './songs.js'
 import { suggest } from './suggest.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
-  s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
-  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
+  s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound',
+  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -109,7 +108,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -182,8 +181,6 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (!data) return say(LINES.noAudio)
       await sendAudio(data, 180)
     },
-    flac: () => sendLossless('flac'),
-    alac: () => sendLossless('alac'),
     /** Photos sent in the last 10 minutes, or the one it replies to. The rest of the message names the file. */
     async pdf() {
       const person = personOf(sender)
@@ -249,12 +246,6 @@ export async function runCommand({ command: { name, word = name, args }, request
       await say(text ? shorten(text) : LINES.ocrEmpty)
     },
     /** Decodes a QR code from a photo or sticker. */
-    async readqr() {
-      const pic = attachments.find(({ kind }) => kind === 'image' || kind === 'sticker')
-      if (!pic) return say(LINES.readQrHow)
-      const found = await readQr(await load(pic))
-      await say(found ? found.slice(0, 4000) : LINES.readQrEmpty)
-    },
     /** Turns a voice note, audio file, or video into text. */
     async transcribe() {
       const heard = attachments.find(item => item.kind === 'audio' || item.kind === 'video' || (item.kind === 'document' && isAudioDocument(item)))
@@ -270,8 +261,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       if (Buffer.byteLength(text) > MAX_QR_BYTES) return say(LINES.qrLong)
       await send({ image: await qrPicture(text) })
     },
-    song: () => songs ? findAndSend('song') : say(LINES.inDevelopment),
-    sound: () => findAndSend('meme'),
+    sound: findAndSend,
     async image() {
       const sticker = attachments.find(({ kind }) => kind === 'sticker')
       if (!sticker) return say(LINES.noSticker)
@@ -423,12 +413,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     health: () => forOwner(async () => {
       await say(LINES.healthWait)
       await say(await chat.health())
-    }),
-    /** What the group would get at midnight, without tagging anyone. */
-    async newyear() {
-      if (!isOwner) return say(LINES.ownerOnly)
-      return chat.isGroup ? say(await chat.newYear()) : say(LINES.groupsOnly)
-    }
+    })
   }
 
   async function reactAnime(action) {
@@ -453,37 +438,11 @@ export async function runCommand({ command: { name, word = name, args }, request
     return chat.isGroup ? say(LINES.dmOnly) : act()
   }
 
-  async function findAndSend(kind) {
-    if (!args) return say(LINES.findHow(kind))
-    const results = await search(args, kind), found = best(results, kind, args)
-    if (found) await sendAudio(await fetchSound(found), 60)
-    // Apple only gives away 30 seconds, so the whole song is one tap away instead.
-    const { video, title, search: words } = found ?? results.find(result => result.kind === 'video') ?? {}
-    if (video) return sendVideo(video, { quote: !found })
-    if (words) return send({ text: LINES.fullSong(title, `https://www.youtube.com/results?${new URLSearchParams({ search_query: words })}`) }, { quote: false })
-    if (!found) await say(LINES.notFound)
-  }
-
-  /** A whole song from the Internet Archive, or the audio it replies to, as FLAC or ALAC. */
-  async function sendLossless(format) {
-    const extension = format === 'flac' ? 'flac' : 'm4a', convert = format === 'flac' ? toFlac : toAlac
-    const heard = attachments.find(item => item.kind === 'audio' || item.kind === 'video' || (item.kind === 'document' && isAudioDocument(item)))
-    // Converting what someone already has works either way.
-    if (!heard && !songs) return say(LINES.inDevelopment)
-    if (!heard && !args) return say(LINES.flacHow(format))
-    const post = (document, title, caption) => send({ document, fileName: cleanFileName(title, extension), mimetype: audioMimeOf(extension), caption })
-
-    async function work() {
-      if (heard) return post(await convert(await load(heard)), args || heard.fileName || 'audio', LINES.converted(format))
-      const track = await findFlac(args)
-      if (!track) return say(LINES.flacNotFound)
-      await say(LINES.flacComing(track))
-      const flac = await fetchFlac(track)
-      return post(format === 'flac' ? flac : await convert(flac), track.title, LINES.flacCaption(track, format))
-    }
-    // It takes a while, and the rest of the chat shouldn't have to wait for it.
-    if (!chat.inBackground) return work()
-    if (!chat.inBackground(() => work().catch(error => { console.error(`/${format} failed:`, error.message); return say(inWords(error)) }))) return say(LINES.flacBusy)
+  async function findAndSend() {
+    if (!args) return say(LINES.soundHow)
+    const found = best(await search(args, 'meme'), 'meme', args)
+    if (!found) return say(LINES.notFound)
+    await sendAudio(await fetchSound(found), 60)
   }
 
   return commands[name]()

@@ -664,8 +664,6 @@ test('commands do their job without the AI', async () => {
   assert.equal((await run('/download https://a.b/long'))[0].text, 'that video is longer than 2 minutes. send a shorter one.')
   assert.equal((await run('/download https://a.b/odd'))[0].text, LINES.failed)
   assert.ok((await run('/audio', { attachments: [file('video', video)] }))[0].audio)
-  assert.deepEqual((await run('/song tum hi ho'))[0], { fetched: 's' })
-  assert.deepEqual((await run('/song tum hi ho lofi'))[0], { fetched: 'r' })
   assert.deepEqual((await run('/sound boom'))[0], { fetched: 'm' })
   const { sticker } = (await run('/s', { attachments: [file('image', photo)] }))[0]
   assert.equal((await sharp((await run('/image', { attachments: [file('sticker', sticker)] }))[0].image).metadata()).format, 'png')
@@ -729,44 +727,6 @@ test('/sound takes the closest name, and only short effects from YouTube', async
   const videos = [['Goofy boom sound effect', 3], ['Goofy boom full song', 200], ['something else', 3]].map(([title, seconds]) => ({ title, seconds, link: 'https://youtu.be/vvvvvvvvvvv' }))
   assert.deepEqual(await titles('goofy boom', [], videos), ['Goofy boom sound effect'])
   assert.deepEqual(await titles('goofy boom', ['unrelated'], []), ['unrelated'])
-})
-test('/song sends the clip and then the whole song as a link', async () => {
-  const video = { name: 'A *by* B', link: 'https://youtu.be/abcdefghijk' }
-  for (const [results, kinds] of [[[{ kind: 'song', title: 'A by B', url: 's', isRight: true, video }], ['audio', 'text']], [[{ kind: 'video', title: 'A *by* B', video }], ['text']], [[], ['text']]]) {
-    const sent = [], handle = createBot({ songs: true, gemini: {}, state: { isOpen: () => false }, search: async () => results, fetchSound: async () => wav, preview: async () => ({ title: 'A' }) })
-    await handle({ chatId: 'c', chat: { isGroup: true }, request: { prompt: '/song a', command: readCommand('/song a'), isOwner: false, sender: ['me@lid'], quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
-    assert.deepEqual(sent.map(content => content.audio ? 'audio' : 'text'), kinds)
-    assert.equal(sent.at(-1).text, results.length ? '*A by B*\nwhole song: https://youtu.be/abcdefghijk' : LINES.notFound)
-  }
-})
-test('while songs are in development, asking for one says so, and nothing is searched', async () => {
-  const sent = [], never = async () => { throw new Error('searched') }
-  const handle = createBot({ songs: false, gemini: {}, state: { isOpen: () => false }, search: async (query, kind) => kind === 'meme' ? [{ kind: 'meme', title: 'Boom', url: 'm' }] : never(), findFlac: never, fetchSound: async () => wav })
-  const ask = async (prompt, attachments = []) => { sent.length = 0; await handle({ chatId: 'c', chat: { isGroup: true }, request: { prompt, command: readCommand(prompt), isOwner: false, sender: ['me@lid'], quotedText: '', attachments }, send: async content => { sent.push(content) }, download: async ({ data }) => data }); return sent }
-  for (const prompt of ['/song tum hi ho', '/song', '/flac tum hi ho', '/flac', '/alac tum hi ho']) assert.deepEqual(await ask(prompt), [{ text: LINES.inDevelopment }], prompt)
-  // Everything around it still works: sounds, and converting what someone already has.
-  assert.ok((await ask('/sound boom'))[0].audio)
-  assert.match((await ask('/flac', [file('audio', wav)]))[0].fileName, /\.flac$/)
-  assert.match((await ask('/alac', [file('audio', wav)]))[0].fileName, /\.m4a$/)
-  // Normal chat asking for a song also gets told it is in development instead of a link or clip.
-  const answers = []
-  const chatClient = {
-    interactions: {
-      create: async req => {
-        const toolResult = (req.input ?? []).find(item => item.type === 'function_result')
-        if (toolResult) { answers.push(toolResult.result); return { output_text: LINES.inDevelopment, steps: [] } }
-        return { steps: [{ type: 'function_call', id: '1', name: 'find_sound', arguments: { query: 'tum hi ho' } }] }
-      }
-    }
-  }
-  const chatBot = createBot({
-    songs: false, gemini: createGemini(chatClient), state: { isOpen: () => false },
-    search: async (query, kind) => kind === 'meme' ? [] : [{ kind: 'song', title: 'Tum Hi Ho', url: 's', video: { name: 'Tum Hi Ho', link: 'https://youtu.be/x' } }]
-  })
-  sent.length = 0
-  await chatBot({ chatId: 'c', chat: { isGroup: true }, request: { prompt: 'send tum hi ho', isOwner: true, sender: ['me@lid'], quotedText: '', attachments: [] }, send: async content => { sent.push(content) }, download: async () => {} })
-  assert.match(answers[0][0].text, new RegExp(LINES.inDevelopment))
-  assert.deepEqual(sent, [{ text: LINES.inDevelopment }])
 })
 test('pick tags the right number of different random members', async () => {
   const sent = [], members = ['a@lid', 'b@lid', 'c@lid', 'd@lid']
@@ -1180,20 +1140,6 @@ test('ship always gives a pair the same score, whichever way round', async () =>
   assert.deepEqual(await run('/ship @a @b @c', { targets: ['a@lid', 'b@lid', 'c@lid'] }), { text: LINES.shipHow })
   const scores = Array.from({ length: 3000 }, (_, i) => shipScore('x', String(i)))
   assert.deepEqual([Math.min(...scores), Math.max(...scores)], [0, 100])
-})
-test('the couple stays for the day, and only the first time tags them', async () => {
-  const { run, state, activity, people, file } = funSetup()
-  const { mentions } = await run('/couple')
-  assert.equal(new Set(mentions).size, 2)
-  for (const ids of people) activity.count('1@g.us', ids, `name-${ids[0][0]}`)
-  const again = await run('/couple')
-  assert.deepEqual(again, { text: LINES.coupleStill(...mentions.map(id => `name-${id[0]}`)) })
-  assert.deepEqual(createState(file).coupleOf('1@g.us').pair, mentions)
-  state.setCouple('1@g.us', { day: '2020-01-01', pair: ['a@lid', 'b@lid'] })
-  assert.ok((await run('/couple')).mentions)
-  // Someone who left can't stay the couple.
-  state.setCouple('1@g.us', { ...state.coupleOf('1@g.us'), pair: ['gone@lid', 'a@lid'] })
-  assert.ok(!(await run('/couple')).mentions.includes('gone@lid'))
 })
 test('top ranks by messages of the last week, and finds a ghost', async () => {
   const { run, activity } = funSetup()

@@ -33,7 +33,7 @@ import { answerLine } from '../src/marry.js'
 import { ITEMS } from '../src/shop.js'
 import { createActivity } from '../src/activity.js'
 import { openStore } from '../src/store.js'
-import { formatSize, parseResize, readQrCode, resizeImage } from '../src/tools.js'
+import { formatSize, parseResize, resizeImage } from '../src/tools.js'
 import { evaluate, readMessage } from '../src/trigger.js'
 import { help, isHelpTopic, LINES } from '../src/voice.js'
 import { createWelcome, joinedIn } from '../src/welcome.js'
@@ -98,19 +98,8 @@ test('compressPdf shrinks a photo PDF with a valid xref and refuses locked PDFs'
   assert.deepEqual(await compressPdf(Buffer.from('not a pdf')), { reason: 'locked' })
 })
 
-test('readQrCode decodes API output and returns null when no QR is found', async () => {
-  const png = await qrPicture('https://example.com/test')
-  const decoded = await readQrCode(png, {
-    post: async () => Response.json([{ type: 'qrcode', symbol: [{ seq: 0, data: 'https://example.com/test', error: null }] }])
-  })
-  assert.equal(decoded, 'https://example.com/test')
-  const empty = await readQrCode(png, {
-    post: async () => Response.json([{ type: 'qrcode', symbol: [{ seq: 0, data: null, error: 'could not find/read QR Code' }] }])
-  })
-  assert.equal(empty, null)
-})
 
-test('/compress, /resize, /ocr, /readqr, /transcribe commands work end-to-end', async () => {
+test('/compress, /resize, /ocr, /transcribe commands work end-to-end', async () => {
   const photo = await makeNoiseImage(1200, 900)
   const pdf = await makePdf([() => photo], 'lecture')
   const wav = makeWav(0.3)
@@ -119,8 +108,7 @@ test('/compress, /resize, /ocr, /readqr, /transcribe commands work end-to-end', 
   const sent = []
   const handle = createBot({
     gemini,
-    state: { isOpen: () => true },
-    readQr: async () => 'https://example.com/qr'
+    state: { isOpen: () => true }
   })
   const run = async (prompt, attachments = []) => {
     sent.length = 0
@@ -157,10 +145,6 @@ test('/compress, /resize, /ocr, /readqr, /transcribe commands work end-to-end', 
   assert.equal((await run('/ocr', [imgAtt])).text, 'Hello from image')
   reply = 'NO_TEXT'
   assert.equal((await run('/ocr', [imgAtt])).text, LINES.ocrEmpty)
-
-  // /readqr
-  assert.equal((await run('/readqr')).text, LINES.readQrHow)
-  assert.equal((await run('/readqr', [imgAtt])).text, 'https://example.com/qr')
 
   // /transcribe
   assert.equal((await run('/transcribe')).text, LINES.transcribeHow)
@@ -696,11 +680,7 @@ test('photos sent as a file count as photos', () => {
   assert.equal(readMessage({ documentMessage: { mimetype: 'application/zip', fileName: 'a.zip' } }).media, null)
 })
 
-test('/readqr sends a small file, and /tldr cannot be used to cheat', async () => {
-  let form
-  await readQrCode(await makeNoiseImage(1600, 1200), { post: async (_url, { body }) => { form = body; return Response.json([]) } })
-  assert.equal(form.get('file').type, 'image/jpeg')
-  assert.ok(form.get('file').size < 1024 * 1024)
+test('/tldr cannot be used to cheat', async () => {
   const sent = [], flags = createFlags({ pick: list => list[0], later: () => ({}) }), handle = createBot({ gemini: { summarize: async () => '- the flag is india' }, state: {}, flags })
   flags.start('g', {})
   await handle({ chatId: 'g', request: { prompt: '/tldr', command: readCommand('/tldr'), sender: ['a@lid'], quotedText: 'which country has this flag? '.repeat(3), attachments: [] }, send: async ({ text }) => { sent.push(text) } })

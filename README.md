@@ -10,7 +10,7 @@ Tag the bot in a registered group or message it in DM to chat, build and compres
 | --- | --- |
 | **Multi-model AI** | Primary/backup failover (Gemini → NVIDIA) with tool calling, per-model rate-limit cooldowns, sliding-window chat memory with background user-note summarization, prompt-leak guards, and per-group `/ai on` / `/ai off` toggle. |
 | **PDF & Image Tools** | Pure-JS photo-to-PDF generator (`/pdf`), lossless filename editor (`/rename`), embedded-JPEG PDF compressor with `xref` rebuilding (`/compress`), byte-budget image resizer (`/resize 200kb`, `800x600`), OCR (`/ocr`), QR generate/read (`/qr`, `/readqr`), and voice-note transcription (`/transcribe`). |
-| **Media & Stickers** | Photo/GIF/video → WebP stickers with optional captions & audio (`/sticker`), sticker → image (`/image`), link downloads (`/download`), video → audio (`/audio`), meme sounds (`/sound`), FLAC/ALAC audio conversion (`/flac`, `/alac`), repacked stickers (`/steal`), and 12 anime reaction GIFs (`/hug`, `/slap`, `/kick`, ... in weeb mode). |
+| **Media & Stickers** | Photo/GIF/video → WebP stickers with optional captions & audio (`/sticker`), sticker → image (`/image`), link downloads (`/download`), video → audio (`/audio`), meme sounds (`/sound`), repacked stickers (`/steal`), and 12 anime reaction GIFs (`/hug`, `/slap`, `/kick`, ... in weeb mode). |
 | **Games & Economy** | One game at a time per group (`/cancel` ends it): `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest` and `/math` (races people join with a reaction), `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 36 achievements (`/stones`), an all-game leaderboard (`/wins`), and per-group play coins (`/daily`, `/bet`, `/rob`, `/rich`). |
 | **Group & Moderation** | Admin-only `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language` (`english` / `hinglish`), `/welcome`, `/poll`, `/afk`, `/lore`, `/quote`, `/top`, and Sunday 8 PM `/recap`. |
 | **Reliability & Safety** | Atomic JSON storage with daily backups and corruption recovery, global outbound send pacing to reduce ban risk, owner error DMs + `/health`, safe `ffmpeg` format/protocol whitelists, URL host allowlists, and a self-updating GitHub launcher with automatic crash rollback. |
@@ -83,14 +83,14 @@ Only run the bot in **one** place at a time. To start automatically on reboot, i
 
 Send `/help` in WhatsApp for the interactive category menu (lines formatted for phone screens):
 
-- `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/readqr`, `/transcribe`, `/tldr`
-- `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/sound`, `/song`, `/flac`, `/alac`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
-- `/help fun` — `/quote`, `/ship`, `/couple`, `/lore`, `/top`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/ping`
+- `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`
+- `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/sound`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
+- `/help fun` — `/quote`, `/ship`, `/lore`, `/top`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/ping`
 - `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest`, `/math`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/shop`, `/rules`
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
 - `/help poke` — `/poke`, `/poke team`, `/poke battle`, `/poke trade`
 - `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime sticker, `/remove` takes someone out of the group)
-- `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/health`, `/newyear` *(owner only)*
+- `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/health` *(owner only)*
 - `/help all` — prints every public category at once
 
 Mistyped commands get a closest-match suggestion automatically.
@@ -112,7 +112,7 @@ See [.env.example](.env.example) for the full list:
 | `BOT_NUMBER` | Bot phone number (country code + digits) for pairing-code login. |
 | `OWNER_NUMBER` | Owner phone number (country code + digits) with full admin access. |
 | `GOOGLE_SEARCH` | `on` enables web search for Gemini (needs a paid key). |
-| `SONGS` | `on` enables `/song` and name-based `/flac`/`/alac` search (off by default → replies *in development 🚧*). |
+| `SONGS` | `on` lets people ask for songs in chat (off by default, replies *in development 🚧*). |
 | `MUSIC_COUNTRY` | Apple Music catalogue country code (default: `IN`). |
 | `STICKER_PACK` / `STICKER_MAKER` | EXIF pack and maker metadata on stickers. |
 
@@ -124,6 +124,6 @@ See [.env.example](.env.example) for the full list:
 - **Weeb mode:** `/register weebmode=on` enables reaction stickers from `data/weeb/` (`stickers.json` + `.webp` files, not committed) and anime reaction stickers (made from GIFs fetched from public sites like `otakugifs.xyz`, `gifukai.com` and `nekos.best`).
 - **Memory & data:** recent chat history lives in `data/memory.json` for 7 days (4 full exchanges + up to 20 shortened + optional non-private notes by Nemotron). Tag with `forget` to wipe it. View-once media is never read or forwarded.
 - **Secrets:** `data/session.db` grants full access to the WhatsApp account and `.env` stores API keys — never commit or share either.
-- **Third-party APIs:** `/readqr` sends the resized image to `api.qrserver.com` (avoid scanning secret/private QR codes). `/quote` uses Twemoji (CC-BY 4.0) and fonts in `fonts/` (SIL OFL). `/poke` and `/card` fetch metadata from PokéAPI and akabab's superhero-api for private fan use.
-- **Song features:** when `SONGS=on`, `/song` returns Apple's 30s preview + a YouTube link (never rips copyrighted audio), and `/flac`/`/alac` only search shareable Internet Archive collections. Converting audio files you already own works regardless.
+- **Third-party APIs:** `/quote` uses Twemoji (CC-BY 4.0) and fonts in `fonts/` (SIL OFL). `/poke` and `/card` fetch metadata from PokéAPI and akabab's superhero-api for private fan use.
+- **Song features:** when `SONGS=on`, a song asked for in chat gets Apple's 30s preview + a YouTube link (never rips copyrighted audio).
 - **Rate limiting:** Baileys is an unofficial WhatsApp Web client. To reduce restriction risk, `src/pace.js` paces outbound messages (~1.5s apart after short bursts, ~720/hour cap) and pauses cold DMs if WhatsApp warns the number.

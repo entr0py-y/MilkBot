@@ -43,7 +43,7 @@ export const STONES = [
   { kind: 'Group', name: 'Roar', colour: '#ff8a65', needs: 'messages', goal: 1000, how: 'send 1000 messages' },
   { kind: 'Group', name: 'Myth', colour: '#ba68c8', needs: 'messages', goal: 10000, how: 'send 10000 messages' },
   { kind: 'Group', name: 'Memory', colour: '#80deea', needs: 'quotes', goal: 5, how: 'save 5 messages with /quote' },
-  { kind: 'Group', name: 'Heart', colour: '#ff4d6d', needs: 'couples', goal: 1, how: 'be the couple of the day' },
+  { kind: 'Group', name: 'Heart', colour: '#ff4d6d', needs: 'married', goal: 1, how: 'get married with /marry' },
 
   { kind: 'Last', name: 'Genesis', colour: '#ffffff', needs: 'all', goal: 1, how: 'own every other stone' }
 ]

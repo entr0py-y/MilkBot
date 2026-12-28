@@ -131,14 +131,6 @@ async function bitsOf(audio) {
   }
 }
 
-/** Lossless FLAC keeping tags, dropping any embedded video or cover art. */
-export const toFlac = async audio =>
-  ffmpeg(audio, ['-vn', '-map_metadata', '0', '-c:a', 'flac', '-sample_fmt', await bitsOf(audio) === 24 ? 's32' : 's16', '-compression_level', '5'], 'flac', [], 120_000)
-
-/** Apple Lossless (ALAC) in an .m4a container, keeping tags and dropping video or cover art. */
-export const toAlac = async audio =>
-  ffmpeg(audio, ['-vn', '-map_metadata', '0', '-c:a', 'alac', '-sample_fmt', await bitsOf(audio) === 24 ? 's32p' : 's16p', '-movflags', '+faststart'], 'm4a', [], 120_000)
-
 /** A still JPEG the model can look at. Animated stickers give their first frame. */
 export const toModelImage = image =>
   sharp(image).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })
@@ -163,3 +155,12 @@ export const toPicture = webp => sharp(webp).png().toBuffer()
 /** A downloaded photo in a size and format WhatsApp likes. */
 export const toPhoto = image =>
   sharp(image).rotate().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer()
+
+const AUDIO_EXT = /\.(?:flac|alac|m4a|mp3|wav|ogg|opus|aac|aiff|aif)$/i
+const AUDIO_MIMES = new Set(['application/ogg', 'application/flac', 'application/x-flac'])
+
+/** Whether a WhatsApp document is a recording, which /transcribe can listen to. */
+export function isAudioDocument({ mimetype = '', fileName = '' } = {}) {
+  const mime = mimetype.split(';')[0].trim().toLowerCase()
+  return mime.startsWith('audio/') || AUDIO_MIMES.has(mime) || AUDIO_EXT.test(fileName.trim())
+}

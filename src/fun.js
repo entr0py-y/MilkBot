@@ -78,23 +78,6 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       await send({ text: `${tag(pair[0])} + ${tag(pair[1])}\n*${score}%* ${oneOf(lines)}`, mentions: pair })
     },
 
-    async couple() {
-      if (!chat.isGroup) return say(LINES.groupsOnly)
-      const { members, people = [] } = await chat.group()
-      if (members.length < 2) return say(LINES.tooFew)
-      const today = dayOf(Date.now())
-      const last = state.coupleOf(chatId)
-      if (last?.day === today && last.pair.every(id => members.includes(id))) {
-        // They were already tagged once today. Asking again shouldn't ping them every time.
-        const names = last.pair.map(id => nameOf([id]))
-        return send(names.every(Boolean) ? { text: LINES.coupleStill(...names) } : { text: LINES.coupleStill(...last.pair.map(tag)), mentions: last.pair })
-      }
-      const pair = pickRandom(members, 2)
-      state.setCouple(chatId, { day: today, pair })
-      for (const id of pair) { const ids = people.find(each => each.includes(id)) ?? [id]; mark(chatId, ids, nameOf(ids), 'couples') }
-      await send({ text: oneOf(LINES.coupleNew)(...pair.map(tag)), mentions: pair })
-    },
-
     async top() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
       const ranking = activity.ranking(chatId, (await chat.group()).people)

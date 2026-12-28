@@ -131,7 +131,7 @@ const stones = createStones({
     const own = cards.everywhere(ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
     return {
       heroes: own.length, fives: withStars(5), sixes: withStars(6), both: Math.min(of('Marvel'), of('DC')), level: Math.max(0, ...own.map(({ level }) => level)),
-      royal: cards.royals(ids),
+      royal: cards.royals(ids), married: people.spouseOf(ids) ? 1 : 0,
       coins: coins.balance(null, ids), streak: [0, 1].some(ago => dayOf(Date.now() - ago * 24 * 60 * 60_000) === coins.get(null, ids, 'daily')) ? coins.get(null, ids, 'streak') ?? 0 : 0, ...poke.progress(ids)
     }
   },
@@ -337,15 +337,6 @@ async function groupInfo(chat, { isFresh = false } = {}) {
   return { isAdmin, isBoss, find, members: others.map(({ id }) => id), people: others.map(ids), botIsAdmin: isAdmin(mine) }
 }
 
-let heavy = false
-/** Something that takes a while, next to everything else. One at a time, because it's a phone. Returns whether it could start. */
-function inBackground(work) {
-  if (heavy) return false
-  heavy = true
-  Promise.resolve().then(work).catch(error => { console.error('Could not finish something:', error.message); trouble.failed('something slow', error) }).finally(() => { heavy = false })
-  return true
-}
-
 let updating = false
 /** Gets the newest version and restarts into it. The launcher goes back if it doesn't start. */
 async function updateBot(say) {
@@ -517,9 +508,6 @@ async function respond(message, request) {
       if (state.isGroupOn(chat)) await sock.groupSettingUpdate(chat, on ? 'announcement' : 'not_announcement')
     },
     sendBackup: () => sendBackup(chat),
-    inBackground,
-    /** What the midnight message would look like now. */
-    newYear: async () => greeting({ year: new Date().getFullYear() + 1, awards: await awards(chat), hero: cards.isOn(chat), nameOf: ids => activity.nameOf(chat, ids) }).text,
     update: updateBot,
     health: checkHealth,
     /** Sends something of a game in one line with the answers to it. Returns the sent message, or null when that didn't work. */

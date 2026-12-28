@@ -16,17 +16,15 @@ import { createPhotos } from './photos.js'
 import { personOf, runningGame } from './play.js'
 import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
-import { createFinder, downloadFlac, MAX_LOSSLESS_BYTES } from './lossless.js'
 import { downloadSound, searchSounds } from './sounds.js'
 import { previewOf } from './youtube.js'
 import { help, isHelpTopic, LINES, systemPrompt } from './voice.js'
 import { createWeebStickers } from './weeb.js'
-import { readQrCode } from './tools.js'
 import { fetchAnimeGif } from './anime.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 /** The commands that do something with a file. For all others it doesn't matter what they reply to. */
-const USES_FILES = new Set(['sticker', 'image', 'audio', 'flac', 'alac', 'pdf', 'rename', 'compress', 'resize', 'ocr', 'readqr', 'transcribe', 'steal'])
+const USES_FILES = new Set(['sticker', 'image', 'audio', 'pdf', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'steal'])
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
 const STICKER_EVERY_MS = 5000
@@ -37,7 +35,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, findFlac = createFinder(), fetchFlac = downloadFlac, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, readQr = readQrCode, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -96,8 +94,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     const onlySticker = !prompt && attachments[0]?.kind === 'sticker'
     if (onlySticker && Date.now() - (reactedAt.get(chatId) ?? -Infinity) < STICKER_EVERY_MS) return
 
-    const maxBytes = ['flac', 'alac'].includes(request.command?.name) ? MAX_LOSSLESS_BYTES : MAX_MEDIA_BYTES
-    if ((!request.command || USES_FILES.has(request.command.name)) && attachments.some(({ bytes }) => bytes > maxBytes)) return send({ text: maxBytes > MAX_MEDIA_BYTES ? LINES.audioTooBig : LINES.tooBig })
+    if ((!request.command || USES_FILES.has(request.command.name)) && attachments.some(({ bytes }) => bytes > MAX_MEDIA_BYTES)) return send({ text: LINES.tooBig })
 
     const files = new Map()
     const load = attachment => {
@@ -259,7 +256,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, readQr, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, presentable, fetchReaction, postSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

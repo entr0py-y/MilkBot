@@ -1,6 +1,6 @@
 import { jidNormalizedUser, normalizeMessageContent, proto } from 'baileys'
 import { FOR_ADMINS, readCommand, readUnknown } from './commands.js'
-import { isAudioDocument } from './lossless.js'
+import { isAudioDocument } from './media.js'
 import { isPdfDocument } from './pdf.js'
 
 /** People send photos as a file to keep them sharp. */

@@ -10,7 +10,7 @@ const say = (text, isOwner = false) => { const unknown = readUnknown(text); retu
 test('a mistyped command gets the closest one, with what was typed behind it', () => {
   for (const [typed, meant] of Object.entries({
     '/hangmn': '/hangman', '/hlep': '/help', '/stikcer': '/sticker', '/cion': '/coins', '/wry': '/wyr', '/qoute': '/quote', '/lor': '/lore', '/tag-all': '/tagall',
-    '/pol goa | manali': '/poll goa | manali', '/songs tum hi ho': '/song tum hi ho', '/dowload https://x.co/a': '/download https://x.co/a',
+    '/pol goa | manali': '/poll goa | manali', '/sounds vine boom': '/sound vine boom', '/dowload https://x.co/a': '/download https://x.co/a',
     '/bet50': '/bet 50', '/pick3 clowns': '/pick 3 clowns', '/info?': '/info', '/hangman!': '/hangman', '/ hangman': '/hangman',
     // Not the letters, but the meaning.
     '/richest': '/rich', '/loot': '/rob', '/ban @123456789': '/remove', '/set hinglish': '/language hinglish', '/commands': '/help',

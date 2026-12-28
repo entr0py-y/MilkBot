@@ -3,8 +3,8 @@ const MEANS = {
   ban: 'remove', kickout: 'remove', invite: 'add', clear: 'delete', unsend: 'delete', everyone: 'tagall', all: 'tagall', tag: 'tagall',
   hero: 'card', heroes: 'card', collection: 'card', achievements: 'stones', badges: 'stones',
   money: 'coins', wallet: 'coins', cash: 'coins', gamble: 'bet', loot: 'rob', richest: 'rich', reward: 'daily', buy: 'shop', beads: 'shop', wedding: 'marry', marriage: 'marry', wife: 'marry', husband: 'marry', breakup: 'divorce',
-  music: 'song', gaana: 'song', meme: 'sound', lossless: 'flac', applelossless: 'alac', m4a: 'alac', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
-  love: 'ship', couples: 'couple', random: 'pick', vote: 'poll', scan: 'qr', yap: 'top', yappers: 'top', brb: 'afk', busy: 'afk', summary: 'recap',
+  meme: 'sound', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
+  love: 'ship', couples: 'ship', couple: 'ship', random: 'pick', vote: 'poll', scan: 'qr', yap: 'top', yappers: 'top', brb: 'afk', busy: 'afk', summary: 'recap',
   wouldyourather: 'wyr', emoji: 'act', charade: 'act', legend: 'lore', save: 'lore', country: 'flag', set: 'language', hindi: 'language', settings: 'info',
   menu: 'help', commands: 'help', command: 'help', cmd: 'help', cmds: 'help', start: 'help', bot: 'help', games: 'help', game: 'help'
 }
@@ -13,7 +13,7 @@ const BETTER = {
   mp3: 'audio', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', who: 'whosaid', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
   del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act', group: 'groups', nearest: 'closest', maths: 'math', propose: 'marry', store: 'shop'
 }
-const FOR_OWNER = new Set(['update', 'backup', 'health', 'newyear', 'register', 'unregister', 'groups', 'group'])
+const FOR_OWNER = new Set(['update', 'backup', 'health', 'register', 'unregister', 'groups', 'group'])
 
 /** How many letters have to be typed, removed, changed or swapped with the next one to turn one word into the other. */
 function distance(a, b) {

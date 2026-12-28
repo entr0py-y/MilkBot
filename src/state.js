@@ -7,7 +7,7 @@ import { readSafely, writeSafely } from './store.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  const data = { groups: [], openGroups: [], weebChats: [], aiOffChats: [], welcomes: {}, codes: {}, languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {}, ...readSafely(file) }
+  const data = { groups: [], openGroups: [], weebChats: [], aiOffChats: [], welcomes: {}, codes: {}, languages: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {}, ...readSafely(file) }
   const save = () => writeSafely(file, JSON.stringify(data, null, 2))
   /** Someone's ids with the ones that were saved before. A group's list doesn't always have the phone number. */
   const known = ids => [...new Set([...ids, ...data.users.filter(user => user.some(id => ids.includes(id))).flat()])]
@@ -48,7 +48,6 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
       data.aiOffChats = data.aiOffChats.filter(chat => chat !== jid)
       data.openGroups = data.openGroups.filter(group => group !== jid)
       delete data.welcomes[jid]
-      delete data.couples[jid]
       delete data.afk[jid]
       save()
     },
@@ -62,12 +61,6 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
     hadNewYear: (jid, what) => Boolean(data.newYears[jid]?.includes(what)),
     setNewYear(jid, what) {
       data.newYears[jid] = [...data.newYears[jid] ?? [], what].slice(-6)
-      save()
-    },
-    /** The couple of the day, as { day, pair }. */
-    coupleOf: jid => data.couples[jid],
-    setCouple(jid, couple) {
-      data.couples[jid] = couple
       save()
     },
     /** Who is away in a group, as { ids, name, reason, since }. */

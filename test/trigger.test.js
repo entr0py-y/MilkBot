@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { proto } from 'baileys'
-import { evaluate } from '../src/trigger.js'
+import { isAudioDocument } from '../src/media.js'
+import { evaluate, readMessage } from '../src/trigger.js'
 
 const me = { id: '911111111111:5@s.whatsapp.net', lid: '999:5@lid' }
 const group = '123@g.us'
@@ -172,7 +173,7 @@ test('an unregistered person only gets through with a mod command, marked for an
   const get = (conversation, over = {}) => run({ key: other, message: { conversation }, owner, ...over })
   assert.equal(get('/mute').allowed, false)
   assert.equal(get('/mute').isOwner, false)
-  for (const conversation of ['hi', '/song x', '/sticker', '/download https://a.b', '/info', '/register']) assert.equal(get(conversation), null, conversation)
+  for (const conversation of ['hi', '/sound x', '/sticker', '/download https://a.b', '/info', '/register']) assert.equal(get(conversation), null, conversation)
   assert.equal(run({ key: other, message: text('@999 hello', tagMe), owner }), null)
   assert.equal(get('/mute', { isGroupOn: false }), null)
   assert.equal(get('/mute', { key: { remoteJid: '555@lid', fromMe: false } }), null)
@@ -187,4 +188,32 @@ test('register @all is understood typed or tagged, from the owner only', () => {
   assert.equal(run({ key: { ...other, participant: '777@lid' }, message: { conversation: '/register @all' }, owner }), null)
   assert.equal(run({ key, message: { conversation: '/register' }, owner }).everyone, false)
   assert.equal(run({ key, message: text('/register @555', { mentionedJid: ['555@lid'] }), owner }).everyone, false)
+})
+
+test('isAudioDocument recognises audio files and ignores non-audio documents', () => {
+  for (const doc of [
+    { mimetype: 'audio/flac', fileName: 'track' },
+    { mimetype: 'audio/mp4; codecs=alac', fileName: 'track' },
+    { mimetype: 'application/octet-stream', fileName: 'song.FLAC' },
+    { mimetype: 'application/octet-stream', fileName: 'mix.m4a' },
+    { mimetype: 'application/ogg', fileName: 'file' },
+    { mimetype: 'application/x-flac', fileName: 'x' }
+  ]) assert.equal(isAudioDocument(doc), true, JSON.stringify(doc))
+  for (const doc of [
+    { mimetype: 'application/pdf', fileName: 'notes.pdf' },
+    { mimetype: 'application/octet-stream', fileName: 'archive.zip' },
+    { mimetype: 'image/png', fileName: 'pic.png' },
+    { mimetype: '', fileName: '' }
+  ]) assert.equal(isAudioDocument(doc), false, JSON.stringify(doc))
+})
+
+test('readMessage exposes audio documents and ignores non-audio or view-once documents', () => {
+  const docMsg = readMessage({ documentMessage: { mimetype: 'audio/flac', fileName: 'song.flac', fileLength: 1234, caption: '/transcribe' } })
+  assert.equal(docMsg.text, '/transcribe')
+  assert.equal(docMsg.media.kind, 'document')
+  assert.equal(docMsg.media.fileName, 'song.flac')
+
+  assert.equal(readMessage({ documentMessage: { mimetype: 'application/pdf', fileName: 'notes.pdf' } }).media.kind, 'document')
+  assert.equal(readMessage({ documentMessage: { mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', fileName: 'notes.docx' } }).media, null)
+  assert.equal(readMessage({ viewOnceMessageV2: { message: { documentMessage: { mimetype: 'audio/flac', fileName: 'x.flac' } } } }).media, null)
 })

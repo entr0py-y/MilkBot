@@ -19,7 +19,7 @@ export const config = {
   sticker: { pack: process.env.STICKER_PACK || 'Milk Bot', maker: process.env.STICKER_MAKER || 'SYLK' },
   musicCountry: process.env.MUSIC_COUNTRY || 'IN',
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
-  // Whether /song, and /flac and /alac with a name, send songs. Until then they say that it's in development.
+  // Whether songs can be asked for in chat. Until then the bot says that it's in development.
   songs: process.env.SONGS === 'on',
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.

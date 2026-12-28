@@ -1,6 +1,5 @@
 import sharp from 'sharp'
 
-const QR_READER = 'https://api.qrserver.com/v1/read-qr-code/'
 const DEFAULT_MAX_SIDE = 1280
 const MAX_TARGET_BYTES = 15_000_000
 const MIN_SIDE = 200
@@ -63,16 +62,4 @@ export async function resizeImage(input, spec = { maxSide: DEFAULT_MAX_SIDE }, {
     if (tried.data.length <= spec.targetBytes) { best = tried; low = middle + 1 } else high = middle - 1
   }
   return finish(best)
-}
-
-/** Decodes a QR code from an image using api.qrserver.com, which takes up to 1 MB. Returns the text or null if none is found. */
-export async function readQrCode(input, { post = fetch } = {}) {
-  const picture = await sharp(input).rotate().resize(1200, 1200, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).jpeg({ quality: 88 }).toBuffer()
-  const form = new FormData()
-  form.append('file', new Blob([picture], { type: 'image/jpeg' }), 'qr.jpg')
-  const response = await post(QR_READER, { method: 'POST', body: form, signal: AbortSignal.timeout(12_000) })
-  if (!response.ok) throw new Error(`QR reader answered ${response.status}`)
-  const payload = await response.json()
-  const data = payload?.[0]?.symbol?.[0]?.data
-  return typeof data === 'string' && data.trim() ? data.trim() : null
 }
