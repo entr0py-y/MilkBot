@@ -1035,6 +1035,17 @@ export const LINES = {
   tldrHow: 'reply to a long message with /tldr',
   tldrShort: "that's already short enough to read",
   stealCant: "whatsapp made that sticker in its own weird format. can't steal it",
+  /** What's most worth saying about someone's numbers. It goes on one line of the card, in letters every font has. */
+  profileLine: ({ messages, coins, rank, people, cards, stones }) =>
+    rank === 1 && people > 2 ? 'richest one here. be nice to them.'
+      : messages === 0 ? "hasn't said a word all week."
+      : messages >= 500 ? 'needs to put the phone down.'
+      : coins < 30 ? 'gambled it all away.'
+      : stones >= 18 ? 'plays way too much.'
+      : cards >= 25 ? 'has more heroes than friends.'
+      : rank === people && people > 2 ? "poorest one here. it's rough."
+      : messages < 20 ? "quiet. a bit too quiet."
+      : 'talks just enough to get noticed.',
   profileMe: "i don't have stats. i'm above that",
   stealHow: 'reply to a sticker with /steal pack | name',
   snipeNone: 'nothing deleted lately to snipe',

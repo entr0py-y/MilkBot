@@ -21,6 +21,7 @@ import { playCommands, playFlag, playPokeGuess } from '../src/play.js'
 import { createPokeGuess, makeReveal, makeSilhouette } from '../src/pokeguess.js'
 import { NUMBERS } from '../src/numbers.js'
 import { hasMedia } from '../src/nvidia.js'
+import { renderProfileCard } from '../src/profile.js'
 import { qrPicture } from '../src/qr.js'
 import { createSeen } from '../src/seen.js'
 import { createState } from '../src/state.js'
@@ -346,7 +347,8 @@ test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () =
     // /profile
     const prof = await run('/profile @b', { targets: ['b@lid'] })
     const meta = await sharp(prof.image).metadata()
-    assert.deepEqual([meta.format, meta.width, meta.height], ['png', 800, 440])
+    assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 1080, 1440])
+    assert.ok(prof.image.length < 400_000)
     assert.equal(prof.caption, "@b's profile")
     assert.deepEqual(prof.mentions, ['b@lid'])
   } finally {
@@ -912,4 +914,17 @@ test('/closest: the bot keeps the answer to itself, also a nearly right one, and
   assert.equal(china.isSpoiled('g', 'just one time zone lol'), true)
   const wall = await start('berlin wall')
   assert.deepEqual([wall.isSpoiled('g', 'around 1990'), wall.isSpoiled('g', 'happy 2027')], [true, false])
+})
+
+test('/profile draws every kind of name and number without any text left for the image library', async () => {
+  const blank = await renderProfileCard({ name: '' })
+  for (const name of ['Asha', 'आशा कुमारी', '🔥🔥', '李雷', 'Samantha Jaykumar (work phone)', '(((', 'W'.repeat(60), '𝓢𝓪𝓶', 'a & <b>']) {
+    const { width, height } = await sharp(await renderProfileCard({ name, line: 'x', coins: 1e9, coinRank: 120, cards: 731, stones: 36, messages: 99999, pokemon: { party: 6, caught: 386 }, avatar: Buffer.from('no picture') })).metadata()
+    assert.deepEqual([width, height], [1080, 1440], name)
+  }
+  assert.ok(blank.length > 10_000)
+  const numbers = { messages: 50, coins: 100, rank: 2, people: 5, cards: 0, stones: 0 }, lines = [{}, { rank: 1 }, { rank: 5 }, { messages: 0 }, { messages: 5 }, { messages: 900 }, { coins: 3 }, { stones: 30 }, { cards: 40 }].map(change => LINES.profileLine({ ...numbers, ...change }))
+  assert.equal(new Set(lines).size, lines.length)
+  // Alone in a group, being the richest and the poorest means nothing.
+  assert.equal(LINES.profileLine({ ...numbers, rank: 1, people: 1 }), lines[0])
 })

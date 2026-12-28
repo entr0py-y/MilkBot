@@ -399,7 +399,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       const messages = activity.ranking?.(chatId, [whoIds])[0]?.count ?? 0
       const pokemon = poke?.summary?.(chatId, whoIds) ?? null
       const avatar = chat.photoOf ? await chat.photoOf(targetId).catch(() => null) : null
-      const image = await renderProfileCard({ name, coins: balance, coinRank: rankIdx >= 0 ? rankIdx + 1 : null, cards: cardCount, stones: earnedStones, totalStones: stoneList.length || 36, messages, pokemon, avatar })
+      const image = await renderProfileCard({ name, line: LINES.profileLine({ messages, coins: balance, rank: rankIdx + 1, people: board.length, cards: cardCount, stones: earnedStones }), coins: balance, coinRank: rankIdx >= 0 ? rankIdx + 1 : null, cards: cardCount, stones: earnedStones, totalStones: stoneList.length || 36, messages, pokemon, avatar })
       await send({ image, caption: `${tag(targetId)}'s profile`, mentions: [targetId] })
     },
     async ai() {
