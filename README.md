@@ -11,7 +11,7 @@ Tag the bot in a registered group or message it in DM to chat, build and compres
 | **Multi-model AI** | Primary/backup failover (Gemini → NVIDIA) with tool calling, per-model rate-limit cooldowns, sliding-window chat memory with background user-note summarization, prompt-leak guards, and per-group `/ai on` / `/ai off` toggle. |
 | **PDF & Image Tools** | Pure-JS photo-to-PDF generator (`/pdf`), lossless filename editor (`/rename`), embedded-JPEG PDF compressor with `xref` rebuilding (`/compress`), byte-budget image resizer (`/resize 200kb`, `800x600`), OCR (`/ocr`), QR generate/read (`/qr`, `/readqr`), and voice-note transcription (`/transcribe`). |
 | **Media & Stickers** | Photo/GIF/video → WebP stickers with optional captions & audio (`/sticker`), sticker → image (`/image`), link downloads (`/download`), video → audio (`/audio`), meme sounds (`/sound`), FLAC/ALAC audio conversion (`/flac`, `/alac`), repacked stickers (`/steal`), and 12 anime reaction GIFs (`/hug`, `/slap`, `/kick`, ... in weeb mode). |
-| **Games & Economy** | One game at a time per group (`/cancel` ends it): `/hangman`, `/flag` and `/pokeguess` (15-round races people join with a reaction), `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 36 achievements (`/stones`), an all-game leaderboard (`/wins`), and per-group play coins (`/daily`, `/bet`, `/rob`, `/rich`). |
+| **Games & Economy** | One game at a time per group (`/cancel` ends it): `/hangman`, `/flag`, `/pokeguess` and `/closest` (races people join with a reaction), `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 36 achievements (`/stones`), an all-game leaderboard (`/wins`), and per-group play coins (`/daily`, `/bet`, `/rob`, `/rich`). |
 | **Group & Moderation** | Admin-only `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language` (`english` / `hinglish`), `/welcome`, `/poll`, `/afk`, `/lore`, `/quote`, `/top`, and Sunday 8 PM `/recap`. |
 | **Reliability & Safety** | Atomic JSON storage with daily backups and corruption recovery, global outbound send pacing to reduce ban risk, owner error DMs + `/health`, safe `ffmpeg` format/protocol whitelists, URL host allowlists, and a self-updating GitHub launcher with automatic crash rollback. |
 
@@ -83,14 +83,14 @@ Only run the bot in **one** place at a time. To start automatically on reboot, i
 
 Send `/help` in WhatsApp for the interactive category menu (lines formatted for phone screens):
 
-- `/help tools` — `/pdf`, `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/readqr`, `/transcribe`, `/tldr`
+- `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/readqr`, `/transcribe`, `/tldr`
 - `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/sound`, `/song`, `/flac`, `/alac`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
 - `/help fun` — `/quote`, `/ship`, `/couple`, `/lore`, `/top`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/snipe`, `/ping`
-- `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/rules`
+- `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/closest`, `/cancel`, `/wins`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/rules`
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
 - `/help poke` — `/poke`, `/poke team`, `/poke battle`, `/poke trade`
 - `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime GIF, `/remove` takes someone out of the group)
-- `/help owner` — `/register`, `/unregister`, `/registered`, `/update`, `/backup`, `/health`, `/newyear` *(owner only)*
+- `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/health`, `/newyear` *(owner only)*
 - `/help all` — prints every public category at once
 
 Mistyped commands get a closest-match suggestion automatically.

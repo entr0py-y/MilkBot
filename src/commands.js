@@ -7,8 +7,10 @@ import { bombCommands } from './bomb.js'
 import { cardCommands } from './cardgame.js'
 import { loreCommands } from './lore.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
+import { MAX_MINUTES } from './photos.js'
 import { cleanPdfName, compressPdf, isPdfDocument, makePdf } from './pdf.js'
 import { formatSize, parseResize, readQrCode, resizeImage } from './tools.js'
+import { runGroups } from './groups.js'
 import { pokeCommands } from './poke.js'
 import { playCommands, personOf, runningGame } from './play.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
@@ -21,7 +23,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', song: 'song', sound: 'sound', flac: 'flac', alac: 'alac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', couple: 'couple', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', leaderboard: 'wins', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', closest: 'closest', nearest: 'closest', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', update: 'update', backup: 'backup', health: 'health', newyear: 'newyear', pdf: 'pdf', rename: 'rename', pdfname: 'rename', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', readqr: 'readqr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -44,6 +46,9 @@ export function readCommand(prompt) {
   const [, word, args = ''] = prompt.replace(/^\/set\s+lang(?:uage)?\b/i, '/language').match(/^\/([a-z0-9]+)(?:\s+(.*))?$/is) ?? []
   // Decks and packs are part of the card game.
   if (/^(?:deck|pack)$/i.test(word ?? '')) return { name: 'cards', word: word.toLowerCase(), args: `${word.toLowerCase()} ${args}`.trim() }
+  // "/pdf3" is about the last 3 minutes.
+  const [, minutes] = /^pdf(\d{1,3})(?:m|mins?)?$/i.exec(word ?? '') ?? []
+  if (minutes) return { name: 'pdf', word: 'pdf', args: `${minutes} min ${args}`.trim() }
   const name = word && Object.hasOwn(ALIASES, word.toLowerCase()) ? ALIASES[word.toLowerCase()] : null
   return name ? { name, word: word.toLowerCase(), args: args.trim() } : null
 }
@@ -102,7 +107,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, findFlac, fetchFlac, songs, sendVideo, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, closest, photos, poke, cards, portrait, stones, judgeQuote, readText, transcribe, summarize, readQr = readQrCode, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -133,9 +138,9 @@ export async function runCommand({ command: { name, word = name, args }, request
 
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker, stones, mark: stones?.mark }),
-    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, lore, stones, mark: stones?.mark }),
+    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, closest, lore, stones, mark: stones?.mark }),
     ...loreCommands({ request, args, chatId, say, chat, activity, lore, whoSaid, judgeQuote }),
-    ...bombCommands({ request, args, chatId, say, chat, bomb, otherGame: name => runningGame({ hangman, flags, pokeGuess, whoSaid, act, wyr, bomb }, chatId, name) }),
+    ...bombCommands({ request, args, chatId, say, chat, bomb, otherGame: name => runningGame({ hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, chatId, name) }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
     remove: () => moderate({ sparesAdmins: true }, async (member, who, ids) => {
@@ -179,16 +184,18 @@ export async function runCommand({ command: { name, word = name, args }, request
     async pdf() {
       const person = personOf(sender)
       const quoted = quotedKey && attachments.find(({ kind }) => kind === 'image')
-      const pictures = quoted ? [quoted] : photos.of(chatId, person)
       if (/^(?:cancel|stop)$/i.test(args)) {
-        photos.used(chatId, person, pictures)
+        photos.used(chatId, person, photos.of(chatId, person, MAX_MINUTES))
         return say(LINES.pdfCancelled)
       }
+      const [, amount, title = ''] = /^(\d{1,3})(?:\s*(?:m|mins?|minutes?)\b\s*(.*))?$/is.exec(args) ?? [], minutes = amount && Math.min(MAX_MINUTES, Math.max(1, Number(amount)))
+      const pictures = quoted ? [quoted] : photos.of(chatId, person, minutes)
       if (!pictures.length) {
+        if (minutes) return say(LINES.pdfNone(minutes))
         photos.collect(chatId, person)
         return say(LINES.pdfHow)
       }
-      const name = cleanPdfName(/^done$/i.test(args) ? '' : args) || 'photos'
+      const name = cleanPdfName(minutes ? title : /^done$/i.test(args) ? '' : args) || 'photos'
       const document = await makePdf(pictures.map(picture => () => load(picture)), name)
       if (!quoted) photos.used(chatId, person, pictures)
       await send({ document, fileName: `${name}.pdf`, mimetype: 'application/pdf', caption: LINES.pdfDone(pictures.length) })
@@ -410,6 +417,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     ping: () => say(LINES.ping),
     update: () => forOwner(() => chat.update(say)),
     backup: () => forOwner(() => chat.sendBackup()),
+    groups: () => forOwner(() => runGroups({ args, raw: request.raw, state, cards, activity, chat, say })),
     health: () => forOwner(async () => {
       await say(LINES.healthWait)
       await say(await chat.health())

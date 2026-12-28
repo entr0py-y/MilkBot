@@ -108,6 +108,9 @@ const HELP_PAGES = {
   send photos, then /pdf makes one file
 \`/pdf physics notes\`
   same, with a custom file name
+\`/pdf3\`
+  only photos from the last 3 minutes.
+  any number works, up to 60
 \`/rename new name\`
   reply to a pdf to change its name
 \`/compress\`
@@ -208,6 +211,8 @@ ${SONG_HELP}
   one quick flag round
 \`/pokeguess\` (or \`/whosthat\`)
   who's that pokemon? 15 rounds
+\`/closest\`
+  guess a number, the nearest one wins
 \`/cancel\`
   stops whatever game is running
 \`/whosaid\`
@@ -325,6 +330,15 @@ const OWNER_HELP = `*👑 OWNER SETUP (only you)*
   just turns off anime stickers
 \`/registered\`
   lists who and where i work
+\`/groups\`
+  every group with its code (dm)
+\`/group g1\`
+  info and modes of that group (dm)
+\`/group g1 ai off\`
+  changes it from here. also language,
+  weeb, cards, everyone, welcome, recap
+\`/group g1 unregister\`
+  turns me off in that group
 \`/update\`
   updates me from github (dm only)
 \`/backup\`
@@ -373,7 +387,7 @@ export const isHelpTopic = word => ['all', 'owner'].includes(word) || Object.has
 export function help(isOwner = false, rawTopic = '') {
   const clean = String(rawTopic ?? '').trim().toLowerCase().replace(/^\/+/, '').split(/\s+/)[0] ?? ''
   if (!clean) return helpMenu(isOwner)
-  const topic = HELP_ALIASES[clean] ?? clean
+  const topic = isOwner && /^groups?$/.test(clean) ? 'owner' : HELP_ALIASES[clean] ?? clean
   if (topic === 'all') {
     const pages = [...Object.values(HELP_PAGES), ...(isOwner ? [OWNER_HELP] : [])]
     return pages.join('\n\n')
@@ -412,6 +426,7 @@ export const LINES = {
   noSticker: 'reply to a sticker with /image',
   pdfHow: "send me the photos in order, then /pdf again. 20 max, you've got 10 minutes",
   pdfDone: pages => pages === 1 ? '1 page' : `${pages} pages. count them before you submit`,
+  pdfNone: minutes => `no photos from you in the last ${minutes === 1 ? 'minute' : `${minutes} minutes`}`,
   pdfCancelled: 'ok, forgot those photos',
   renameHow: 'reply to a pdf with /rename new name',
   renameName: 'give it a name, like /rename physics notes',
@@ -639,6 +654,24 @@ export const LINES = {
     none: 'no pokemon quiz here. /pokeguess starts one',
     stopped: 'pokemon quiz stopped, nobody gets coins',
     broken: "couldn't get the pokemon pictures right now. try again later"
+  },
+  closestRace: {
+    title: '*🏁 CLOSEST OVER*',
+    lobby: (rounds, prizes) => `${raceLobby(`CLOSEST, ${rounds} questions`, prizes)}\n\nyou don't need to know the answer, just be nearer than everyone else`,
+    empty: 'this one needs at least 2 people. find a friend first',
+    begin: (names, rounds) => `${names.join(', ')}. ${rounds} questions, 20 seconds each\njust text a number. only your first one counts`,
+    round: (question, round, total) => `*${round}/${total}* ${question}?`,
+    late: ({ said }, results, round, total) => {
+      const [best, ...others] = results, shown = others.slice(0, 8)
+      return [`[${round}/${total}] it's *${said}*`, ...(best ? [
+        `🎯 ${best.name}: ${best.said}, ${best.isExact ? 'exactly right, 2 points' : 'closest'} (${best.score} so far)`,
+        ...shown.map(({ name, said }) => `${name}: ${said}`), ...(others.length > shown.length ? [`and ${others.length - shown.length} more`] : [])
+      ] : ['nobody even tried'])].join('\n')
+    },
+    on: "there's already one running",
+    none: 'no /closest running here',
+    stopped: 'stopped, nobody gets coins',
+    broken: 'ran out of questions somehow. try again'
   },
   flagTold: name => `it's *${name}*. no coins for anyone then`,
   flagWon: (name, earned) => `*${name}*, correct. ${earned}`,
@@ -908,6 +941,12 @@ export const LINES = {
 > 3 wrong ones and you're out of the round
 > /flag quick is one flag, first one gets 30
 
+*🎯 CLOSEST*
+> react to join, 10 questions, at least 2 people
+> nearest number gets 1 point, exactly right gets 2
+> only your first number counts, first one wins a tie
+> same prizes as the flag race
+
 *🎭 ACT*
 > only emojis. use words twice and it's over
 > 30 for a right guess, and 30 for the actor
@@ -1037,6 +1076,23 @@ export const LINES = {
   notOnHere: "i'm not on in this group anyway",
   weebOn: 'weeb mode on. we listen and we dont judge',
   weebOff: 'weeb mode off. touching grass now',
+  groupsNone: "i'm not on in any group. send /register in one",
+  groupList: groups => `*👥 ON IN ${groups.length} GROUP${groups.length === 1 ? '' : 'S'}*\n\n${groups.map(({ code, name, language, ai, weeb, cards, everyone }) => `*g${code}* ${name}\n> ${[language, `ai ${ai ? 'on' : 'off'}`, ...(weeb ? ['weeb'] : []), ...(cards ? ['cards'] : []), everyone ? 'everyone' : 'registered only'].join(', ')}`).join('\n')}\n\n\`/group g${groups[0].code}\` shows everything about one`,
+  groupInfo: ({ code, name, people, isAdmin, messages, game, language, ai, weeb, cards, everyone, welcome, recap }) => {
+    const is = on => `*${on ? 'on' : 'off'}*`
+    return [
+      `*g${code}* ${name}`,
+      people ? `${people} people, i'm ${isAdmin ? 'an admin' : 'not an admin'}\n${messages} messages in the last 7 days${game ? `\nplaying /${game} right now` : ''}` : "couldn't look inside. maybe i'm not in there anymore",
+      '',
+      `language: *${language}*`, `ai: ${is(ai)}`, `weeb: ${is(weeb)}`, `cards: ${is(cards)}`, `everyone can use me: ${is(everyone)}`, `welcome: ${is(welcome)}`, `recap: ${is(recap)}`,
+      '',
+      `change one like \`/group g${code} ai ${ai ? 'off' : 'on'}\``
+    ].join('\n')
+  },
+  groupChanged: ({ code, name, changes }) => `*g${code}* ${name}\n${changes.map(([what, value]) => `${what === 'everyone' ? 'everyone can use me' : what}: *${value}*`).join('\n')}`,
+  groupUnknown: code => `no group with the code g${code}. \`/groups\` lists them`,
+  groupHow: code => `like this:\n\`/group g${code}\` info\n\`/group g${code} ai off\`\n\`/group g${code} weeb on\`\n\`/group g${code} cards on\`\n\`/group g${code} everyone on\`\n\`/group g${code} welcome on\`\n\`/group g${code} recap off\`\n\`/group g${code} hinglish\`\n\`/group g${code} unregister\``,
+  groupLeave: code => `to turn me off there, send \`/group g${code} unregister\``,
   noGroups: 'none. send /register in one',
   groupOn: language => language === 'hinglish' ? "theek hai, main yahan hoon. tag karo" : "ok i'm in. tag me",
   /** The first thing the bot says in a new group. `isClosed` when nobody but the owner may use it yet. */

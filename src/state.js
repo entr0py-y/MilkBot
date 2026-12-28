@@ -7,7 +7,7 @@ import { readSafely, writeSafely } from './store.js'
  * A user is a list of ids, because WhatsApp uses either a phone number or a hidden id (LID) for the same person.
  */
 export function createState(file = path.join(DATA_DIR, 'state.json')) {
-  const data = { groups: [], openGroups: [], weebChats: [], aiOffChats: [], welcomes: {}, languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {}, ...readSafely(file) }
+  const data = { groups: [], openGroups: [], weebChats: [], aiOffChats: [], welcomes: {}, codes: {}, languages: {}, couples: {}, afk: {}, recaps: {}, newYears: {}, users: [], warnings: {}, ...readSafely(file) }
   const save = () => writeSafely(file, JSON.stringify(data, null, 2))
   /** Someone's ids with the ones that were saved before. A group's list doesn't always have the phone number. */
   const known = ids => [...new Set([...ids, ...data.users.filter(user => user.some(id => ids.includes(id))).flat()])]
@@ -15,6 +15,18 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
 
   return {
     groups: () => data.groups,
+    /** Every group with a short number that stays the same, also when it's registered again later. */
+    coded() {
+      const fresh = data.groups.filter(({ jid }) => !data.codes[jid])
+      for (const { jid } of fresh) data.codes[jid] = Math.max(0, ...Object.values(data.codes)) + 1
+      if (fresh.length) save()
+      return data.groups.map(group => ({ ...group, code: data.codes[group.jid] })).sort((a, b) => a.code - b.code)
+    },
+    /** Groups get new names, and the list should show the one they have now. */
+    renameGroup(jid, name) {
+      const group = data.groups.find(group => group.jid === jid)
+      if (group && name && group.name !== name) { group.name = name; save() }
+    },
     isGroupOn: jid => data.groups.some(group => group.jid === jid),
     /** The language replies use in a chat. English unless someone changed it. */
     languageOf: jid => data.groups.find(group => group.jid === jid)?.language ?? data.languages[jid] ?? 'english',

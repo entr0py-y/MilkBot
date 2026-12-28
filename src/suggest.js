@@ -11,9 +11,9 @@ const MEANS = {
 /** The short and other forms of a command, and the one to suggest instead. */
 const BETTER = {
   mp3: 'audio', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', who: 'whosaid', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
-  del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act'
+  del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', charades: 'act', group: 'groups', nearest: 'closest'
 }
-const FOR_OWNER = new Set(['update', 'backup', 'health', 'newyear', 'register', 'unregister'])
+const FOR_OWNER = new Set(['update', 'backup', 'health', 'newyear', 'register', 'unregister', 'groups', 'group'])
 
 /** How many letters have to be typed, removed, changed or swapped with the next one to turn one word into the other. */
 function distance(a, b) {

@@ -16,8 +16,10 @@ export const hintFor = name => name.replace(/\B[a-z]/g, '_').split('').join(' ')
 /**
  * Many questions in a row, for everyone who joined by reacting to the first message. Whoever has the most points at the end wins.
  * `ask(race)` returns the next question, or a promise of it, or null when there is none. `isRight(question, text)` checks an answer.
+ * When nobody is right or wrong on their own, `read(question, text)` gives what someone said, or null, and at the end of the round `judge(question, said)`
+ * gets everyone's as { name, value }, first come first, and returns them best first with their `points`. `needs` is how many people it takes.
  */
-export function createRaces({ ask, isRight, later = setTimeout }) {
+export function createRaces({ ask, isRight, read, judge, needs = 1, later = setTimeout }) {
   const races = new Map()
   const isOn = race => races.get(race.chat) === race
   const wait = (ms, act) => { later(async () => { try { await act() } catch (error) { console.error('A race got stuck:', error.message) } }, ms)?.unref?.() }
@@ -28,6 +30,18 @@ export function createRaces({ ask, isRight, later = setTimeout }) {
   function finish(race) {
     races.delete(race.chat)
     return tell(race, 'done', [...race.players].sort((a, b) => b.score - a.score || a.lastAt - b.lastAt))
+  }
+
+  /** The time is over, or everyone has said something. */
+  async function close(race, { question, number, total, said }) {
+    race.current = null
+    const results = judge?.(question, [...said].map(([player, value]) => ({ player, name: player.name, value })))
+      .map(({ player, points = 0, ...result }) => {
+        if (points) { player.score += points; player.lastAt = ++race.points }
+        return { ...result, points, score: player.score }
+      })
+    await tell(race, 'late', question, { number, total, results })
+    wait(GAP_MS, () => next(race))
   }
 
   async function next(race) {
@@ -41,17 +55,14 @@ export function createRaces({ ask, isRight, later = setTimeout }) {
       races.delete(race.chat)
       return tell(race, 'broken')
     }
-    const round = { question, number: ++race.round, total: race.rounds, wrong: new Map() }
+    const round = { question, number: ++race.round, total: race.rounds, wrong: new Map(), said: new Map() }
     race.current = round
     const isStill = act => () => isOn(race) && race.current === round ? act() : undefined
     // The time only starts once people can see it.
     await tell(race, 'round', question, round)
-    wait(HINT_MS, isStill(() => tell(race, 'hint', question, round)))
-    wait(ROUND_MS, isStill(async () => {
-      race.current = null
-      await tell(race, 'late', question, round)
-      wait(GAP_MS, () => next(race))
-    }))
+    round.isShown = true
+    if (!read) wait(HINT_MS, isStill(() => tell(race, 'hint', question, round)))
+    wait(ROUND_MS, isStill(() => close(race, round)))
   }
 
   return {
@@ -59,6 +70,10 @@ export function createRaces({ ask, isRight, later = setTimeout }) {
     isStarter: (chat, ids) => Boolean(races.get(chat) && same(races.get(chat).starter, ids)),
     /** Whether the questions have started. In between two of them, answers that came a moment too late still arrive. */
     isRunning: chat => Boolean(races.get(chat)?.round),
+    /** Whether someone is one of the players. */
+    isIn: (chat, ids) => Boolean(races.get(chat)?.players.some(player => same(player.ids, ids))),
+    /** Whether someone has given their one answer in this round. */
+    hasSaid: (chat, ids) => [...races.get(chat)?.current?.said.keys() ?? []].some(player => same(player.ids, ids)),
     /** The question people are answering right now. */
     current: chat => races.get(chat)?.current?.question ?? null,
     /** `on` has what to send: open, empty, begin, round, hint, late, done and broken. Only `open` has to return the sent message. */
@@ -73,7 +88,7 @@ export function createRaces({ ask, isRight, later = setTimeout }) {
       wait(JOIN_MS, async () => {
         if (!isOn(race)) return
         race.lobby = null
-        if (!race.players.length) { races.delete(chat); return tell(race, 'empty') }
+        if (race.players.length < needs) { races.delete(chat); return tell(race, 'empty') }
         await tell(race, 'begin', race.players)
         wait(GAP_MS, () => next(race))
       })
@@ -96,6 +111,16 @@ export function createRaces({ ask, isRight, later = setTimeout }) {
     guess(chat, ids, text) {
       const race = races.get(chat), round = race?.current, player = race?.players.find(player => same(player.ids, ids))
       if (!round || !player) return null
+      if (read) {
+        // A late answer to the last question would be taken for this one, while it's still on its way.
+        if (!round.isShown) return null
+        const value = read(round.question, text)
+        // Only the first one counts, or people would wait for the others and go one higher.
+        if (value === null || round.said.has(player)) return null
+        round.said.set(player, value)
+        if (round.said.size === race.players.length) close(race, round).catch(error => console.error('A race got stuck:', error.message))
+        return { value }
+      }
       const wrong = round.wrong.get(player) ?? 0
       if (wrong >= MAX_WRONG) return null
       if (!isRight(round.question, text)) {

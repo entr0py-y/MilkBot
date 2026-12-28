@@ -9,14 +9,17 @@ import sharp from 'sharp'
 import { fetchAnimeGif } from '../src/anime.js'
 import { createBot } from '../src/bot.js'
 import { createCoins } from '../src/coins.js'
-import { readCommand, readNumber } from '../src/commands.js'
+import { createClosest, inUnits, judge, numberIn } from '../src/closest.js'
+import { readCommand, readNumber, runCommand } from '../src/commands.js'
 import { createFlags } from '../src/flags.js'
 import { createGemini } from '../src/gemini.js'
 import { gifToMp4 } from '../src/media.js'
+import { createPhotos } from '../src/photos.js'
 import { compressPdf, makePdf } from '../src/pdf.js'
 import { createRaces } from '../src/race.js'
 import { playCommands, playFlag, playPokeGuess } from '../src/play.js'
 import { createPokeGuess, makeReveal, makeSilhouette } from '../src/pokeguess.js'
+import { NUMBERS } from '../src/numbers.js'
 import { hasMedia } from '../src/nvidia.js'
 import { qrPicture } from '../src/qr.js'
 import { createSeen } from '../src/seen.js'
@@ -704,4 +707,209 @@ test('hitting the bot and stealing odd stickers', async () => {
   assert.equal((await run('/kick @b', { weeb: false, admin: true, targets: ['b@lid'] })).text, LINES.kickMoved)
   assert.equal((await run('/profile @bot', { tagsMe: true })).text, LINES.profileMe)
   assert.equal((await run('/steal a | b', { attachments: [{ kind: 'sticker', data: Buffer.from('PK a zip file, not a sticker') }] })).text, LINES.stealCant)
+})
+
+test('/closest reads numbers the way people type them, and leaves normal talk alone', () => {
+  const metres = { unit: 'metres' }
+  for (const [text, value] of [['8,849 m', 8849], ['around 9000 bro', 9000], ['~8k', 8000], ['8.8k', 8800], ['*8849*!!', 8849], ['maybe 10 thousand metres', 10_000], ['१२०', 120], ['1,00,000', 100_000], ['three', 3], ['0', 0]]) assert.equal(numberIn(text, metres), value, text)
+  for (const text of ['2 min', '10-20', 'g1', 'brb 5', '5 of you are dumb', '', '/bet 50', '3 idiots', '12/4', 'ok', '9'.repeat(400)]) assert.equal(numberIn(text, metres), null, text)
+  for (const text of ['200..', '200,', '200 🤷‍♂️', '200 👍🏽', 'bhai 200', 'bro 200', 'ig 200', 'ok 200', 'i think it is 200', 'my guess is 200', 'ans 200', 'ans: 200', 'almost 200', '200+', '200ish', '200 pakka', '200 hi hoga', '200 lagta hai', '200 haha', 'in 200']) assert.equal(numberIn(text, metres), 200, text)
+  for (const text of ['-273', 'minus 273 degrees', '273']) assert.equal(numberIn(text, { unit: '°C', question: 'how many degrees below zero' }), 273, text)
+  assert.equal(numberIn('-273', metres), null)
+  assert.deepEqual(['3 lakh km/s', '300000 km/s'].map(text => numberIn(text, { unit: 'km' })), [300_000, 300_000])
+  assert.deepEqual(['13.8 bn years', '13.8 billion yrs', '13.8'].map(text => numberIn(text, { unit: 'billion years' })), [13.8, 13.8, 13.8])
+  assert.equal(numberIn('2 lakh km', { unit: 'km' }), 200_000)
+  assert.equal(numberIn('13.8 billion', { unit: 'billion years' }), 13.8)
+  assert.equal(numberIn('$500', { unit: 'dollars' }), 500)
+  assert.deepEqual([inUnits(86400, { unit: 'seconds' }), inUnits(1969, { isYear: true }), inUnits(4.54, { unit: 'km' }, false)], ['86,400 seconds', '1969', '4.54'])
+})
+
+test('/closest questions are all different and have a sensible answer', () => {
+  assert.ok(NUMBERS.length >= 200)
+  assert.equal(new Set(NUMBERS.map(({ question }) => question)).size, NUMBERS.length)
+  for (const { question, answer, unit, isYear } of NUMBERS) {
+    assert.ok(Number.isFinite(answer) && answer >= 0 && !question.endsWith('?') && question.length < 100, question)
+    // Whoever types the answer as it's shown has to be right.
+    assert.equal(numberIn(inUnits(answer, { unit, isYear }), { unit }), answer, question)
+  }
+})
+
+test('/closest gives the point to the nearest, two when it is exact, and the first one in a tie', () => {
+  const play = values => judge({ answer: 100 }, values.map((value, at) => ({ name: 'abcd'[at], value }))).map(({ name, points }) => `${name}${points}`).join(' ')
+  assert.equal(play([90, 105, 200]), 'b1 a0 c0')
+  assert.equal(play([110, 90]), 'a1 b0')
+  assert.equal(play([99, 100, 100]), 'b2 c0 a0')
+  assert.equal(play([]), '')
+})
+
+test('/closest plays from the lobby to the coins, and nobody can change their number', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-cl-'))
+  try {
+    const coins = createCoins(path.join(dir, 'coins.json')), stones = createStones({ store: openStore(path.join(dir, 'stones.json')) })
+    const questions = Array.from({ length: 20 }, (_, n) => ({ question: `how many ${n}`, answer: 50, unit: 'bones', isYear: false })), store = openStore(path.join(dir, 'closest.json'))
+    let timers = []
+    const sent = [], closest = createClosest({ store, questions, pick: list => list[0], later: (act, ms) => { timers.push({ act, ms }); return {} } })
+    const tick = async (most = Infinity) => { const due = timers.filter(({ ms }) => ms <= most); timers = timers.filter(({ ms }) => ms > most); for (const { act } of due) await act() }
+    const command = (sender, args = '') => playCommands({
+      request: { sender, targets: [] }, args, chatId: 'g', say: async text => { sent.push(text) }, send: async ({ text }) => { sent.push(text); return { key: { id: `m${sent.length}` } } },
+      chat: { isGroup: true, group: async () => ({ people: [], isAdmin: () => false }) }, activity: { nameOf: () => '' }, coins, closest, stones, mark: (...about) => stones.mark(...about)
+    })
+    await command(['a@lid']).closest()
+    assert.match(sent[0], /CLOSEST, 10 questions/)
+    await command(['b@lid']).closest()
+    assert.equal(sent.at(-1), LINES.closestRace.on)
+    // One person alone would win everything.
+    closest.race.reacted('g', ['a@lid'], 'A', 'm1', '🔥')
+    await tick()
+    assert.deepEqual([sent.at(-1), closest.isOn('g')], [LINES.closestRace.empty, false])
+
+    sent.length = 0
+    await command(['a@lid']).closest()
+    for (const [id, name] of [['a@lid', 'A'], ['b@lid', 'B'], ['c@lid', 'C']]) closest.race.reacted('g', [id], name, 'm1', '🔥')
+    await tick(); await tick()
+    assert.equal(sent.at(-1), '*1/10* how many 0?')
+    assert.equal(closest.isGuess('g', 'hello'), false)
+    assert.equal(closest.guess('g', ['x@lid'], '50'), null)
+    closest.guess('g', ['a@lid'], '40')
+    assert.equal(closest.guess('g', ['a@lid'], '50'), null)
+    closest.guess('g', ['b@lid'], '1,000')
+    assert.equal(sent.at(-1), '*1/10* how many 0?')
+    // The last one in ends the round early, and the old clock does nothing any more.
+    closest.guess('g', ['c@lid'], '61 bones')
+    await new Promise(setImmediate)
+    assert.equal(sent.at(-1), "[1/10] it's *50 bones*\n🎯 A: 40, closest (1 so far)\nC: 61\nB: 1,000")
+    await tick()
+    assert.equal(sent.at(-1), '*2/10* how many 1?')
+    assert.equal(closest.isSpoiled('g', 'easy, 50 of them'), true)
+    assert.equal(closest.isSpoiled('g', 'like 500 maybe'), false)
+    assert.equal(closest.asksForHelp('g', 'how many is it'), true)
+    assert.equal(closest.asksForHelp('g', 'you are annoying'), false)
+    for (let round = 2; round <= 10; round++) {
+      if (round < 10) closest.guess('g', ['b@lid'], '50')
+      await tick(); await tick()
+    }
+    assert.equal(sent.at(-2), "[10/10] it's *50 bones*\nnobody even tried")
+    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+120 🪙)\n🥈 A: *1* (+70 🪙)\n3. C: *0*')
+    assert.equal(stones.winsRanking('g')[0].games.closest, 1)
+    assert.equal(closest.isOn('g'), false)
+
+    // After a restart the same questions don't come right back.
+    const again = createClosest({ store: openStore(path.join(dir, 'closest.json')), questions, pick: list => list[0], later: (act, ms) => { timers.push({ act, ms }); return {} } })
+    timers = []
+    await again.race.start('g', { on: { open: () => ({ key: { id: 'x' } }), begin() {}, round: ({ question }) => { sent.push(question) } } })
+    for (const id of ['a@lid', 'b@lid']) again.race.reacted('g', [id], id, 'x', '👍')
+    await tick(); await tick()
+    assert.equal(sent.at(-1), 'how many 10')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('/groups: the owner sees and changes every group from the private chat', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-gr-'))
+  try {
+    const file = path.join(dir, 'state.json'), state = createState(file), sent = [], left = [], forgot = [], on = new Set()
+    const cards = { isOn: jid => on.has(jid), turnOn: jid => on.add(jid), turnOff: jid => on.delete(jid) }, activity = { ranking: () => [{ count: 30 }, { count: 12 }] }
+    const chat = { isGroup: false, leaveBehind: jid => left.push(jid), forgetTalk: jid => forgot.push(jid), lookAt: async jid => { if (jid === '2@g.us') throw new Error('forbidden'); return { name: 'New name', people: [['a'], ['b']], botIsAdmin: true, game: 'flag' } } }
+    const run = async (prompt, over = {}) => { sent.length = 0; await runCommand({ command: readCommand(prompt.replace(/\s+/g, ' ')), request: { sender: ['o@lid'], isOwner: true, attachments: [], quotedText: '', raw: prompt, ...over }, chatId: 'o@lid', send: async ({ text }) => { sent.push(text) }, chat: { ...chat, ...over.chat }, state, cards, activity }); return sent.join('\n') }
+    assert.equal(await run('/groups'), LINES.groupsNone)
+    state.addGroup('1@g.us', 'One'); state.addGroup('2@g.us', 'Two', 'hinglish')
+    assert.match(await run('/groups'), /ON IN 2 GROUPS\*\n\n\*g1\* One\n> english, ai on, registered only\n\*g2\* Two\n> hinglish/)
+    assert.equal(await run('/groups', { isOwner: false }), LINES.ownerOnly)
+    assert.equal(await run('/groups', { chat: { isGroup: true } }), LINES.dmOnly)
+
+    assert.match(await run('/group g1'), /\*g1\* New name\n3 people, i'm an admin\n42 messages in the last 7 days\nplaying \/flag right now/)
+    assert.equal(state.groups()[0].name, 'New name')
+    assert.match(await run('/group 2'), /\*g2\* Two\ncouldn't look inside/)
+
+    assert.equal(await run('/group g2 weebmode=on ai off, english cards on'), '*g2* Two\nweeb: *on*\nai: *off*\nlanguage: *english*\ncards: *on*')
+    assert.deepEqual([state.isWeeb('2@g.us'), state.isAiOn('2@g.us'), state.languageOf('2@g.us'), on.has('2@g.us'), forgot], [true, false, 'english', true, ['2@g.us']])
+    assert.deepEqual([state.isWeeb('1@g.us'), state.isAiOn('1@g.us')], [false, true])
+    await run('/group G1 everyone on recap off')
+    assert.deepEqual([state.isOpen('1@g.us'), state.recapOf('1@g.us').off], [true, true])
+    await run('/group g1 welcome hi {user}\n1. no spam')
+    assert.deepEqual(state.welcomeOf('1@g.us'), { on: true, text: 'hi {user}\n1. no spam' })
+    await run('/group g1 welcome off')
+    assert.equal(state.welcomeOf('1@g.us').on, false)
+
+    await run('/group g1 welcome hi {user}')
+    for (const word of ['= off', 'disable', '=off', 'stop']) { state.setWelcome('1@g.us', { on: true }); await run(`/group g1 welcome ${word}`); assert.deepEqual(state.welcomeOf('1@g.us'), { on: false, text: 'hi {user}' }, word) }
+    await run('/group g1 welcome enable')
+    assert.deepEqual(state.welcomeOf('1@g.us'), { on: true, text: 'hi {user}' })
+    assert.match(help(true, 'groups'), /`\/groups`/)
+    assert.doesNotMatch(help(false, 'groups'), /`\/groups`/)
+
+    // Half understood changes nothing at all.
+    assert.equal(await run('/group g1 ai off banana on'), LINES.groupHow(1))
+    assert.equal(await run('/group g1 ai hinglish'), LINES.groupHow(1))
+    assert.equal(state.isAiOn('1@g.us'), true)
+    assert.equal(await run('/group g9'), LINES.groupUnknown('9'))
+    assert.equal(await run('/group what'), LINES.groupHow(1))
+
+    assert.equal(await run('/group g1 leave'), LINES.groupLeave(1))
+    assert.equal(await run('/group g1 unregister'), LINES.groupOff('New name'))
+    assert.deepEqual([state.isGroupOn('1@g.us'), left], [false, ['1@g.us']])
+    // A code never moves to another group, also after a restart.
+    const later = createState(file)
+    later.addGroup('3@g.us', 'Three'); later.addGroup('1@g.us', 'One')
+    assert.deepEqual(later.coded().map(({ jid, code }) => [jid, code]), [['1@g.us', 1], ['2@g.us', 2], ['3@g.us', 3]])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('/pdf3 takes the photos of the last 3 minutes', async () => {
+  let time = 0
+  const photos = createPhotos({ now: () => time }), at = async (minute, act) => { time = minute * 60_000; return act() }, sent = []
+  const picture = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#888' } }).jpeg().toBuffer()
+  const run = async prompt => { sent.length = 0; await runCommand({ command: readCommand(prompt), request: { sender: ['a@lid'], isOwner: true, attachments: [], quotedText: '' }, chatId: 'g', send: async content => { sent.push(content) }, chat: { isGroup: true }, photos, load: async () => picture }); return sent[0].text ?? `${sent[0].fileName}: ${sent[0].caption}` }
+  const fill = async () => { photos.used('g', 'a@lid', photos.of('g', 'a@lid', 60)); for (const minute of [0, 15, 18, 19.5]) await at(minute, () => photos.add('g', 'a@lid', { minute }, `${minute}`)); time = 20 * 60_000 }
+  const pages = async prompt => { await fill(); return run(prompt) }
+  assert.equal(await pages('/pdf1'), `photos.pdf: ${LINES.pdfDone(1)}`)
+  assert.equal(await pages('/pdf3'), `photos.pdf: ${LINES.pdfDone(2)}`)
+  assert.equal(await pages('/pdf3 physics notes'), `physics notes.pdf: ${LINES.pdfDone(2)}`)
+  assert.equal(await pages('/pdf 3'), `photos.pdf: ${LINES.pdfDone(2)}`)
+  assert.equal(await pages('/PDF3min'), `photos.pdf: ${LINES.pdfDone(2)}`)
+  assert.equal(await pages('/pdf'), `photos.pdf: ${LINES.pdfDone(3)}`)
+  assert.equal(await pages('/pdf30'), `photos.pdf: ${LINES.pdfDone(4)}`)
+  assert.equal(await pages('/pdf 3 idiots'), `3 idiots.pdf: ${LINES.pdfDone(3)}`)
+  // The ones that were used are gone, the older ones are still there.
+  await pages('/pdf3')
+  assert.equal(await run('/pdf3'), LINES.pdfNone(3))
+  assert.equal(await run('/pdf'), `photos.pdf: ${LINES.pdfDone(1)}`)
+  await fill()
+  assert.equal(await run('/pdf cancel'), LINES.pdfCancelled)
+  assert.equal(await run('/pdf60'), LINES.pdfNone(60))
+})
+
+test('/closest: the bot keeps the answer to itself, also a nearly right one, and still talks normally', async () => {
+  const start = async asked => {
+    const timers = [], closest = createClosest({ questions: [NUMBERS.find(({ question }) => question.includes(asked))], later: act => { timers.push(act); return {} } })
+    let shown
+    await closest.race.start('g', { on: { open: () => ({ key: { id: 'x' } }), begin() {}, round: () => new Promise(resolve => { shown = resolve }) } })
+    for (const id of ['a@lid', 'b@lid']) closest.race.reacted('g', [id], id, 'x', '👍')
+    await timers.shift()()
+    const going = timers.shift()()
+    await new Promise(setImmediate)
+    // Meant for the question before, because this one isn't out yet.
+    assert.equal(closest.guess('g', ['a@lid'], '206'), null)
+    shown(); await going
+    return closest
+  }
+  const everest = await start('mount everest')
+  assert.equal(everest.race.hasSaid('g', ['a@lid']), false)
+  assert.deepEqual(everest.guess('g', ['a@lid'], '9000'), { value: 9000 })
+  assert.deepEqual([everest.race.hasSaid('g', ['a@lid']), everest.race.hasSaid('g', ['b@lid'])], [true, false])
+  for (const text of ['8,848 m, google karna seekh le', 'around 8.8k', '8848.86 metres']) assert.equal(everest.isSpoiled('g', text), true, text)
+  for (const text of ['you have 2 brain cells', 'im 100% sure you lose', 'in 2026 bro?']) assert.equal(everest.isSpoiled('g', text), false, text)
+  for (const text of ['how many is it', 'kitna hai', 'whats the answer', 'how tall is everest', 'everest kitna metres hai', 'hint de']) assert.equal(everest.asksForHelp('g', text), true, text)
+  for (const text of ['kitna bolta hai tu', 'how old are you', 'how much do you love me', 'google is better than you', 'kitna close tha yaar', 'shut up']) assert.equal(everest.asksForHelp('g', text), false, text)
+
+  const light = await start('light travel')
+  assert.equal(light.isSpoiled('g', 'roughly 3 lakh km/s'), true)
+  const china = await start('time zones does china')
+  assert.equal(china.isSpoiled('g', 'no one likes you'), false)
+  assert.equal(china.isSpoiled('g', 'just one time zone lol'), true)
+  const wall = await start('berlin wall')
+  assert.deepEqual([wall.isSpoiled('g', 'around 1990'), wall.isSpoiled('g', 'happy 2027')], [true, false])
 })

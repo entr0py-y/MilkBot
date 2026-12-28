@@ -119,6 +119,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
       const KEYS = [
         ['flagWins', 'flag'],
         ['pokeGuessWins', 'whosthat'],
+        ['closestWins', 'closest'],
         ['words', 'hangman'],
         ['whoWins', 'whosaid'],
         ['actWins', 'act'],

@@ -25,7 +25,7 @@ import { createMemory } from './memory.js'
 import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPace, isTooMuch } from './pace.js'
 import { createPhotos } from './photos.js'
-import { personOf, playFlag, playGuess, playPokeGuess, playWho, stopGame } from './play.js'
+import { personOf, playFlag, playGuess, playPokeGuess, playWho, runningGame, stopGame } from './play.js'
 import { createPokeGuess } from './pokeguess.js'
 import { buildRecap, isRecapTime } from './recap.js'
 import { createPoke } from './poke.js'
@@ -35,6 +35,7 @@ import { createState } from './state.js'
 import { createPortraits } from './cardart.js'
 import { claimCard, claimOf, dealCard, pickStat } from './cardgame.js'
 import { createCards } from './cards.js'
+import { createClosest } from './closest.js'
 import { createCoins } from './coins.js'
 import { FOR_ADMINS, MODERATION, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
@@ -87,6 +88,7 @@ const photos = createPhotos()
 const seenTexts = createSeen()
 const flags = createFlags()
 const pokeGuess = createPokeGuess()
+const closest = createClosest({ store: openStore(path.join(DATA_DIR, 'closest.json')) })
 const whoSaid = createWhoSaid()
 const pay = (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid
 const lore = createLore({ store: openStore(path.join(DATA_DIR, 'lore.json')) })
@@ -136,7 +138,7 @@ const stones = createStones({
     inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name || tag(ids[0]), all), ...(!name && { mentions: [ids[0]] }) }) })
   }
 })
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, closest, photos, poke, cards, portrait, stones, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -518,7 +520,12 @@ async function respond(message, request) {
     /** Sends something of a game in one line with the answers to it. Returns the sent message, or null when that didn't work. */
     inGame: content => new Promise(resolve => inOrder(`bomb ${chat}`, async () => resolve(await tell(chat, content)))),
     show: view => showScreen(chat, view, message),
-    group: options => groupInfo(chat, options)
+    group: options => groupInfo(chat, options),
+    /** For the owner, who looks after the groups from the private chat. */
+    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, jid) } },
+    leaveBehind,
+    /** It copies the language of its own last messages, so after a switch those have to go. */
+    forgetTalk: jid => gemini.forget(jid, { keepNotes: true })
   }
   const typing = async status => {
     // No typing indicator while it is still deciding whether to answer at all.
@@ -546,9 +553,7 @@ async function respond(message, request) {
   } finally {
     // Also when the answer couldn't be sent.
     if (request.admin && isGroup(chat) && !state.isGroupOn(chat)) {
-      activity.drop(chat)
-      gemini.forget(chat)
-      stopGame({ hangman, flags, pokeGuess, whoSaid, act, wyr, bomb }, chat)
+      leaveBehind(chat)
     }
     talkedAt.set(chat, Date.now())
     typing('paused')
@@ -557,6 +562,13 @@ async function respond(message, request) {
     // Times only, never what was said. "arrived" is how old the message was when the bot got to it.
     console.log(`Answered in ${seconds(total)}s: thinking ${seconds(total - spent.send - spent.download)}, download ${seconds(spent.download)}, send ${seconds(spent.send)}, arrived ${seconds(Math.max(0, began - Number(message.messageTimestamp) * 1000))}`)
   }
+}
+
+/** Drops what was going on in a group that just got unregistered. */
+function leaveBehind(chat) {
+  activity.drop(chat)
+  gemini.forget(chat)
+  stopGame({ hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, chat)
 }
 
 /** Everything the bot sends goes through here, at a pace that doesn't look like spam. With `isUrgent` it doesn't wait. */
@@ -720,7 +732,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     const who = cleanName(pushName)
     fuse.reacted(chat, reactor, reaction.key.id, reaction.text ?? '')
     // Only people who may use the bot can play, and one from before the bot was away would count as still wanting to.
-    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, bomb]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
+    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, closest.race, bomb]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
     return false
   }
   const { text, media, context } = readMessage(message)
@@ -745,7 +757,9 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   // A number that answers somebody else's message isn't a move.
   const isForOthers = Boolean(context?.stanzaId) && !userIds(context.participant).some(id => userIds(sock.user.id, sock.user.lid).includes(id)), isPlain = !tooOld && !media && !isForOthers
   // In a card fight there's only a minute for each number, while a /poke screen can wait.
-  const fights = isPlain && cards.isInput(chat, sender, text), move = isPlain && mayPlay && !fights ? poke.isInput(chat, sender, text) : null
+  const fights = isPlain && cards.isInput(chat, sender, text), isNumber = isPlain && mayPlay && !fights && closest.isGuess(chat, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
+  // Someone who plays /closest means that one, even with a /poke screen open. Until they've answered.
+  const move = isPlain && mayPlay && !fights && !(isNumber && closest.race.isIn(chat, sender) && !closest.race.hasSaid(chat, sender)) ? poke.isInput(chat, sender, text) : null
   if (move) {
     // Playing isn't talking, so it doesn't count for /top.
     if (needsBreak(chat)) return true
@@ -808,6 +822,11 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media, key.id)
   if (tooOld || media || !mayPlay) return false
   const player = cleanName(pushName).replace(/[*_~`]/g, '').trim() || 'someone'
+  if (isNumber) {
+    // Everyone's number shows up when the round is over, so nothing is sent for each of them.
+    closest.guess(chat, sender, said)
+    return true
+  }
   const guessed = act.guess(chat, sender, player, said)
   if (guessed) {
     inOrder(`bomb ${chat}`, () => tell(chat, { text: guessed }, { quoted: { key, message } }))

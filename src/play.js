@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { ACT_PRIZE, readKind } from './act.js'
 import { dayOf } from './activity.js'
 import { duration } from './afk.js'
+import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { oneOf, tag } from './fun.js'
 import { personOf, PRIZES, ROUNDS, TOOK_PART } from './race.js'
 import { LINES } from './voice.js'
@@ -22,13 +23,13 @@ export const WHO_PRIZE = 20
 export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb', closest: 'closest' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, closest, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -42,10 +43,10 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, closest, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** A lobby, many questions, and coins for the best. `lines` and `win` are the ones of that game. */
-  const race = async ({ game, name, lines, win, question }) => {
+  const race = async ({ game, name, lines, win, question, rounds = ROUNDS }) => {
     if (!chat.isGroup) return say(LINES.groupsOnly)
     if (isStop) {
       if (!game.isOn(chatId)) return say(lines.none)
@@ -59,14 +60,14 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     // In one line with everyone's answers, so a slow picture can't end up behind the next question.
     const post = chat.inGame ?? (content => send(content, { quote: false }))
     await game.race.start(chatId, {
-      starter: sender,
+      starter: sender, rounds,
       on: {
-        open: () => post({ text: lines.lobby(ROUNDS, PRIZES) }),
+        open: () => post({ text: lines.lobby(rounds, PRIZES) }),
         empty: () => post({ text: lines.empty }),
-        begin: players => post({ text: lines.begin(players.map(({ name }) => name), ROUNDS) }),
+        begin: players => post({ text: lines.begin(players.map(({ name }) => name), rounds) }),
         round: (asked, { number, total }) => post(question(asked, number, total)),
         hint: ({ hint }, { number, total }) => post({ text: LINES.raceHint(hint, number, total) }),
-        late: (asked, { number, total }) => post(lines.late(asked, number, total)),
+        late: (asked, { number, total, results }) => post(lines.late(asked, number, total, results)),
         broken: () => post({ text: lines.broken }),
         done(ranked) {
           const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, PRIZES[at] ?? TOOK_PART, dayOf(now())).paid : 0 }))
@@ -150,6 +151,12 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       game: pokeGuess, name: 'whosthat', win: 'pokeGuessWins',
       lines: { ...LINES.pokeRace, late: ({ title, picture }, number, total) => ({ image: picture, caption: LINES.pokeRace.late(title, number, total) }) },
       question: ({ shape }, number, total) => ({ image: shape, caption: LINES.pokeRace.round(number, total) })
+    }),
+
+    closest: () => race({
+      game: closest, name: 'closest', win: 'closestWins', rounds: CLOSEST_ROUNDS,
+      lines: { ...LINES.closestRace, late: (asked, number, total, results) => ({ text: LINES.closestRace.late({ ...asked, said: inUnits(asked.answer, asked) }, results.map(result => ({ ...result, said: inUnits(result.value, asked, false) })), number, total) }) },
+      question: ({ question }, number, total) => ({ text: LINES.closestRace.round(question, number, total) })
     }),
 
     /** Ends whatever game is running. */

@@ -1,4 +1,7 @@
-const KEEP_MS = 10 * 60_000
+const MINUTE = 60_000
+/** How far back a plain /pdf goes, and how far "/pdf30" can. */
+const USUAL = 10
+export const MAX_MINUTES = 60
 export const MAX_PAGES = 20
 
 /**
@@ -8,7 +11,7 @@ export const MAX_PAGES = 20
 export function createPhotos({ now = Date.now } = {}) {
   const sent = new Map()
   const waiting = new Map()
-  const fresh = key => (sent.get(key) ?? []).filter(({ at }) => now() - at < KEEP_MS)
+  const fresh = (key, minutes = MAX_MINUTES) => (sent.get(key) ?? []).filter(({ at }) => now() - at < minutes * MINUTE)
 
   return {
     add(chat, person, photo, id) {
@@ -18,7 +21,8 @@ export function createPhotos({ now = Date.now } = {}) {
     },
     /** Deleted for everyone, so it shouldn't come back in a PDF. */
     remove(chat, id) { for (const [key, list] of sent) if (key.startsWith(`${chat} `)) sent.set(key, list.filter(each => each.id !== id)) },
-    of: (chat, person) => fresh(`${chat} ${person}`).map(({ photo }) => photo),
+    /** What someone sent in the last minutes, oldest first. */
+    of: (chat, person, minutes = USUAL) => fresh(`${chat} ${person}`, minutes).map(({ photo }) => photo),
     /** Forgets the ones that were used. Any that came in meanwhile stay. */
     used(chat, person, photos) {
       const key = `${chat} ${person}`
@@ -27,6 +31,6 @@ export function createPhotos({ now = Date.now } = {}) {
     },
     /** While someone is collecting, their photos are for the PDF and get no answer of their own. */
     collect: (chat, person) => { waiting.set(`${chat} ${person}`, now()) },
-    isCollecting: (chat, person) => now() - (waiting.get(`${chat} ${person}`) ?? -Infinity) < KEEP_MS
+    isCollecting: (chat, person) => now() - (waiting.get(`${chat} ${person}`) ?? -Infinity) < USUAL * MINUTE
   }
 }

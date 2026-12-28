@@ -24,7 +24,7 @@ export async function runAdmin({ request, chatId, group, state, send, resolve, f
     if (group) return send({ text: LINES.registeredCount(users.length, groups.length) })
     const text = [
       LINES.guests, ...(users.length ? users.slice(0, MAX_LISTED).map(plainLabel) : [LINES.nobody]), ...(users.length > MAX_LISTED ? [LINES.andMore(users.length - MAX_LISTED)] : []), '',
-      LINES.groups, ...(groups.length ? groups.map(({ jid, name, language }) => `${name} (${language ?? 'english'}${state.isWeeb(jid) ? ', weeb' : ''})`) : [LINES.noGroups])
+      LINES.groups, ...(groups.length ? state.coded().map(({ jid, name, language, code }) => `*g${code}* ${name} (${language ?? 'english'}${state.isWeeb(jid) ? ', weeb' : ''})`) : [LINES.noGroups])
     ].join('\n')
     // Not as real tags: that would notify everyone on the list.
     return send({ text })
