@@ -139,6 +139,11 @@ export async function toMp3(audio, meta = {}) {
   return ffmpeg(audio, ['-vn', '-map_metadata', '-1', ...tagsOf(meta), '-c:a', 'libmp3lame', '-b:a', '320k', '-id3v2_version', '3'], 'mp3', [], 120_000)
 }
 
+/** An MP3 with our name on it instead of whatever it had. The audio is copied, never re-encoded. */
+export async function tagMp3(audio, meta = {}) {
+  return ffmpeg(audio, ['-vn', '-map_metadata', '-1', ...tagsOf(meta), '-c:a', 'copy', '-id3v2_version', '3'], 'mp3', [], 120_000)
+}
+
 /** A FLAC with its name on it. The audio is copied, never re-encoded. */
 export async function tagFlac(audio, meta = {}) {
   return ffmpeg(audio, ['-map_metadata', '-1', ...tagsOf(meta), '-c:a', 'copy'], 'flac', [], 120_000)

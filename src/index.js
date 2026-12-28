@@ -42,7 +42,7 @@ import { createMath } from './math.js'
 import { createCoins } from './coins.js'
 import { answerLine } from './marry.js'
 import { createPeople } from './people.js'
-import { FOR_ADMINS, MODERATION, readCommand } from './commands.js'
+import { DOWNLOADS, FOR_ADMINS, MODERATION, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
 import { createStones } from './stones.js'
@@ -50,6 +50,7 @@ import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
 import { createUsage } from './usage.js'
+import { createWaits } from './waits.js'
 import { createWelcome, joinedIn } from './welcome.js'
 import { createWhoSaid } from './whosaid.js'
 import { createWyr } from './wyr.js'
@@ -88,6 +89,7 @@ const activity = createActivity()
 const checkAfk = createAfk({ state })
 const coins = createCoins()
 const usage = createUsage()
+const waits = createWaits()
 const hangman = createHangman({ store: openStore(path.join(DATA_DIR, 'hangman.json')) })
 const backup = createBackup()
 const update = createUpdate()
@@ -153,7 +155,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -715,6 +717,7 @@ function keep() {
     activity.save()
     stones.save()
     usage.save()
+    waits.save()
   } catch (error) {
     console.error('Could not save:', error.message)
     trouble.failed('saving', error)
@@ -728,6 +731,7 @@ async function goodbye(code = 143) {
     activity.save()
     stones.save()
     usage.save()
+    waits.save()
     // So the next start knows that nothing went wrong.
     writeFileSync(stoppedFile, '')
   } catch (error) { console.error('Could not save everything:', error.message) }
@@ -926,7 +930,7 @@ function playInPrivate({ key, message }) {
 function inOrder(chat, work) {
   queues.set(chat, (queues.get(chat) ?? Promise.resolve()).then(work).catch(error => {
     console.error('Could not reply:', error.message)
-    trouble.failed(isOffline(error) ? 'internet' : 'replying', error, { where: placeOf(chat.replace(/^(?:bomb|mod) /, '')), needs: isOffline(error) ? Infinity : 1 })
+    trouble.failed(isOffline(error) ? 'internet' : 'replying', error, { where: placeOf(chat.replace(/^(?:bomb|mod|slow) /, '')), needs: isOffline(error) ? Infinity : 1 })
   }))
 }
 
@@ -983,8 +987,11 @@ function receive(message) {
   const goesFirst = request.admin || request.isOwner || FOR_ADMINS.has(request.command?.name)
   if (!goesFirst && needsBreak(key.remoteJid, request.addressed && request.allowed)) return
   const leave = pace.enter(key.remoteJid)
-  // Someone has to be able to mute a group while the bot is still busy with everyone's answers.
-  inOrder(MODERATION.has(request.command?.name) ? `mod ${key.remoteJid}` : key.remoteJid, () => respond(message, request).finally(leave))
+  // Someone has to be able to mute a group while the bot is still busy with everyone's answers. Downloads wait among
+  // themselves, so one song doesn't keep everyone else in the chat waiting.
+  const command = request.command?.name
+  const lane = MODERATION.has(command) ? `mod ${key.remoteJid}` : DOWNLOADS.has(command) ? `slow ${key.remoteJid}` : key.remoteJid
+  inOrder(lane, () => respond(message, request).finally(leave))
 }
 sock.ev.on('messages.upsert', ({ messages }) => {
   for (const message of messages) {

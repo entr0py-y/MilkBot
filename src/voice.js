@@ -528,6 +528,9 @@ const raceLobby = (title, prizes) => `*${title}*\nreact to this message to join,
 const whyNoFlac = ({ noFlac, tooBig, message = '' } = {}) => tooBig ? 'the flac is too big to send'
   : noFlac || !message ? 'no flac for this one' : `no flac right now (${message.replace(/\.$/, '').replace(/^The /, 'the ')})`
 
+/** How long the wait usually is, when that's known. */
+const usually = seconds => seconds ? ` usually takes about ${seconds}s` : ''
+
 export const LINES = {
   everyoneOn: "ok everyone here can use me now. be normal about it",
   everyoneOff: "back to the guest list only",
@@ -1016,10 +1019,11 @@ export const LINES = {
   pokeFirst: 'this one first. /poke quit gives up',
   fullSong: (title, link) => `*${title.replace(/[*_~`]/g, '')}*\nwhole song: ${link}`,
   songHow: 'which song. `/song kesariya arijit singh`, or `/song` with a youtube link',
-  songGetting: title => title ? `getting *${title.replace(/[*_~`]/g, '')}*…` : 'getting the song…',
+  songGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}*…` : 'getting the song…'}${usually(usual)}`,
   songDone: parts => parts.filter(Boolean).join(' · '),
   flacHow: 'which song in flac. `/flac kesariya arijit singh`, or `/flac` with a youtube link',
-  flacGetting: title => title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…',
+  flacGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…'}${usually(usual)}`,
+  fetching: usual => `getting it…${usually(usual)}`,
   flacMp3: error => `${whyNoFlac(error)}. here's the mp3 instead, *not lossless*`,
   flacNothing: (error, noMp3) => `${whyNoFlac(error)}. i tried the mp3 too, but ${noMp3}`,
   flacAac: 'the source only had aac, so this one is m4a and not flac',

@@ -7,8 +7,11 @@ const TIMEOUT = 25_000
 const STALL_MS = 25_000
 const DOWNLOAD_MS = 120_000
 const MAX_BYTES = 80_000_000
-/** The bit rate that means "lossless" to NetEase. */
-const LOSSLESS = 999_000
+/** The bit rate to ask NetEase for. 999000 means "lossless" to it. */
+const BIT_RATE = { flac: 999_000, mp3: 320_000 }
+/** NetEase is in China and slow on one connection, so a big file comes in this many parts at once. */
+const PARTS = 4
+const SPLIT_FROM = 2_000_000
 /** In seconds. The same recording is listed a little differently from place to place, and another version rarely comes this close. */
 const DRIFT = 3
 const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal)$|^(127|10|0)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^\[?::1\]?$|^\[?f[cd]/i
@@ -36,8 +39,11 @@ export function formatOf(data) {
   return 'bin'
 }
 
-/** The whole file behind a signed link. It can't point anywhere private, and aborts quickly if a stream stalls. */
-export async function fetchAudio(url, { fetchImpl = fetch, stallMs = STALL_MS, totalMs = DOWNLOAD_MS } = {}) {
+/**
+ * The whole file behind a signed link. It can't point anywhere private, and aborts quickly if a stream stalls.
+ * When its size is known it is fetched in parts side by side, and in one piece if that doesn't work.
+ */
+export async function fetchAudio(url, { bytes = 0, fetchImpl = fetch, stallMs = STALL_MS, totalMs = DOWNLOAD_MS } = {}) {
   let target
   try { target = new URL(url) } catch { throw new LosslessError('The flac website gave a bad link.') }
   if (target.protocol !== 'https:' || PRIVATE_HOST.test(target.hostname)) throw new LosslessError('The flac website gave an unsafe link.')
@@ -52,16 +58,18 @@ export async function fetchAudio(url, { fetchImpl = fetch, stallMs = STALL_MS, t
   const totalTimer = setTimeout(() => { timedOut = true; controller.abort() }, totalMs)
   armStall()
 
-  try {
+  async function open(signal, range) {
     const response = await fetchImpl(target, {
-      signal: controller.signal,
+      signal,
       redirect: 'follow',
-      headers: { accept: '*/*', 'user-agent': 'MilkBot' }
+      headers: { accept: '*/*', 'user-agent': 'MilkBot', ...(range && { range }) }
     })
     if (!response.ok) throw new LosslessError(`The file could not be downloaded (${response.status}).`, { status: response.status })
     if (PRIVATE_HOST.test(new URL(response.url).hostname)) throw new LosslessError('The flac website gave an unsafe link.')
-    const length = Number(response.headers.get('content-length') ?? 0)
-    if (length > MAX_BYTES) throw new LosslessError('That file is too big to send.', { status: 413 })
+    return response
+  }
+
+  async function read(response) {
     const chunks = []
     let size = 0
     for await (const chunk of response.body) {
@@ -70,7 +78,39 @@ export async function fetchAudio(url, { fetchImpl = fetch, stallMs = STALL_MS, t
       if (size > MAX_BYTES) throw new LosslessError('That file is too big to send.', { status: 413 })
       chunks.push(chunk)
     }
-    const data = Buffer.concat(chunks)
+    return Buffer.concat(chunks)
+  }
+
+  /** Null when the parts didn't work out, unless time ran out. */
+  async function inParts() {
+    const group = new AbortController()
+    const signal = AbortSignal.any([controller.signal, group.signal])
+    const size = Math.ceil(bytes / PARTS)
+    try {
+      return Buffer.concat(await Promise.all(Array.from({ length: PARTS }, async (_, at) => {
+        const from = at * size, to = Math.min(bytes, from + size) - 1
+        const response = await open(signal, `bytes=${from}-${to}`)
+        // Anything but exactly this part of a file of exactly this size would be glued together wrong.
+        if (response.status !== 206 || response.headers.get('content-range') !== `bytes ${from}-${to}/${bytes}`) throw new Error('No parts.')
+        const part = await read(response)
+        if (part.length !== to - from + 1) throw new Error('A part came short.')
+        return part
+      })))
+    } catch (error) {
+      group.abort()
+      if (controller.signal.aborted) throw error
+      return null
+    }
+  }
+
+  async function inOnePiece() {
+    const response = await open(controller.signal)
+    if (Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) throw new LosslessError('That file is too big to send.', { status: 413 })
+    return read(response)
+  }
+
+  try {
+    const data = (bytes >= SPLIT_FROM && bytes <= MAX_BYTES && await inParts()) || await inOnePiece()
     if (data.length < 1024) throw new LosslessError('The flac website sent an empty file.')
     return { data, format: formatOf(data), bytes: data.length }
   } catch (error) {
@@ -110,11 +150,11 @@ export async function searchNetease(query) {
   }))
 }
 
-/** Where the lossless file of one song is, or null when there is only a lossy one or a preview. */
-export async function linkNetease(id) {
-  const { data } = await ask('/song/url', { id, br: LOSSLESS })
+/** Where the file of one song is, or null when there is only a worse one than asked for, or a preview. */
+export async function linkNetease(id, format = 'flac') {
+  const { data } = await ask('/song/url', { id, br: BIT_RATE[format] })
   const [file] = data ?? []
-  if (!file?.url || file.type !== 'flac' || file.freeTrialInfo) return null
+  if (!file?.url || file.type !== format || file.freeTrialInfo || (format === 'mp3' && !(file.br >= BIT_RATE.mp3))) return null
   return { url: String(file.url).replace(/^http:/, 'https:'), bytes: Number(file.size) || 0 }
 }
 
@@ -142,12 +182,12 @@ export function matchTracks(tracks, { title = '', artist = '', seconds = 0, aske
 }
 
 /** The file of one result, asked for once more if the link stalls or is refused. */
-async function pull(id, { link, fetchFile }) {
+async function pull(id, format, { link, fetchFile }) {
   for (let attempt = 1; ; attempt++) {
-    const file = await link(id)
+    const file = await link(id, format)
     if (!file) return null
     try {
-      const got = await fetchFile(file.url)
+      const got = await fetchFile(file.url, { bytes: file.bytes })
       if (got.bytes < file.bytes) throw new LosslessError('The flac website sent only part of the song.', { status: 502 })
       return got
     } catch (error) {
@@ -157,10 +197,10 @@ async function pull(id, { link, fetchFile }) {
 }
 
 /**
- * The lossless file of a song: { data, format, bytes, found }, or a LosslessError that says why not.
+ * NetEase's file of a song as FLAC or 320 kbps MP3: { data, format, bytes, found }, or a LosslessError that says why not.
  * `song` is what is known about it: its name, singer and length, or only the YouTube video in a link.
  */
-export async function fetchLossless({ videoId = '', query = '', title = '', fullTitle = '', artist = '', seconds = 0 }, { search = searchNetease, link = linkNetease, fetchFile = fetchAudio, describe = videoInfo } = {}) {
+export async function fetchNetease({ videoId = '', query = '', title = '', fullTitle = '', artist = '', seconds = 0 }, { format = 'flac', search = searchNetease, link = linkNetease, fetchFile = fetchAudio, describe = videoInfo } = {}) {
   try {
     if (!title && videoId) {
       const video = await describe(videoId)
@@ -170,7 +210,7 @@ export async function fetchLossless({ videoId = '', query = '', title = '', full
     if (!title || !artist || !seconds) throw notThere()
     const matches = matchTracks(await search(`${title} ${artist}`), { title, artist, seconds, asked: `${fullTitle} ${query}` })
     for (const track of matches.slice(0, 2)) {
-      const file = await pull(track.id, { link, fetchFile })
+      const file = await pull(track.id, format, { link, fetchFile })
       if (file) return { ...file, found: { title: track.title, artist: track.artist, album: track.album, seconds: track.seconds } }
     }
     throw notThere()

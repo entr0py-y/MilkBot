@@ -6,9 +6,10 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { readCommand, runCommand } from '../src/commands.js'
 import { clock, downloadTrack, songFileName, SongError, youtubeId } from '../src/songdl.js'
-import { fetchAudio, fetchLossless, formatOf, linkNetease, LosslessError, matchTracks, searchNetease } from '../src/lossless.js'
+import { fetchAudio, fetchNetease, formatOf, linkNetease, LosslessError, matchTracks, searchNetease } from '../src/lossless.js'
 import { downloadPost } from '../src/posts.js'
 import { LINES } from '../src/voice.js'
+import { createWaits } from '../src/waits.js'
 import { videoInfo } from '../src/youtube.js'
 import { save } from '../src/ytdlp.js'
 
@@ -32,22 +33,29 @@ test('the bytes say what they are, whatever the source called them', () => {
   assert.equal(formatOf(Buffer.from('nope')), 'bin')
 })
 
-test('a song is converted and named for the phone', async () => {
+test('a song is named for the phone', async () => {
   const target = path.join(dir, 'b.flac')
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=1', '-c:a', 'flac', target])
   const source = readFileSync(target)
   assert.ok(source.length > 1024)
-  const stub = async () => ({ data: source, format: 'flac', bytes: source.length, sampleRate: 44100, bitDepth: 16, found: { title: 'Test Tune', artist: 'Test Artist' } })
+  const theirs = path.join(dir, 'b.mp3')
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', target, '-metadata', 'title=Theirs', '-metadata', 'comment=163 key', '-b:a', '320k', theirs])
+  const file = (data, format) => ({ data, format, bytes: data.length, found: { title: 'Test Tune', artist: 'Test Artist' } })
+  const stub = async (_track, { format }) => format === 'mp3' ? file(readFileSync(theirs), 'mp3') : { ...file(source, 'flac'), sampleRate: 44100, bitDepth: 16 }
   const find = async () => ({ id: 'abcdefghijk', title: 'Test Tune (From "Somewhere")', artist: 'Test Artist', album: 'Somewhere', seconds: 1, link: 'https://youtu.be/abcdefghijk' })
 
-  const mp3 = await downloadTrack('test tune', { format: 'mp3', lossless: stub, find })
+  const mp3 = await downloadTrack('test tune', { format: 'mp3', netease: stub, find })
   assert.deepEqual([mp3.ext, mp3.mimetype, mp3.title, mp3.artist], ['mp3', 'audio/mpeg', 'Test Tune', 'Test Artist'])
   assert.match(mp3.data.subarray(0, 3).toString('latin1'), /ID3/)
   assert.equal(mp3.label, 'MP3 320 kbps')
+  // Their file is only renamed, never made again, and keeps nothing it said before.
+  assert.doesNotMatch(mp3.data.toString('latin1'), /Theirs|163 key/)
   assert.equal(songFileName(mp3), 'Test Tune - Test Artist.mp3')
   assert.equal(clock(mp3.seconds), '0:01')
 
-  const lossless = await downloadTrack('test tune', { format: 'flac', lossless: stub, find })
+  // An earlier run of this test may have left its file there.
+  rmSync(path.join(tmpdir(), 'wa-song-cache'), { recursive: true, force: true })
+  const lossless = await downloadTrack('test tune', { format: 'flac', netease: stub, find })
   assert.deepEqual([lossless.ext, lossless.mimetype, lossless.label], ['flac', 'audio/flac', 'FLAC 16-bit/44.1 kHz'])
   assert.equal(lossless.data.subarray(0, 4).toString('latin1'), 'fLaC')
   assert.equal(songFileName(lossless), 'Test Tune - Test Artist.flac')
@@ -55,14 +63,15 @@ test('a song is converted and named for the phone', async () => {
   // The same song again comes off the disk, and the kept file is neither written again nor given more time.
   const kept = path.join(tmpdir(), 'wa-song-cache', 'abcdefghijk')
   const before = [readFileSync(`${kept}.json`, 'utf8'), statSync(`${kept}.flac`).ino]
-  const again = await downloadTrack('test tune', { format: 'flac', find, lossless: async () => { throw new Error('unexpected') } })
-  assert.equal(again.ext, 'flac')
-  await downloadTrack('test tune', { format: 'mp3', find, lossless: async () => { throw new Error('unexpected') } })
+  const again = await downloadTrack('test tune', { format: 'flac', find, netease: async () => { throw new Error('unexpected') } })
+  assert.deepEqual([again.ext, again.cached, lossless.cached], ['flac', true, false])
+  // /song gets the MP3 itself, which is quicker than making one from the kept FLAC.
+  await downloadTrack('test tune', { format: 'mp3', find, netease: stub })
   assert.deepEqual([readFileSync(`${kept}.json`, 'utf8'), statSync(`${kept}.flac`).ino], before)
 
   // A file that turns out to be AAC is passed on as AAC, never called flac.
   const other = async () => ({ id: 'zzzzzzzzzzz', title: 'Test Tune', artist: 'Test Artist', album: '', seconds: 1 })
-  const aac = await downloadTrack('test tune', { format: 'flac', find: other, lossless: async () => ({ data: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4000)]), format: 'm4a', bytes: 4008 }) })
+  const aac = await downloadTrack('test tune', { format: 'flac', find: other, netease: async () => ({ data: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4000)]), format: 'm4a', bytes: 4008 }) })
   assert.deepEqual([aac.ext, aac.mimetype], ['m4a', 'audio/mp4'])
 })
 
@@ -136,19 +145,19 @@ test('/flac sends a flac, or says why it can\'t', async () => {
 
 test('/flac falls back to a labelled mp3 when there is no flac', async () => {
   const find = async () => ({ id: 'yyyyyyyyyyy', title: 'Test Tune', artist: 'Test Artist', album: '', seconds: 5 })
-  const lossless = async () => { throw new LosslessError('The flac website did not answer.', { status: 502 }) }
+  const netease = async () => { throw new LosslessError('The flac website did not answer.', { status: 502 }) }
   const youtube = async (_track, meta) => ({ data: Buffer.from('mp3'), ext: 'mp3', mimetype: 'audio/mpeg', bytes: 3, ...meta, label: 'MP3 320 kbps', source: 'youtube' })
 
-  const song = await downloadTrack('test tune', { format: 'flac', find, lossless, youtube })
+  const song = await downloadTrack('test tune', { format: 'flac', find, netease, youtube })
   assert.deepEqual([song.ext, song.source, song.seconds], ['mp3', 'youtube', 5])
   assert.match(song.fallback.message, /did not answer/)
-  assert.equal((await downloadTrack('test tune', { format: 'mp3', find, lossless, youtube })).fallback, undefined)
+  assert.equal((await downloadTrack('test tune', { format: 'mp3', find, netease, youtube })).fallback, undefined)
 
   // With no mp3 either, both reasons are passed on, but nothing technical.
-  const failing = error => downloadTrack('test tune', { format: 'flac', find, lossless, youtube: async () => { throw error } })
+  const failing = error => downloadTrack('test tune', { format: 'flac', find, netease, youtube: async () => { throw error } })
   await assert.rejects(failing(new SongError('blocked')), error => error instanceof SongError && /did not answer/.test(error.message) && error.noMp3 === 'blocked')
   await assert.rejects(failing(new TypeError('/tmp/x is not a function')), error => /did not answer/.test(error.message) && error.noMp3 === 'That song could not be downloaded right now.')
-  await assert.rejects(downloadTrack('test tune', { format: 'flac', find, lossless, youtube: async () => { throw new SongError('long', { tooLong: true }) } }), /long/)
+  await assert.rejects(downloadTrack('test tune', { format: 'flac', find, netease, youtube: async () => { throw new SongError('long', { tooLong: true }) } }), /long/)
 
   const sent = []
   await runCommand({
@@ -159,7 +168,7 @@ test('/flac falls back to a labelled mp3 when there is no flac', async () => {
   assert.deepEqual([sent[1].audio, sent[1].mimetype, sent[1].ptt, sent[1].document], [song.data, 'audio/mpeg', false, undefined])
   for (const flag of ['noFlac', 'tooBig']) assert.match(LINES.flacMp3(new SongError('x', { [flag]: true })), /not lossless/)
   // A song that just isn't there is said plainly.
-  const gone = await downloadTrack('test tune', { format: 'flac', find, youtube, lossless: async () => { throw new LosslessError('NetEase does not have this song.', { status: 404, missing: true }) } })
+  const gone = await downloadTrack('test tune', { format: 'flac', find, youtube, netease: async () => { throw new LosslessError('NetEase does not have this song.', { status: 404, missing: true }) } })
   assert.equal(LINES.flacMp3(gone.fallback), 'no flac for this one. here\'s the mp3 instead, *not lossless*')
 })
 
@@ -222,29 +231,29 @@ test('the flac comes from the first result that really has one', async () => {
     link: async id => ({ url: `https://cdn.example/${id.split('|')[2]}`, bytes: flac.length }),
     fetchFile: async () => got, ...more
   })
-  const file = await fetchLossless(song, deps())
+  const file = await fetchNetease(song, deps())
   assert.deepEqual([file.format, file.found.artist, file.found.seconds], ['flac', 'The Weeknd', 231])
   assert.deepEqual(asked, ['Starboy The Weeknd'])
 
   // No lossless file for the first one, so the next.
-  assert.equal((await fetchLossless(song, deps({ link: async id => id.endsWith('231') ? null : { url: 'https://cdn.example/b', bytes: 0 } }))).found.seconds, 230)
+  assert.equal((await fetchNetease(song, deps({ link: async id => id.endsWith('231') ? null : { url: 'https://cdn.example/b', bytes: 0 } }))).found.seconds, 230)
   // A link that is refused, or gives only part of the song, is asked for once more.
   for (const bad of [async () => { throw new LosslessError('refused', { status: 403 }) }, async () => ({ ...got, bytes: 100 })]) {
     let calls = 0
-    assert.equal((await fetchLossless(song, deps({ fetchFile: async url => ++calls === 1 ? bad(url) : got }))).format, 'flac')
+    assert.equal((await fetchNetease(song, deps({ fetchFile: async url => ++calls === 1 ? bad(url) : got }))).format, 'flac')
     assert.equal(calls, 2)
   }
-  await assert.rejects(fetchLossless(song, deps({ link: async () => null })), error => error.missing)
-  await assert.rejects(fetchLossless(song, deps({ search: async () => [] })), error => error.missing)
-  await assert.rejects(fetchLossless(song, deps({ fetchFile: async () => { throw new LosslessError('That file is too big to send.', { status: 413 }) } })), error => error.status === 413)
+  await assert.rejects(fetchNetease(song, deps({ link: async () => null })), error => error.missing)
+  await assert.rejects(fetchNetease(song, deps({ search: async () => [] })), error => error.missing)
+  await assert.rejects(fetchNetease(song, deps({ fetchFile: async () => { throw new LosslessError('That file is too big to send.', { status: 413 }) } })), error => error.status === 413)
   // Nothing technical gets out.
-  await assert.rejects(fetchLossless(song, deps({ search: async () => { throw new TypeError('fetch failed') } })), error => error instanceof LosslessError && !error.missing && error.message === 'The flac website did not answer.')
+  await assert.rejects(fetchNetease(song, deps({ search: async () => { throw new TypeError('fetch failed') } })), error => error instanceof LosslessError && !error.missing && error.message === 'The flac website did not answer.')
 
   // A link only says which video it is, so the video is asked about first.
   asked.length = 0
-  const linked = await fetchLossless({ videoId: 'vid1' }, deps({ describe: async () => ({ title: 'Starboy (Official Audio)', artist: 'The Weeknd', seconds: 231 }) }))
+  const linked = await fetchNetease({ videoId: 'vid1' }, deps({ describe: async () => ({ title: 'Starboy (Official Audio)', artist: 'The Weeknd', seconds: 231 }) }))
   assert.deepEqual([linked.format, asked], ['flac', ['Starboy The Weeknd']])
-  await assert.rejects(fetchLossless({ videoId: 'vid1' }, deps({ describe: async () => null })), error => error.missing)
+  await assert.rejects(fetchNetease({ videoId: 'vid1' }, deps({ describe: async () => null })), error => error.missing)
 })
 
 test('the website\'s and youtube\'s answers are read as they really look', async t => {
@@ -264,6 +273,12 @@ test('the website\'s and youtube\'s answers are read as they really look', async
     answer = { data: [file] }
     assert.equal(await linkNetease('7'), null)
   }
+  // For /song only NetEase's best mp3 will do.
+  answer = { data: [{ url: 'http://m7.music.126.net/a.mp3', type: 'mp3', br: 320000, size: 900, freeTrialInfo: null }] }
+  assert.deepEqual(await linkNetease('7', 'mp3'), { url: 'https://m7.music.126.net/a.mp3', bytes: 900 })
+  assert.equal(urls.at(-1), 'https://ncm.squid.wtf/api/song/url?id=7&br=320000')
+  answer = { data: [{ url: 'http://m7.music.126.net/a.mp3', type: 'mp3', br: 128000 }] }
+  assert.equal(await linkNetease('7', 'mp3'), null)
   status = 502
   await assert.rejects(searchNetease('x'), error => error instanceof LosslessError && error.status === 502)
   status = 200
@@ -298,7 +313,7 @@ console.log('Silhouette\\tNA\\tKANA-BOON - Topic\\t241')
 `)
   process.env.PATH = `${bin}${path.delimiter}${before}`
   try {
-    const get = (id, format = 'mp3') => downloadTrack(id.includes('/') ? id : `https://youtu.be/${id}`, { format, lossless: async () => { throw new LosslessError('Not there.', { status: 404, missing: true }) } })
+    const get = (id, format = 'mp3') => downloadTrack(id.includes('/') ? id : `https://youtu.be/${id}`, { format, netease: async () => { throw new LosslessError('Not there.', { status: 404, missing: true }) } })
     const song = await get('silhouette1')
     assert.deepEqual([song.title, song.artist, song.seconds, song.data.toString()], ['Silhouette', 'KANA-BOON', 241, 'whole song'])
     assert.equal((await get('silhouette1', 'flac')).fallback.noFlac, true)
@@ -351,4 +366,71 @@ test('a link youtube cuts off is fetched again with node, from scratch', async (
   await assert.rejects(go([gone]), error => error === gone)
   await assert.rejects(go([refused], 5000), error => error === refused)
   assert.equal(runs.length, 1)
+})
+
+test('a big file comes in parts side by side, and in one piece when that fails', async () => {
+  const whole = Buffer.concat([Buffer.from('fLaC'), Buffer.from({ length: 2_500_001 }, (_, at) => at % 251)])
+  const server = (part = (from, to) => ({ status: 206, range: `bytes ${from}-${to}/${whole.length}`, data: whole.subarray(from, to + 1) })) => {
+    const asked = []
+    const fetchImpl = async (url, { headers }) => {
+      asked.push(headers.range ?? 'all')
+      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(headers.range ?? '') ?? []
+      const { status, range, data } = headers.range ? part(Number(from), Number(to)) : { status: 200, data: whole }
+      return { ok: status < 300, status, url: String(url), headers: new Headers(range ? { 'content-range': range } : {}), body: [data] }
+    }
+    return { asked, get: (bytes = whole.length) => fetchAudio('https://cdn.example/a', { bytes, fetchImpl }) }
+  }
+
+  const good = server()
+  assert.ok((await good.get()).data.equals(whole))
+  assert.deepEqual(good.asked, ['bytes=0-625001', 'bytes=625002-1250003', 'bytes=1250004-1875005', 'bytes=1875006-2500004'])
+
+  // Parts refused, ignored, cut short or of a file of another size: the whole file is asked for after all.
+  for (const part of [
+    () => ({ status: 403, data: Buffer.alloc(0) }), () => ({ status: 200, data: whole }),
+    (from, to) => ({ status: 206, range: `bytes ${from}-${to}/${whole.length}`, data: whole.subarray(from, to) }),
+    (from, to) => ({ status: 206, range: `bytes ${from}-${to}/999`, data: whole.subarray(from, to + 1) })
+  ]) {
+    const bad = server(part)
+    assert.ok((await bad.get()).data.equals(whole))
+    assert.equal(bad.asked.at(-1), 'all')
+  }
+  // A small file, or one of unknown size, isn't worth splitting.
+  for (const bytes of [0, 1000]) {
+    const small = server()
+    await small.get(bytes)
+    assert.deepEqual(small.asked, ['all'])
+  }
+})
+
+test('slow commands say how long they usually take, from the last times', async () => {
+  const data = {}
+  const waits = createWaits({ store: { data, save() {} } })
+  assert.equal(waits.usual('song'), 8)
+  for (const seconds of [100, ...Array(9).fill(4), 14]) waits.took('song', seconds * 1000)
+  assert.deepEqual([data.song.length, waits.usual('song')], [10, 5])
+  assert.equal(LINES.songGetting('Kesariya', 5), 'getting *Kesariya*… usually takes about 5s')
+
+  const sent = []
+  const run = (text, more) => runCommand({
+    command: readCommand(text), request: { sender: ['a@lid'], quotedText: '', attachments: [] }, chatId: 'g',
+    send: async content => { sent.push(content) }, chat: { isGroup: true }, waits, ...more
+  })
+  const fetchTrack = cached => async (_text, { onFound }) => {
+    await onFound({ title: 'Kesariya' })
+    return { data: Buffer.from('fLaC'), ext: 'flac', mimetype: 'audio/flac', bytes: 4, title: 'Kesariya', artist: 'Arijit Singh', seconds: 269, label: 'FLAC', cached }
+  }
+  await run('/flac kesariya', { fetchTrack: fetchTrack(false) })
+  assert.equal(sent[0].text, LINES.flacGetting('Kesariya', 12))
+  assert.equal(data.flac.length, 1)
+  // One off the disk, or one that failed, says nothing about the usual wait.
+  await run('/flac kesariya', { fetchTrack: fetchTrack(true) })
+  await run('/flac kesariya', { fetchTrack: async () => { throw new SongError('nope.') } })
+  assert.equal(data.flac.length, 1)
+
+  sent.length = 0
+  await run('/download https://a.b/c', { sendPost: async () => {} })
+  assert.deepEqual([sent[0].text, data.download.length], [LINES.fetching(8), 1])
+  await assert.rejects(run('/download https://a.b/c', { sendPost: async () => { throw new Error('gone') } }), /gone/)
+  assert.equal(data.download.length, 1)
 })

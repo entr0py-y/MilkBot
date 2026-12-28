@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fetchLossless } from './lossless.js'
-import { flacInfo, probeAudio, tagFlac, toMp3 } from './media.js'
+import { fetchNetease } from './lossless.js'
+import { flacInfo, probeAudio, tagFlac, tagMp3 } from './media.js'
 import { findOne, shortTitle } from './songs.js'
 import { REFUSED, save } from './ytdlp.js'
 
@@ -153,19 +153,19 @@ const metaOf = (track, found = {}) => ({
 })
 
 /**
- * A whole song as a file, losslessly from NetEase first and from YouTube after.
+ * A whole song as a file, from NetEase first and from YouTube after.
  * `format` is "mp3" for /song or "flac" for /flac. It returns what it really got:
  * { data, ext, mimetype, bytes, title, artist, album, seconds, label, source }.
  * When /flac can't have a FLAC it gets YouTube's MP3, with the SongError that says why as `fallback`.
  * When that fails too, the SongError has what went wrong with the MP3 as `noMp3`.
  */
-export async function downloadTrack(text, { format = 'mp3', lossless = fetchLossless, find = findOne, youtube = fromYoutube, onFound = () => {} } = {}) {
+export async function downloadTrack(text, { format = 'mp3', netease = fetchNetease, find = findOne, youtube = fromYoutube, onFound = () => {} } = {}) {
   const track = await resolve(text, find)
   onFound(track)
   if (track.seconds > MAX_SECONDS) throw tooLong()
-  if (format !== 'flac') return fromSources(track, { format, lossless, youtube })
+  if (format !== 'flac') return mp3Of(track, netease, youtube)
   try {
-    return await fromSources(track, { format, lossless, youtube })
+    return await flacOf(track, netease)
   } catch (error) {
     if (!(error instanceof SongError)) throw error
     try {
@@ -184,24 +184,33 @@ async function mp3FromYoutube(track, youtube) {
   return { ...file, seconds: file.seconds || heard.seconds }
 }
 
-/** The song in the asked format, from the disk, NetEase, or for an MP3 from YouTube. */
-async function fromSources(track, { format, lossless, youtube }) {
+/** NetEase's own 320 kbps MP3 is quicker than making one from anything else. YouTube has what it doesn't. */
+async function mp3Of(track, netease, youtube) {
+  let source
+  try {
+    source = await netease({ ...track }, { format: 'mp3' })
+  } catch (error) {
+    console.error('NetEase:', error.message)
+    return mp3FromYoutube(track, youtube)
+  }
+  const meta = metaOf(track, source.found)
+  const data = await tagMp3(source.data, meta)
+  const seconds = meta.seconds || (await probeAudio(data)).seconds
+  return { data, ext: 'mp3', mimetype: 'audio/mpeg', bytes: data.length, ...meta, seconds, label: 'MP3 320 kbps', source: 'netease' }
+}
+
+/** The FLAC, from the disk or NetEase. */
+async function flacOf(track, netease) {
   // The same song again is already on the disk, from the last 15 minutes or so.
   let source = await fromCache(track.videoId)
   try {
-    if (!source) source = await lossless({ ...track })
+    if (!source) source = await netease({ ...track }, { format: 'flac' })
   } catch (error) {
     console.error('Lossless source:', error.message)
-    if (format === 'flac') {
-      if (error.status === 413) throw new SongError(error.message, { tooBig: true })
-      const said = error.status === undefined || !error.message ? 'The flac website did not answer.' : error.message
-      throw new SongError(said, { noFlac: Boolean(error.missing) })
-    }
+    if (error.status === 413) throw new SongError(error.message, { tooBig: true })
+    const said = error.status === undefined || !error.message ? 'The flac website did not answer.' : error.message
+    throw new SongError(said, { noFlac: Boolean(error.missing) })
   }
-
-  if (!source) return mp3FromYoutube(track, youtube)
-  // For /flac the file is remembered after tagging, so a repeat sends the ready one.
-  if (!source.fromCache && format === 'mp3') await remember(track.videoId, source)
 
   const meta = metaOf(track, source.found)
   // A FLAC's header has its own length, rate and depth, so probing it would only copy 40 MB to a temp file for nothing.
@@ -210,28 +219,23 @@ async function fromSources(track, { format, lossless, youtube }) {
     ? { bits: header.bits, sampleRate: header.rate, seconds: header.seconds }
     : await probeAudio(source.data)
   const seconds = meta.seconds || heard.seconds
+  const cached = Boolean(source.fromCache)
 
-  if (format === 'mp3') {
-    const data = await toMp3(source.data, meta)
-    return {
-      data, ext: 'mp3', mimetype: 'audio/mpeg', bytes: data.length, ...meta, seconds,
-      label: 'MP3 320 kbps', source: 'lossless'
-    }
-  }
   // Lossless was asked for, but a file that turns out to be AAC is passed on as it is, with its real name.
   if (source.format !== 'flac' && source.format !== 'm4a') throw new SongError('The source sent a file in a format that cannot be played.')
   if (source.format !== 'flac') {
-    return { data: source.data, ext: 'm4a', mimetype: 'audio/mp4', bytes: source.bytes, ...meta, seconds, label: 'AAC', source: 'lossless' }
+    return { data: source.data, ext: 'm4a', mimetype: 'audio/mp4', bytes: source.bytes, ...meta, seconds, label: 'AAC', source: 'netease', cached }
   }
   const data = tagsFit(header?.tags, meta)
     ? source.data
     : await tagFlac(source.data, meta).catch(() => { throw new SongError('The source sent a damaged FLAC file.') })
   if (data.length > MAX_BYTES) throw new SongError('That song is too big to send.', { tooBig: true })
+  // Remembered after tagging, so a repeat sends the ready one.
   if (!source.fromCache || data !== source.data) await remember(track.videoId, { ...source, data })
   const depth = heard.bits || source.bitDepth, rate = heard.sampleRate || source.sampleRate
   const quality = [depth && `${depth}-bit`, rate && `${Math.round(rate / 100) / 10} kHz`].filter(Boolean).join('/')
   return {
     data, ext: 'flac', mimetype: 'audio/flac', bytes: data.length, ...meta, seconds,
-    label: quality ? `FLAC ${quality}` : 'FLAC', source: 'lossless'
+    label: quality ? `FLAC ${quality}` : 'FLAC', source: 'netease', cached
   }
 }

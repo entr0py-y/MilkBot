@@ -34,6 +34,8 @@ const ALIASES = {
 export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'kick', 'welcome', 'cancel', 'recap'])
 /** The ones that do something to people, and don't depend on what the bot said before. */
 export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
+/** Commands that can take a while, mostly waiting on another website. */
+export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
@@ -122,13 +124,19 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, waits, judgeQuote, readText, transcribe, summarize, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
   usage?.ran(name, sender)
 
   const say = text => send({ text })
+  /** Runs something slow and remembers how long it took, when it worked. */
+  const clocked = async (kind, work) => {
+    const began = Date.now()
+    await work()
+    waits?.took(kind, Date.now() - began)
+  }
   const link = (args.match(LINK) ?? quotedText.match(LINK))?.[0]
   const sendAudio = async (data, max) => send({ audio: await toOpus(data, { max }), mimetype: 'audio/ogg; codecs=opus', ptt: false })
 
@@ -188,14 +196,21 @@ export async function runCommand({ command: { name, word = name, args }, request
     },
     async download() {
       if (!link) return say(LINES.noLink)
-      await sendPost({ url: link })
+      await clocked('download', async () => {
+        if (waits) await say(LINES.fetching(waits.usual('download')))
+        await sendPost({ url: link })
+      })
     },
     async audio() {
       const heard = attachments.find(item => item.kind === 'audio' || item.kind === 'video' || (item.kind === 'document' && isAudioDocument(item)))
       if (!heard && !link) return say(LINES.noAudio)
+      // A file that's already here is quick. Only a link is worth a note and a time.
+      const began = Date.now()
+      if (!heard && waits) await say(LINES.fetching(waits.usual('audio')))
       const data = heard ? await load(heard) : (await fetchPost(link)).find(({ kind }) => kind === 'video')?.data
       if (!data) return say(LINES.noAudio)
       await sendAudio(data, 180)
+      if (!heard) waits?.took('audio', Date.now() - began)
     },
     /** The whole song as an mp3, from the lossless sources first and YouTube after. */
     async song() {
@@ -203,12 +218,14 @@ export async function runCommand({ command: { name, word = name, args }, request
       const asked = (args || quotedText).trim()
       if (!asked) return say(LINES.songHow)
       let said = false
+      const began = Date.now()
       try {
         const song = await fetchTrack(asked, {
           format: 'mp3',
-          onFound: async ({ title }) => { said = true; await say(LINES.songGetting(title || asked)) }
+          onFound: async ({ title }) => { said = true; await say(LINES.songGetting(title || asked, waits?.usual('song'))) }
         })
         await send({ audio: song.data, mimetype: song.mimetype, ptt: false, ...(song.seconds > 0 && { seconds: Math.max(1, Math.round(song.seconds)) }) }, { quote: !said })
+        waits?.took('song', Date.now() - began)
       } catch (error) {
         if (!(error instanceof SongError)) throw error
         if (error.tooBig) return say(LINES.songTooBig('over 80 MB'))
@@ -221,17 +238,21 @@ export async function runCommand({ command: { name, word = name, args }, request
       const asked = (args || quotedText).trim()
       if (!asked) return say(LINES.flacHow)
       let said = false
+      const began = Date.now()
+      // One that came off the disk was quick only because someone had just asked for it.
+      const timed = song => { if (!song.cached) waits?.took('flac', Date.now() - began) }
       try {
         const song = await fetchTrack(asked, {
           format: 'flac',
-          onFound: async ({ title }) => { said = true; await say(LINES.flacGetting(title || asked)) }
+          onFound: async ({ title }) => { said = true; await say(LINES.flacGetting(title || asked, waits?.usual('flac'))) }
         })
         if (song.fallback) {
           await say(LINES.flacMp3(song.fallback))
           await send({ audio: song.data, mimetype: song.mimetype, ptt: false, ...(song.seconds > 0 && { seconds: Math.max(1, Math.round(song.seconds)) }) }, { quote: false })
-          return
+          return timed(song)
         }
         await send({ document: song.data, fileName: songFileName(song), mimetype: song.mimetype, caption: songCaption(song, song.ext === 'flac' ? '' : LINES.flacAac) }, { quote: !said })
+        timed(song)
       } catch (error) {
         if (!(error instanceof SongError)) throw error
         await say(error.noMp3 ? LINES.flacNothing(error, lowerFirst(error.noMp3)) : inOwnWords(error))
