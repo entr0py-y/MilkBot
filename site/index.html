@@ -3,227 +3,350 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MilkBot, live</title>
-<meta name="description" content="MilkBot's leaderboards and health, live from the phone it runs on.">
+<title>MilkBot leaderboards</title>
+<meta name="description" content="Who's on top in every group MilkBot is in, live.">
 <meta name="color-scheme" content="light">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c5 7 9 11.5 9 16.5a9 9 0 0 1-18 0C7 14.5 11 10 16 3z' fill='%23c2477a'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#f8f7f4">
+<meta property="og:title" content="MilkBot leaderboards">
+<meta property="og:description" content="Who's on top in every group, live.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://milk.sylk.monster/">
+<meta property="og:image" content="https://milk.sylk.monster/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<link rel="modulepreload" href="/common.js">
 </head>
 <body>
 <main>
   <header class="top">
-    <div class="brand">MilkBot</div>
-    <span class="mono muted" id="fresh" aria-live="polite">pouring…</span>
+    <span class="brand">MilkBot</span>
+    <span id="state" class="state"></span>
   </header>
 
-  <div class="hero">
-    <h1>MilkBot is <span class="state" id="state">checking</span></h1>
-    <p id="sub">Getting the latest from the phone.</p>
+  <p class="notice" id="notice" role="status" hidden></p>
+
+  <div class="hero" id="hero">
+    <h1><span class="paper" id="leader">MilkBot</span> <span id="deed">leaderboards</span></h1>
+    <p id="lead">Getting the latest scores.</p>
   </div>
 
-  <div id="content" hidden>
-    <section aria-labelledby="h-totals">
-      <h2 id="h-totals">So far</h2>
-      <div class="stats" id="stats"></div>
-    </section>
-
-    <section aria-labelledby="h-boards">
-      <div class="board-head">
-        <h2 id="h-boards" style="margin:0">Leaderboards, every group together</h2>
-        <label id="game-pick" hidden><span class="muted" style="margin-right:8px">Game</span><select id="game"></select></label>
+  <div class="split" id="content" hidden>
+    <section class="boards" aria-label="Leaderboards">
+      <div class="tabs" role="tablist" aria-label="Leaderboards" id="tabs"></div>
+      <div role="tabpanel" id="panel" tabindex="-1">
+        <p class="how" id="how"></p>
+        <ol class="board" id="board"></ol>
+        <p class="follow" id="follow"></p>
       </div>
-      <div class="tabs" role="tablist" aria-labelledby="h-boards" id="tabs"></div>
-      <div role="tabpanel" id="panel" style="margin-top:12px"><ol class="board" id="board"></ol></div>
     </section>
 
-    <div class="cols">
-      <section aria-labelledby="h-commands">
-        <h2 id="h-commands">Most used commands</h2>
-        <ul class="bars" id="commands"></ul>
+    <div class="side">
+      <section aria-labelledby="h-lottery">
+        <h2 id="h-lottery">Weekly lottery</h2>
+        <p class="pot" id="pot"></p>
+        <p class="muted" id="draw"></p>
       </section>
-      <div>
-        <section aria-labelledby="h-lottery">
-          <h2 id="h-lottery">Weekly lottery</h2>
-          <p class="pot" id="pot"></p>
-          <p class="muted" id="draw" style="margin:0"></p>
-        </section>
-        <section aria-labelledby="h-health">
-          <h2 id="h-health">Health</h2>
-          <dl class="facts" id="health"></dl>
-        </section>
-      </div>
+      <section aria-labelledby="h-totals">
+        <h2 id="h-totals">So far</h2>
+        <p class="story" id="story"></p>
+      </section>
+      <section aria-labelledby="h-health">
+        <h2 id="h-health">The bot</h2>
+        <dl class="facts" id="health"></dl>
+      </section>
     </div>
+
+    <section class="wide" aria-labelledby="h-ranks">
+      <h2 id="h-ranks">Milk ranks</h2>
+      <ol class="ladder" id="ranks"></ol>
+    </section>
+
+    <section class="wide" aria-labelledby="h-commands">
+      <h2 id="h-commands">Most used commands</h2>
+      <ol class="commands" id="commands"></ol>
+    </section>
   </div>
 
-  <footer>
-    <span>Names only, never numbers. Updates as things happen.</span>
-    <span>Best served fresh.</span>
-  </footer>
+  <footer>Every group counted together. Names only, never numbers.</footer>
 </main>
 
-<script>
-const $ = id => document.getElementById(id)
+<script type="module">
+import { $, ask, coded, el, facts, ladder, n, now, paper, plural, span } from '/common.js'
+
 // The bot says hello at least once a minute, so two missed ones mean it's gone.
 const STALE_MS = 150_000
-const BOARDS = [
-  ['xp', 'XP', 'xp'], ['coins', 'Coins', 'coin'], ['stones', 'Stones', 'stone'], ['wins', 'Wins', 'win'], ['messages', 'Messages', 'message'], ['poke', 'Poke', 'badge'], ['games', 'Games', 'win']
-]
-let data = null, board = 'xp', game = '', failures = 0
-
-const n = value => Number(value ?? 0).toLocaleString('en-US')
-const plural = (count, unit) => `${unit}${count === 1 ? '' : 's'}`
-function span(ms) {
-  const s = Math.max(0, Math.round(ms / 1000))
-  if (s < 60) return `${s} s`
-  const m = Math.floor(s / 60); if (m < 60) return `${m} min`
-  const h = Math.floor(m / 60); if (h < 48) return `${h} h ${m % 60} min`
-  return `${Math.floor(h / 24)} days`
+/** Every board: its tab, what it counts, what the leader does, and how to get on it. */
+const BOARDS = {
+  xp: { tab: 'XP', unit: ['xp', 'xp'], deed: 'has the most XP', how: 'Talk, play and collect stones to earn it.' },
+  coins: { tab: 'Coins', unit: ['coin'], deed: 'is the richest', how: '`/daily` gives some every day, and your first 3 games a day pay.' },
+  stones: { tab: 'Stones', unit: ['stone'], deed: 'has the most stones', how: 'You get them for things you do with the bot. `/stones` shows yours.' },
+  wins: { tab: 'Wins', unit: ['win'], deed: 'wins the most', how: 'Every game added up.' },
+  messages: { tab: 'Messages', unit: ['message'], deed: 'never stops typing', how: 'Everything sent in groups with the bot.' },
+  poke: { tab: 'Poke', unit: ['badge'], deed: 'is the best trainer', how: 'Send `/poke` to the bot in private to start.' },
+  games: { tab: 'Games', unit: ['win'], deed: 'rules the games', how: 'The best at each game. Open one for everyone in it.' }
 }
-const clock = at => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids.filter(kid => kid !== null && kid !== undefined)); return node }
+const isCalm = matchMedia('(prefers-reduced-motion: reduce)')
+const clock = at => new Date(at).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })
+const kept = { get: () => { try { return localStorage.getItem('milk:me') ?? '' } catch { return '' } }, set: name => { try { name ? localStorage.setItem('milk:me', name) : localStorage.removeItem('milk:me') } catch { /* Then only until the page is closed. */ } } }
+
+let data = null, failures = 0, me = kept.get(), drawn = ''
+let board = Object.hasOwn(BOARDS, location.hash.slice(1)) ? location.hash.slice(1) : 'xp'
+const opened = new Set()
+
+const unitOf = (key, count) => plural(count, ...BOARDS[key].unit)
+const gamesOf = () => Object.entries(data.boards?.games ?? {}).filter(([, { rows }]) => rows?.length)
+const rowsOf = key => data.boards?.[key] ?? []
+
+/** Says something only when it's different, so a screen reader isn't told the same thing every second. */
+const say = (node, text) => { if (node.textContent !== text) node.textContent = text }
 
 function renderState() {
-  const state = $('state'), sub = $('sub')
   if (!data) return
-  const age = Date.now() - data.receivedAt, bot = data.bot ?? {}
-  state.className = 'state'
-  if (data.stopped && age < 30 * 60_000) {
-    state.textContent = 'restarting'; state.classList.add('warn')
-    sub.textContent = `It stopped on purpose at ${clock(data.receivedAt)}, usually for an update. Back in a minute.`
-  } else if (age > STALE_MS) {
-    state.textContent = 'offline'; state.classList.add('off')
-    sub.textContent = `Last heard from ${span(age)} ago, at ${clock(data.receivedAt)}. The phone may be off or without internet.`
-  } else if (!bot.online) {
-    state.textContent = 'reconnecting'; state.classList.add('warn')
-    sub.textContent = 'The phone is up, but WhatsApp is not connected right now.'
-  } else {
-    state.textContent = 'online'
-    const parts = [`Up ${span(Date.now() - bot.since)}`]
-    if (bot.lastReplyAt) parts.push(`last answered ${span(Date.now() - bot.lastReplyAt)} ago`)
-    if (bot.limited) parts.push('WhatsApp is slowing it down for now')
-    sub.textContent = `${parts.join(' · ')}.`
-  }
-  $('fresh').textContent = `updated ${span(age)} ago`
+  const age = now() - data.receivedAt, bot = data.bot ?? {}, state = $('state'), notice = $('notice')
+  const [word, kind, why] = data.stopped && age < 30 * 60_000 ? ['restarting', 'warn', 'The bot is restarting, usually for an update. These scores are from just before.']
+    : age > STALE_MS ? ['offline', 'off', `The bot has been offline since ${clock(data.receivedAt)}. These are the last scores it sent.`]
+    : !bot.online ? ['reconnecting', 'warn', "The bot is running, but WhatsApp isn't connected right now."]
+    : bot.limited ? ['slowed down', 'warn', 'WhatsApp is slowing the bot down for now, so answers can take longer.']
+    : ['online', 'ok', '']
+  say(state, word)
+  state.className = `state ${kind}`
+  const text = failures > 1 ? "Can't reach the page server. Trying again." : why
+  notice.hidden = !text
+  say(notice, text)
 }
 
-function renderStats() {
-  const t = data.totals ?? {}
-  const rows = [[t.users, 'people used it'], [t.commands, 'commands run'], [t.today, 'commands today'], [t.sent, 'messages sent'], [t.coins, 'coins going around'], [t.songs, 'songs asked for']]
-  $('stats').replaceChildren(...rows.filter(([value]) => value !== undefined).map(([value, label]) => el('div', { className: 'stat' }, el('b', { textContent: n(value) }), el('span', { textContent: label }))))
+function renderHero() {
+  const { deed } = BOARDS[board], leader = $('leader'), lead = $('lead')
+  let name = '', line = ''
+  if (board === 'games') {
+    // Whoever is first in the most games.
+    const first = new Map(), all = gamesOf()
+    for (const [, { rows: [{ name }] }] of all) first.set(name, (first.get(name) ?? 0) + 1)
+    const [best] = [...first].sort((a, b) => b[1] - a[1])
+    if (best) [name, line] = [best[0], `First in ${n(best[1])} of ${n(all.length)} ${plural(all.length, 'game')}`]
+  } else {
+    const [first, second] = rowsOf(board)
+    if (first) {
+      name = first.name
+      const has = `${n(first.count)} ${unitOf(board, first.count)}`, ahead = first.count - (second?.count ?? 0)
+      line = board === 'poke' ? `${has}, ${n(first.caught)} pokemon caught, best at level ${n(first.level)}`
+        : !second ? `${has}, and nobody else yet`
+        : ahead ? `${has}, ${n(ahead)} ahead of ${second.name}` : `${has}, level with ${second.name}`
+    }
+  }
+  if (name) { if (leader.textContent !== name) paper(leader, name) } else paper(leader, 'Nobody')
+  say($('deed'), name ? deed : 'is on this board yet')
+  say(lead, line || 'The first one to play takes it')
 }
 
 function renderTabs() {
-  const tabs = $('tabs')
   // A bot that hasn't been updated yet sends no XP, so there's no tab for it.
-  const shown = BOARDS.filter(([key]) => key !== 'xp' || data.boards?.xp)
-  if (!shown.some(([key]) => key === board)) board = shown[0][0]
-  tabs.replaceChildren(...shown.map(([key, label], index) => {
-    const button = el('button', { type: 'button', role: 'tab', id: `tab-${key}`, textContent: label, tabIndex: key === board ? 0 : -1 })
+  const keys = Object.keys(BOARDS).filter(key => key !== 'xp' || data.boards?.xp)
+  if (!keys.includes(board)) board = keys[0]
+  $('tabs').replaceChildren(...keys.map((key, index) => {
+    const button = el('button', { type: 'button', id: `tab-${key}`, textContent: BOARDS[key].tab, tabIndex: key === board ? 0 : -1 })
+    button.setAttribute('role', 'tab')
     button.setAttribute('aria-selected', String(key === board))
     button.setAttribute('aria-controls', 'panel')
     button.onclick = () => choose(key)
     button.onkeydown = event => {
-      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-      if (!step) return
-      const next = shown[(index + step + shown.length) % shown.length][0]
+      const to = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: keys.length - 1 }[event.key]
+      if (to === undefined) return
+      event.preventDefault()
+      const next = keys[(to + keys.length) % keys.length]
       choose(next); $(`tab-${next}`).focus()
     }
     return button
   }))
   $('panel').setAttribute('aria-labelledby', `tab-${board}`)
+  $('how').replaceChildren(...coded(BOARDS[board].how))
   fade()
 }
-/** A soft edge while more tabs are hidden to the right. */
-const fade = () => { const tabs = $('tabs'); tabs.classList.toggle('more', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 2) }
-function choose(key) { board = key; renderTabs(); renderBoard(); $(`tab-${key}`).scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
+/** A soft edge on whichever side has more tabs. */
+function fade() {
+  const tabs = $('tabs')
+  tabs.classList.toggle('more', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 2)
+  tabs.classList.toggle('before', tabs.scrollLeft > 2)
+}
+function choose(key) {
+  if (key === board) return
+  board = key
+  // So a link opens the same board, without a step in the history for every tab.
+  history.replaceState(null, '', key === 'xp' ? location.pathname : `#${key}`)
+  const { scrollLeft } = $('tabs')
+  renderTabs(); $('tabs').scrollLeft = scrollLeft
+  showTab(isCalm.matches ? 'auto' : 'smooth')
+  renderHero(); renderBoard()
+}
+/** Brings the chosen tab to the middle, where the row scrolls. */
+function showTab(behavior) {
+  const tabs = $('tabs'), tab = $(`tab-${board}`)
+  tabs.scrollTo({ left: tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2, behavior })
+}
+
+/** What stands under a name: their rank, and how far the next place is. */
+function under(key, rows, index) {
+  const row = rows[index], above = rows[index - 1]
+  if (key === 'poke') return `${n(row.caught)} caught, best lv ${n(row.level)}`
+  const gap = above ? above.count - row.count : 0
+  return [row.rank, above && (gap ? `${n(gap)} behind #${index}` : `level with #${index}`).replaceAll(' ', '\u00a0')].filter(Boolean).join(' · ')
+}
+
+/** The rows of a board. Ones that are already there stay the same elements, so they can be seen moving when someone overtakes. */
+function renderRows(list, key, rows, isNew) {
+  const top = rows[0]?.count || 1, seen = new Map(), old = new Map([...list.children].map(node => [node.dataset.key, node]))
+  const before = new Map([...old].map(([name, node]) => [name, node.getBoundingClientRect().top]))
+  const focused = document.activeElement
+  const nodes = rows.map((row, index) => {
+    // Two people can have the same name.
+    const times = seen.get(row.name) ?? 0, id = `${row.name} ${times}`
+    seen.set(row.name, times + 1)
+    let node = isNew ? null : old.get(id)
+    if (!node) {
+      node = el('li', {}, el('span', { className: 'place' }), el('span', { className: 'emoji', ariaHidden: 'true' }), el('span', { className: 'who' }, el('button', { type: 'button', textContent: row.name }), el('small')), el('span', { className: 'count' }, el('b'), el('small')))
+      node.dataset.key = id
+      node.querySelector('button').onclick = () => followed(row.name)
+    }
+    const isMe = row.name === me, count = node.querySelector('.count b'), had = count.textContent
+    node.classList.toggle('me', isMe)
+    node.style.setProperty('--share', Math.max(0, Math.min(1, row.count / top)))
+    node.querySelector('button').setAttribute('aria-pressed', String(isMe))
+    say(node.querySelector('.place'), String(index + 1))
+    say(node.querySelector('.emoji'), row.badge ?? '')
+    say(node.querySelector('.who small'), under(key, rows, index))
+    say(count, n(row.count))
+    say(node.querySelector('.count small'), unitOf(key, row.count))
+    if (had && had !== count.textContent && !isCalm.matches) count.animate([{ color: 'var(--accent)' }, { color: 'var(--accent)', offset: 0.5 }, {}], 1600)
+    return node
+  })
+  list.classList.toggle('badged', rows.some(({ badge }) => badge))
+  if (nodes.length !== list.children.length || nodes.some((node, index) => list.children[index] !== node)) list.replaceChildren(...nodes)
+  if (focused !== document.activeElement && list.contains(focused)) focused.focus({ preventScroll: true })
+  if (isNew || isCalm.matches) return
+  for (const node of nodes) {
+    const moved = before.has(node.dataset.key) ? before.get(node.dataset.key) - node.getBoundingClientRect().top : 0
+    if (moved) node.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+  }
+}
+
+/** One line per game with its best player. Opened, everyone in it. */
+function renderGames(list) {
+  const focused = list.contains(document.activeElement) ? document.activeElement.closest('li')?.dataset.key : null
+  list.classList.remove('badged')
+  list.replaceChildren(...gamesOf().map(([key, { title, rows }]) => {
+    const [best] = rows, tied = rows.filter(({ count }) => count === best.count).length - 1
+    const more = el('details', { open: opened.has(key) },
+      el('summary', {}, el('span', { className: 'who' }, el('b', { textContent: title }), el('small', { textContent: `${best.name}${tied ? ` and ${n(tied)} more` : ''}` })), el('span', { className: 'count' }, el('b', { textContent: n(best.count) }), el('small', { textContent: unitOf('games', best.count) }))),
+      el('ol', {}, ...rows.map(({ name, count }) => el('li', { className: name === me ? 'me' : '' }, el('span', { textContent: name }), el('span', { textContent: n(count) })))))
+    more.ontoggle = () => { opened[more.open ? 'add' : 'delete'](key) }
+    const node = el('li', { className: 'game' }, more)
+    node.dataset.key = key
+    return node
+  }))
+  if (focused) [...list.children].find(({ dataset }) => dataset.key === focused)?.querySelector('summary').focus({ preventScroll: true })
+}
 
 function renderBoard() {
-  const games = data.boards?.games ?? {}
-  const pick = $('game-pick'), select = $('game')
-  pick.hidden = board !== 'games'
-  if (board === 'games') {
-    const keys = Object.keys(games)
-    if (!keys.includes(game)) game = keys[0] ?? ''
-    if (select.dataset.keys !== keys.join()) {
-      select.replaceChildren(...keys.map(key => el('option', { value: key, textContent: games[key].title })))
-      select.dataset.keys = keys.join()
-    }
-    select.value = game
+  const list = $('board'), rows = board === 'games' ? gamesOf() : rowsOf(board)
+  // Nothing is touched while nothing changed, so whatever is focused or selected stays that way.
+  const now = JSON.stringify([board, rows, me])
+  if (now === drawn) return
+  const isNew = !drawn || JSON.parse(drawn)[0] !== board
+  drawn = now
+  if (!rows.length) list.replaceChildren(el('li', { className: 'empty', textContent: 'No scores here yet.' }))
+  else if (board === 'games') renderGames(list)
+  else renderRows(list, board, rows, isNew)
+  renderFollow(rows)
+  const mine = rowsOf('xp').find(({ name }) => name === me)
+  ladder($('ranks'), mine?.count ?? null, "you're here")
+}
+
+function renderFollow(rows) {
+  const follow = $('follow'), isHere = board === 'games' ? rows.some(([, game]) => game.rows.some(({ name }) => name === me)) : rows.some(({ name }) => name === me)
+  if (!me) return follow.replaceChildren(rows.length && board !== 'games' ? 'Tap your name to follow it on every board.' : '')
+  const stop = el('button', { type: 'button', textContent: 'Stop' })
+  stop.onclick = () => { followed(me); $(`tab-${board}`).focus({ preventScroll: true }) }
+  follow.replaceChildren(isHere ? `Following ${me} ` : rows.length >= 10 && board !== 'games' ? `${me} isn't in the top 10 here yet ` : `${me} isn't on this board yet `, stop)
+}
+function followed(name) { me = me === name ? '' : name; kept.set(me); renderBoard() }
+
+function renderSide() {
+  const lottery = data.lottery ?? {}, left = lottery.drawAt - now()
+  say($('pot'), `${n(lottery.pot)} ${plural(lottery.pot, 'coin')}`)
+  const inIt = lottery.tickets ? `${n(lottery.tickets)} ${plural(lottery.tickets, 'ticket')} from ${n(lottery.people)} ${plural(lottery.people, 'person', 'people')} so far.` : 'No tickets yet.'
+  const text = `${inIt} Drawn ${clock(lottery.drawAt)}${left > 0 ? `, in ${span(left)}` : ''}. \`/ticket\` gets you in.`
+  if ($('draw').dataset.text !== text) { $('draw').dataset.text = text; $('draw').replaceChildren(...coded(text)) }
+
+  const t = data.totals ?? {}, big = value => el('b', { textContent: n(value) })
+  const told = JSON.stringify(t)
+  if ($('story').dataset.told !== told) {
+    $('story').dataset.told = told
+    $('story').replaceChildren(big(t.users), ` ${plural(t.users, 'person', 'people')} used `, big(t.commands), ` ${plural(t.commands, 'command')}, `, big(t.today), ' of them today. The bot sent ', big(t.sent), ` ${plural(t.sent, 'message')}, found `, big(t.songs), ` ${plural(t.songs, 'song')} and made `, big(t.stickers), ` ${plural(t.stickers, 'sticker')}.`)
   }
-  const unit = BOARDS.find(([key]) => key === board)[2]
-  const rows = board === 'games' ? games[game]?.rows ?? [] : data.boards?.[board] ?? []
-  if (!rows.length) return $('board').replaceChildren(el('li', { className: 'empty', textContent: 'Nobody here yet. Play something.' }))
-  $('board').replaceChildren(...rows.map((row, index) => el('li', {},
-    el('span', { className: 'rank', textContent: String(index + 1).padStart(2, '0') }),
-    el('span', { className: 'who' }, row.badge ? `${row.badge} ${row.name}` : row.name, board === 'poke' ? el('small', { textContent: `${n(row.caught)} caught · best lv ${row.level}` }) : row.rank ? el('small', { textContent: row.rank }) : null),
-    el('span', { className: 'count' }, n(row.count), el('small', { textContent: unit === 'xp' ? unit : plural(row.count, unit) }))
-  )))
+
+  const bot = data.bot ?? {}, problems = (data.problems ?? []).filter(({ isFixed }) => !isFixed), isUp = bot.online && !data.stopped && now() - data.receivedAt <= STALE_MS
+  const rows = [
+    ['Last update', `${span(now() - data.receivedAt)} ago`],
+    bot.lastReplyAt ? ['Last answer', `${span(now() - bot.lastReplyAt)} ago`] : null,
+    isUp && bot.since ? ['Connected for', span(now() - bot.since)] : null,
+    ['Groups', n(bot.groups)],
+    ['Memory', `${n(bot.memoryMb)} MB`],
+    bot.battery !== null && bot.battery !== undefined ? ['Phone battery', `${bot.battery}%`] : null,
+    ['Version', bot.version || 'unknown'],
+    ['Problems', problems.length ? el('span', { className: 'warn', textContent: problems.map(({ what, count }) => `${what} ×${n(count)}`).join(', ') }) : 'none']
+  ]
+  facts($('health'), rows)
 }
 
 function renderCommands() {
-  const list = data.commands ?? [], top = list[0]?.count || 1
-  $('commands').replaceChildren(...list.map(({ name, count }) => el('li', {},
-    el('span', { className: 'mono', textContent: `/${name}` }),
-    el('span', { className: 'bar', ariaHidden: 'true' }, el('i', { style: `transform: scaleX(${count / top})` })),
-    el('span', { className: 'n', textContent: n(count) })
-  )))
-  if (!list.length) $('commands').replaceChildren(el('li', { className: 'muted', textContent: 'No commands yet.' }))
-}
-
-function renderLottery() {
-  const lottery = data.lottery ?? {}
-  $('pot').textContent = `${n(lottery.pot)} coins`
-  const left = lottery.drawAt - Date.now()
-  $('draw').textContent = `${n(lottery.tickets)} ${plural(lottery.tickets, 'ticket')} from ${n(lottery.people)} ${lottery.people === 1 ? 'person' : 'people'}, in every group together. Drawn ${clock(lottery.drawAt)}${left > 0 ? `, in ${span(left)}` : ''}.`
-}
-
-function renderHealth() {
-  const bot = data.bot ?? {}, problems = (data.problems ?? []).filter(({ isFixed }) => !isFixed)
-  const facts = [
-    ['Version', bot.version ? el('span', { className: 'mono', textContent: bot.version }) : '—'],
-    ['Memory', `${n(bot.memoryMb)} MB`],
-    bot.battery !== null && bot.battery !== undefined ? ['Phone battery', `${bot.battery}%`] : null,
-    ['Groups', n(bot.groups)],
-    ['Running since', bot.startedAt ? clock(bot.startedAt) : '—'],
-    ['Problems today', problems.length ? el('span', { className: 'warn', textContent: problems.map(({ what, count }) => `${what} ×${count}`).join(', ') }) : el('span', { className: 'ok', textContent: 'none right now' })]
-  ].filter(Boolean)
-  $('health').replaceChildren(...facts.flatMap(([label, value]) => [el('dt', { textContent: label }), el('dd', {}, value)]))
+  const list = data.commands ?? [], top = list[0]?.count || 1, told = JSON.stringify(list)
+  if ($('commands').dataset.told === told) return
+  $('commands').dataset.told = told
+  $('commands').replaceChildren(...(list.length ? list.map(({ name, count }) => {
+    const node = el('li', {}, el('code', { textContent: `/${name}` }), el('span', { textContent: n(count) }))
+    node.style.setProperty('--share', count / top)
+    return node
+  }) : [el('li', { className: 'empty', textContent: 'No commands yet.' })]))
 }
 
 function render() {
-  if (!data) return
   $('content').hidden = false
-  renderState(); renderStats(); renderBoard(); renderCommands(); renderLottery(); renderHealth()
+  if (!$('tabs').children.length) { renderTabs(); showTab('auto') }
+  renderState(); renderHero(); renderBoard(); renderSide(); renderCommands(); fade()
 }
 
 async function refresh() {
   try {
-    const response = await fetch('/api/stats', { cache: 'no-store' })
+    const response = await ask('/api/stats')
     if (!response.ok) throw new Error(String(response.status))
     const next = await response.json()
     failures = 0
     if (next.empty) {
-      $('state').textContent = 'waiting'; $('state').className = 'state off'
-      $('sub').textContent = "The bot hasn't checked in yet. It sends its first numbers within a minute of starting."
-      $('fresh').textContent = 'no data yet'
+      say($('state'), 'waiting')
+      say($('lead'), "The bot hasn't sent anything yet. The first scores come within a minute of it starting.")
       return
     }
-    const isFirst = !data
     data = next
-    if (isFirst) renderTabs()
     render()
-  } catch {
+  } catch (error) {
     failures++
-    $('fresh').textContent = failures > 1 ? "can't reach the page server, retrying" : $('fresh').textContent
+    if (error instanceof TypeError || /^\d+$/.test(error.message)) {
+      if (data) renderState()
+      else say($('lead'), "Can't reach the page server. Trying again.")
+    } else console.error(error)
   }
 }
 
 $('tabs').addEventListener('scroll', fade, { passive: true })
 window.addEventListener('resize', fade)
-$('game').onchange = event => { game = event.target.value; renderBoard() }
+window.addEventListener('hashchange', () => { const key = location.hash.slice(1) || 'xp'; if (data && Object.hasOwn(BOARDS, key)) choose(key) })
+ladder($('ranks'))
 refresh()
 // Every few seconds while someone is looking. A tab left open and untouched asks less often, to stay within the free limits.
 let touchedAt = Date.now()
@@ -233,7 +356,7 @@ function next() {
 }
 next()
 // Ages and countdowns move between refreshes too.
-setInterval(() => { if (data && !document.hidden) { renderState(); renderLottery() } }, 1000)
+setInterval(() => { if (data && !document.hidden) { renderState(); renderSide() } }, 1000)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { touchedAt = Date.now(); refresh() } })
 </script>
 </body>

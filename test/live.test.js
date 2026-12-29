@@ -8,7 +8,8 @@ import { batteryLevel, boardOf, createLive, pagesOf, snapshotOf } from '../src/l
 import { createStones } from '../src/stones.js'
 import { openStore } from '../src/store.js'
 import { nextDraw } from '../src/lottery.js'
-import { rankOf } from '../src/xp.js'
+import { RANKS as SITE_RANKS } from '../site/common.js'
+import { RANKS, rankOf } from '../src/xp.js'
 
 const rankName = xp => rankOf(xp).name
 const dir = mkdtempSync(path.join(tmpdir(), 'live-test-'))
@@ -56,6 +57,8 @@ test('the next draw is the coming sunday at 10 pm', () => {
   assert.equal(nextDraw(at('2027-01-03T21:59')), at('2027-01-03T22:00'))
   assert.equal(nextDraw(at('2027-01-03T22:00')), at('2027-01-10T22:00'))
 })
+
+test('the page knows the same ranks as the bot', () => assert.deepEqual(SITE_RANKS, RANKS))
 
 test('the battery is read where Android allows it', () => {
   const file = path.join(dir, 'capacity')

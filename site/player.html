@@ -6,108 +6,133 @@
 <meta name="robots" content="noindex">
 <title>A MilkBot player</title>
 <meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f8f7f4">
+<meta property="og:title" content="A MilkBot player">
+<meta property="og:description" content="Their rank, coins, wins and stones, live.">
+<meta property="og:image" content="https://milk.sylk.monster/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<link rel="modulepreload" href="/common.js">
 </head>
 <body>
 <main>
   <header class="top">
-    <a class="back" href="/">MilkBot · all leaderboards</a>
-    <span class="mono muted" id="fresh" aria-live="polite">pouring…</span>
+    <a class="brand" href="/">MilkBot</a>
+    <a class="brand" href="/" style="font-weight: 500; font-size: 16px">All leaderboards</a>
   </header>
 
-  <div class="who-hero">
-    <h1 id="name">…</h1>
+  <p class="notice" id="notice" role="status" hidden></p>
+
+  <div class="hero" style="padding-bottom: 0">
+    <h1><span class="paper" id="name">MilkBot</span> <span id="is"></span></h1>
     <p id="sub">Getting their numbers.</p>
-    <div class="progress" id="progress" hidden role="progressbar" aria-label="XP to the next rank" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-    <p id="next"></p>
+    <div class="climb" id="climb" hidden>
+      <div class="track" id="track" role="progressbar" aria-label="XP to the next rank" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <p class="muted" id="next"></p>
+    </div>
   </div>
 
-  <div id="content" hidden>
+  <div class="pair" id="content" hidden>
+    <section class="wide" aria-labelledby="h-ranks">
+      <h2 id="h-ranks">Milk ranks</h2>
+      <ol class="ladder" id="ranks"></ol>
+    </section>
     <section aria-labelledby="h-numbers">
       <h2 id="h-numbers">Right now</h2>
-      <div class="stats" id="stats"></div>
+      <dl class="facts" id="numbers"></dl>
     </section>
     <section aria-labelledby="h-usage">
-      <h2 id="h-usage">What earned the XP</h2>
-      <ul class="bars wide" id="usage"></ul>
+      <h2 id="h-usage">Where the XP came from</h2>
+      <ol class="board sources" id="usage"></ol>
     </section>
     <section aria-labelledby="h-wins" id="wins-part">
       <h2 id="h-wins">Game wins</h2>
-      <ol class="board" id="wins"></ol>
+      <dl class="facts" id="wins"></dl>
     </section>
-    <section aria-labelledby="h-stones">
-      <h2 id="h-stones">Stones</h2>
-      <ul class="chips" id="stones"></ul>
+    <section aria-labelledby="h-stones" id="stones-part">
+      <h2 id="h-stones">Stones <span class="aside" id="stone-count"></span></h2>
+      <ul class="gems" id="stones"></ul>
     </section>
   </div>
+
+  <footer id="fresh"></footer>
 </main>
 
-<script>
-const $ = id => document.getElementById(id)
+<script type="module">
+import { $, ask, coded, el, facts, ladder, n, now, paper, plural, span } from '/common.js'
+
 const code = location.pathname.split('/').filter(Boolean).at(-1) ?? ''
-const n = value => Number(value ?? 0).toLocaleString('en-US')
-const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids.filter(kid => kid !== null && kid !== undefined)); return node }
-const ago = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : s < 172800 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} days` }
-let receivedAt = 0
+let receivedAt = 0, drawn = ''
 
 function render(p) {
+  // Only when something changed, so nothing jumps while someone reads.
+  if (drawn === JSON.stringify(p)) return
+  drawn = JSON.stringify(p)
   document.title = `${p.name} on MilkBot`
-  $('name').textContent = p.name
-  $('sub').textContent = `${p.rank.emoji} ${p.rank.name} · ${n(p.xp)} xp${p.place ? ` · #${n(p.place)} of ${n(p.people)}` : ''}`
-  const done = p.next ? (p.xp - p.rank.at) / (p.next.at - p.rank.at) : 1
-  const progress = $('progress')
-  progress.hidden = false
-  progress.setAttribute('aria-valuenow', String(Math.round(done * 100)))
-  progress.firstElementChild.style.transform = `scaleX(${Math.min(1, Math.max(0, done))})`
-  $('next').textContent = p.next ? `${n(p.next.at - p.xp)} xp to ${p.next.emoji} ${p.next.name}` : 'At the top. Nowhere left to climb.'
+  paper($('name'), p.name)
+  $('is').textContent = `is ${p.rank.name} ${p.rank.emoji}`
+  $('sub').textContent = `${n(p.xp)} xp${p.place ? `, #${n(p.place)} of ${n(p.people)} ${plural(p.people, 'person', 'people')}` : ''}`
+  const done = p.next ? Math.min(1, Math.max(0, (p.xp - p.rank.at) / (p.next.at - p.rank.at))) : 1
+  $('climb').hidden = false
+  $('track').setAttribute('aria-valuenow', String(Math.round(done * 100)))
+  $('track').firstElementChild.style.transform = `scaleX(${done})`
+  $('next').textContent = p.next ? `${n(p.next.at - p.xp)} xp to ${p.next.name}` : 'The highest rank there is.'
+  ladder($('ranks'), p.xp, 'now')
 
-  const rows = [[p.coins, p.coinRank ? `coins, #${n(p.coinRank)} overall` : 'coins'], [p.week, 'messages this week'], [p.cards, 'hero cards'], [p.badges, 'gym badges'], [p.dex, 'pokemon caught'], [p.stones.length, `stones, of ${n(p.totalStones)}`]]
-  $('stats').replaceChildren(...rows.map(([value, label]) => el('div', { className: 'stat' }, el('b', { textContent: n(value) }), el('span', { textContent: label }))))
+  facts($('numbers'), [
+    [p.coinRank ? `Coins, #${n(p.coinRank)} overall` : 'Coins', n(p.coins)],
+    ['Messages this week', n(p.week)],
+    ['Hero cards', n(p.cards)],
+    ['Gym badges', n(p.badges)],
+    ['Pokemon caught', n(p.dex)]
+  ])
 
   const top = p.parts[0]?.xp || 1
-  $('usage').replaceChildren(...(p.parts.length ? p.parts.map(part => el('li', {},
-    el('span', { textContent: `${part.emoji} ${n(part.count)} ${part.label}` }),
-    el('span', { className: 'bar', ariaHidden: 'true' }, el('i', { style: `transform: scaleX(${part.xp / top})` })),
-    el('span', { className: 'n', textContent: `+${n(part.xp)}` })
-  )) : [el('li', { className: 'muted', textContent: 'Nothing yet. Say something.' })]))
+  $('usage').replaceChildren(...(p.parts.length ? p.parts.map(part => {
+    const node = el('li', {}, el('span', { className: 'emoji', textContent: part.emoji, ariaHidden: 'true' }), el('span', { className: 'who', textContent: `${n(part.count)} ${part.label}` }), el('span', { className: 'count' }, el('b', { textContent: n(part.xp) }), el('small', { textContent: 'xp' })))
+    node.style.setProperty('--share', part.xp / top)
+    return node
+  }) : [el('li', { className: 'empty', textContent: 'Nothing yet. A message in the group is a start.' })]))
 
   $('wins-part').hidden = !p.wins.length
-  $('wins').replaceChildren(...p.wins.map(({ title, count }, index) => el('li', {},
-    el('span', { className: 'rank', textContent: String(index + 1).padStart(2, '0') }),
-    el('span', { className: 'who', textContent: title }),
-    el('span', { className: 'count' }, n(count), el('small', { textContent: count === 1 ? 'win' : 'wins' }))
-  )))
+  facts($('wins'), p.wins.map(({ title, count }) => [title[0].toUpperCase() + title.slice(1), n(count)]))
 
+  $('stone-count').textContent = `${n(p.stones.length)} of ${n(p.totalStones)}`
   $('stones').replaceChildren(...(p.stones.length ? p.stones.map(({ name, colour }) => {
     const gem = el('i', { ariaHidden: 'true' })
     gem.style.background = colour
     return el('li', {}, gem, name)
-  }) : [el('li', { textContent: 'none yet' })]))
+  }) : [el('li', { className: 'muted' }, el('span', {}, ...coded('None yet. `/stones` in the group shows how to get them.')))]))
   $('content').hidden = false
 }
 
-const age = () => { if (receivedAt) $('fresh').textContent = `updated ${ago(Date.now() - receivedAt)} ago` }
+const age = () => { if (receivedAt) $('fresh').textContent = `Updated ${span(now() - receivedAt)} ago.` }
+const warn = text => { $('notice').hidden = !text; if ($('notice').textContent !== text) $('notice').textContent = text }
 
 async function refresh() {
   try {
-    const response = await fetch(`/api/player?id=${encodeURIComponent(code)}`, { cache: 'no-store' })
+    const response = await ask(`/api/player?id=${encodeURIComponent(code)}`)
     if (response.status === 404) {
       if (receivedAt) return
-      $('name').textContent = 'Not here yet'
-      $('sub').textContent = 'A new page takes a few seconds. If it stays like this, send /profile to the bot and use the link it gives.'
-      $('fresh').textContent = ''
+      paper($('name'), 'Nobody')
+      $('is').textContent = 'is here yet'
+      $('sub').replaceChildren(...coded('A new page takes a few seconds. If it stays like this, send `/profile` to the bot and use the link it gives you.'))
       return
     }
     if (!response.ok) throw new Error(String(response.status))
     const data = await response.json()
     receivedAt = data.receivedAt
+    warn('')
     render(data.player)
     age()
   } catch {
-    $('fresh').textContent = "can't reach the server, retrying"
+    warn("Can't reach the page server. Trying again.")
   }
 }
 
