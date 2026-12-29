@@ -37,7 +37,7 @@ test('the pot climbs the ladder and banking pays it', () => {
   assert.equal(dice.isOn('g', A), false)
 })
 
-test('a wrong guess leaves only the base, the same number rolls again, and it is once a day', () => {
+test('a wrong guess leaves only the base, the same number loses too, and it is once a day', () => {
   const { coins, dice, clock } = setup([4, 6, 4, 1, 5, 5])
   dice.start('g', A, 'Asha')
   assert.equal(dice.move('g', A, 'h'), LINES.diceRight(6, 1.5, 75, { mult: 2, pot: 100 }))
@@ -47,8 +47,9 @@ test('a wrong guess leaves only the base, the same number rolls again, and it is
   assert.equal(dice.start('g', A, 'Asha'), LINES.diceDone)
   clock.time += DAY
   dice.start('g', A, 'Asha')
-  assert.equal(dice.move('g', A, 'h'), LINES.diceSame(5))
-  assert.equal(dice.start('g', A, 'Asha'), LINES.diceOn)
+  assert.equal(dice.move('g', A, 'h'), LINES.diceSame(5, 50, 200, 50))
+  assert.equal(coins.balance('g', A), 200)
+  assert.equal(dice.start('g', A, 'Asha'), LINES.diceDone)
 })
 
 test('the top of the ladder ends the game, and walking away banks what you had', () => {

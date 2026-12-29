@@ -67,10 +67,10 @@ export function createDice({ coins, mark = () => {}, announce = () => {}, random
       const up = HIGHER.test(said)
       if (!up && !LOWER.test(said)) return null
       const rolled = roll()
-      if (rolled === game.die) { wait(key); return LINES.diceSame(rolled) }
-      if (up !== rolled > game.die) {
-        const lost = potAt(game.round)
-        return LINES.diceBust(rolled, lost, finish(key, DICE_BASE), DICE_BASE)
+      // The same number again loses too. Rolling it again made the top prize far too easy to reach.
+      if (rolled === game.die || up !== rolled > game.die) {
+        const lost = potAt(game.round), total = finish(key, DICE_BASE)
+        return rolled === game.die ? LINES.diceSame(rolled, lost, total, DICE_BASE) : LINES.diceBust(rolled, lost, total, DICE_BASE)
       }
       game.round++, game.die = rolled
       const pot = potAt(game.round)

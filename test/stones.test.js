@@ -101,12 +101,12 @@ test('the games count what they should', async () => {
   coins.add('g', A, 500 - coins.balance('g', A))
   // Wins and losses are counted for /stats and /shame, next to what earns stones.
   const earned = () => marks.splice(0).filter(each => !/ (?:betsWon|betsLost)$/.test(each))
-  await bet('499')
+  await bet('499 up')
   assert.deepEqual(earned(), [])
-  await bet('500')
+  await bet('500 u')
   dice = 99
   coins.add('g', A, 200 - coins.balance('g', A))
-  await bet('all')
+  await bet('all down')
   assert.deepEqual(earned(), ['Asha highRoll', 'Asha broke'])
 })
 test('/stones shows them as a picture, as a list, one by one and ranked', async () => {

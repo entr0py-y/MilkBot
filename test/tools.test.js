@@ -1151,7 +1151,7 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
     assert.equal(sent.at(-1), LINES.giveMax(500, 200))
     await command('@a 5', ['a@lid']).give()
     assert.equal(sent.at(-1), LINES.giveSelf)
-    await command('50').bet()
+    await command('50 up').bet()
     await command().stats()
     assert.equal(sent.at(-1), '*GAME STATS*: Asha\nbets: *0 won, 1 lost*')
     await command().shame()
@@ -1236,7 +1236,7 @@ test('/help finds commands, starts with the most used, and has room for the rest
   assert.match(help(true, 'register'), /`\/register` turns me on/)
   // The menu starts with what people really use, and skips commands about the bot.
   const menu = help(false, '', { counts: { help: 99, ping: 50, flag: 34, bet: 23, daily: 22 } })
-  assert.match(menu, /most used:\n`\/flag` [^\n]*\n`\/bet 50` [^\n]*\n`\/daily` /)
+  assert.match(menu, /most used:\n`\/flag` [^\n]*\n`\/bet 50 up` [^\n]*\n`\/daily` /)
   assert.doesNotMatch(menu.split('\n\n')[0], /\/ping|\/help /)
   assert.equal(menu.split('\n\n')[0].split('\n').length, 8)
   assert.match(help(false, ''), /most used:\n`\/sticker`/)

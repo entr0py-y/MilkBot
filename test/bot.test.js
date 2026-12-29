@@ -1262,16 +1262,16 @@ test('coins: daily, bets and robbing add up', async () => {
   assert.equal(await run('daily'), LINES.daily(120, 2, 320))
   world.time += 2 * DAY
   assert.equal(await run('daily'), LINES.daily(100, 1, 420))
-  await run('bet', '20')
+  await run('bet', '20 up')
   assert.equal(has('a@lid'), 440)
   world.dice = 99
-  assert.equal(await run('bet', 'all'), LINES.betWait(10))
+  assert.equal(await run('bet', 'all up'), LINES.betWait(10))
   world.time += 10_000
-  await run('bet', 'all')
+  await run('bet', 'all up')
   assert.equal(has('a@s.whatsapp.net'), 0)
   assert.equal(await run('bet', '5'), LINES.broke)
   for (const args of ['', '-5', '0', '1.5', 'lots', '1e9']) assert.equal(await run('bet', args, { sender: ['b@lid'] }), LINES.betHow, args)
-  assert.equal(await run('bet', '101', { sender: ['b@lid'] }), LINES.betTooMuch(100))
+  assert.equal(await run('bet', '101 u', { sender: ['b@lid'] }), LINES.betTooMuch(100))
   assert.equal(has('b@lid'), 100)
 
   const c = { sender: ['c@lid'], targets: ['b@s.whatsapp.net'] }
@@ -1367,7 +1367,7 @@ test('games pay at most 200 a day, and only games count', async () => {
   const flag = (id = 'b@lid') => playFlag({ flags, coins, chatId: 'g', sender: [id], name: 'Bo', text: '', now })
   // Betting and the free daily coins are not games.
   await run('daily', '', { sender: ['b@lid'] })
-  await run('bet', '100', { sender: ['b@lid'] })
+  await run('bet', '100 down', { sender: ['b@lid'] })
   assert.equal(has('b@lid'), 300)
   for (let i = 0; i < 6; i++) assert.match(flag(), /\+30 🪙$/)
   const before = has('b@lid')
@@ -1429,9 +1429,29 @@ test('robbing has limits: never more than you have, and not twice in an hour', a
   assert.equal(has('c@lid'), 200)
   // Bets have a ceiling, also for "all".
   world.dice = 99
-  assert.equal(await run('bet', '501', { sender: ['b@lid'] }), LINES.betMax(500))
-  await run('bet', 'all', { sender: ['b@lid'] })
+  assert.equal(await run('bet', '501 up', { sender: ['b@lid'] }), LINES.betMax(500))
+  await run('bet', 'all d', { sender: ['b@lid'] })
   assert.equal(has('b@lid'), 9350)
+})
+test('/bet is up or down: the arrow comes as a sticker, then the result with the new total', async () => {
+  const { run, sent, world, has } = playSetup()
+  assert.equal(await run('bet', '50'), LINES.betSide('50'))
+  assert.equal(await run('bet', 'all'), LINES.betSide('all'))
+  for (const args of ['up', 'u d', '50 60 up', 'down lots']) assert.equal(await run('bet', args), LINES.betHow, args)
+  assert.equal(has('a@lid'), 100)
+  // Called right: it lands on that side.
+  world.dice = 0
+  await run('bet', 'down 40')
+  assert.ok(Buffer.isBuffer(sent[0].sticker) && sent[0].sticker.length > 1000)
+  assert.match(sent[1].text, /^it went \*down\*\. .*40 🪙.*\*140\*/)
+  assert.equal(has('a@lid'), 140)
+  // Called wrong: it lands on the other side, and the stake is gone.
+  world.dice = 99
+  world.time += 10_000
+  await run('bet', '⬆️ 40')
+  assert.ok(sent[0].sticker)
+  assert.match(sent[1].text, /^it went \*down\*\. .*40 🪙.*\*100\*/)
+  assert.equal(has('a@lid'), 100)
 })
 test('someone seen under one id and later under the other keeps one wallet', () => {
   const coins = createCoins(path.join(dir, 'ids.coins'))

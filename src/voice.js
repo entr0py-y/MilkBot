@@ -156,7 +156,7 @@ anime stickers, in weeb mode:
 
   coins: `*🪙 COINS & LEADERBOARDS*
 \`/daily\` free coins every day
-\`/bet 50\` gamble your coins
+\`/bet 50 up\` up or down, double or nothing
 \`/dice\` higher or lower, once a day
 \`/rob @someone\` steal coins, can backfire
 \`/give @someone 50\` send them coins
@@ -312,10 +312,12 @@ show, hero, food, job, animal
 > 15 🪙 for knowing you
 > you get 5 🪙 for everyone who got it wrong`,
   bet: `*🎲 BET*
-\`/bet 50\` or \`/bet all\`
+\`/bet 50 up\` or \`/bet all down\`
 
-> win or lose. you win a bit under half the time
-> max 500, one every 10 seconds`,
+> it goes up or down. call it right, you win
+> what you bet. wrong, you lose it
+> you win a bit under half the time
+> max 500 a bet, one every 10 seconds`,
   dice: `*🎲 DICE*
 \`/dice\` once a day, you start with 50 🪙
 
@@ -325,7 +327,7 @@ show, hero, food, job, animal
 > 30x, 50x, then 100x (5000 🪙) and done
 > text *bank* to take the pot whenever
 > wrong: you only keep the 50
-> the same number again doesn't count
+> the same number again loses too
 > quiet for 3 minutes and i bank it for you`,
   rob: `*🥷 ROB*
 \`/rob @someone\`
@@ -992,14 +994,16 @@ export const LINES = {
   broke: 'you have 0 🪙. `/daily` exists for people like you',
   diceStart: (die, { mult, pot }, base) => `🎲 you rolled *${die}*\n\nwill the next roll be higher or lower? text *h* or *l*\nright: *${mult}x*, ${pot} 🪙. wrong: you leave with ${base} 🪙`,
   diceRight: (die, mult, pot, next) => `🎲 *${die}*, right. *${mult}x*, ${pot} 🪙 so far\n\n*h* or *l* for *${next.mult}x* (${next.pot} 🪙), or *bank* to take ${pot} 🪙 now`,
-  diceSame: die => `🎲 *${die}* again, that one doesn't count. *h* or *l*?`,
+  diceSame: (die, lost, total, base) => `🎲 *${die}* again. same number loses${lost > base ? `, and the ${lost} 🪙 are gone` : ''}. you still get ${base} 🪙, you have *${total}*. back tomorrow`,
   diceBust: (die, lost, total, base) => `🎲 *${die}*. wrong${lost > base ? `, and the ${lost} 🪙 are gone` : ''}. you still get ${base} 🪙, you have *${total}*. back tomorrow`,
   diceBanked: (pot, total) => `🏦 banked ${pot} 🪙. you have *${total}*. back tomorrow`,
   diceTop: (die, mult, pot, total) => `🎲 *${die}*, right again. that's the top, *${mult}x*. +${pot} 🪙, you have *${total}*`,
   diceLeft: (name, pot) => `${name || 'someone'} walked away from the dice, so i banked ${pot} 🪙 for them`,
   diceOn: 'your dice game is still going. *h*, *l* or *bank*',
   diceDone: 'you already rolled today. back tomorrow',
-  betHow: 'bet how much. like `/bet 50` or `/bet all`',
+  betHow: 'bet how much, up or down. like `/bet 50 up` or `/bet all down`',
+  betSide: amount => `up or down? like \`/bet ${amount} up\``,
+  betResult: (side, line) => `it went *${side}*. ${line}`,
   betMax: max => `max bet is ${max}. i'm saving you from yourself`,
   betWait: seconds => `breathe. next bet in ${seconds}s`,
   betTooMuch: have => `you only have *${have}* 🪙. this isn't a bank`,
@@ -1074,7 +1078,7 @@ export const LINES = {
 > 1.5x, 2x, 3x, 5x, 8x, 12x, 20x, 30x, 50x
 > then 100x, that's 5000 coins, and done
 > *bank* whenever you like. wrong: only the 50
-> the same number again doesn't count
+> the same number again loses too
 
 *💣 BOMB*
 > 2 hearts each, the last one left wins

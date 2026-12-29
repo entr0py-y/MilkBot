@@ -4,6 +4,7 @@ import { dayOf } from './activity.js'
 import { pictured } from './board.js'
 import { duration } from './afk.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
+import { arrowSticker } from './arrow.js'
 import { oneOf, tag } from './fun.js'
 import { personOf, PRIZES, ROUNDS, TOOK_PART } from './race.js'
 import { MATH_ROUNDS } from './math.js'
@@ -266,18 +267,27 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (!have) return say(LINES.broke)
       const wait = (coins.get(chatId, me, 'betAt') ?? 0) + BET_EVERY - now()
       if (wait > 0) return say(LINES.betWait(Math.ceil(wait / 1000)))
-      const amount = /^all$/i.test(args) ? Math.min(have, BET_MAX) : /^\d{1,9}$/.test(args) ? Number(args) : 0
+      // "/bet 50 up", "/bet down all" or "/bet u 50": an amount and a way, either way round.
+      const words = String(args ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const sideOf = word => /^(?:u|up|⬆️?|↑)$/u.test(word) ? 'up' : /^(?:d|down|⬇️?|↓)$/u.test(word) ? 'down' : null
+      const side = words.map(sideOf).find(Boolean), rest = words.filter(word => !sideOf(word))
+      const amount = rest.length !== 1 ? 0 : rest[0] === 'all' ? Math.min(have, BET_MAX) : /^\d{1,9}$/.test(rest[0]) ? Number(rest[0]) : 0
       if (!amount) return say(LINES.betHow)
+      if (!side) return say(LINES.betSide(rest[0]))
       if (amount > have) return say(LINES.betTooMuch(have))
       if (amount > BET_MAX) return say(LINES.betMax(BET_MAX))
       coins.set(chatId, me, { betAt: now() })
       // Slightly under half, or everyone would be rich by Friday.
       const won = random(100) < 48
+      const landed = won ? side : side === 'up' ? 'down' : 'up'
       const total = coins.add(chatId, me, won ? amount : -amount)
       if (won && amount === BET_MAX) mark(chatId, me, request.name, 'highRoll')
       if (!total) mark(chatId, me, request.name, 'broke')
       mark(chatId, me, request.name, won ? 'betsWon' : 'betsLost')
-      await say(oneOf(won ? LINES.betWon : LINES.betLost)(amount, total))
+      // The arrow comes first, then the verdict. The coins are already counted, so a sticker that fails changes nothing.
+      const sticker = await arrowSticker(landed).catch(error => { console.error('Could not draw the arrow:', error.message); return null })
+      if (sticker) await send({ sticker })
+      await say(LINES.betResult(landed, oneOf(won ? LINES.betWon : LINES.betLost)(amount, total)))
     }),
 
     rob: inGroup(async ({ idsOf, me }) => {
