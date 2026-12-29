@@ -128,6 +128,7 @@ anime stickers, in weeb mode:
 \`/wanted @someone\` a wanted poster
 \`/marry @someone\` they have to say yes
 \`/profile\` your card, same in every group
+\`/xp\` your rank, and what earned it
 \`/week\` the week here, as a card
 \`/recap\` weekly summary, sundays 8 pm
 \`/paper\` today as a newspaper
@@ -166,6 +167,7 @@ anime stickers, in weeb mode:
 \`/coins\` your balance
 \`/shop\` new looks for your /profile
 \`/lb coins\` richest, from every group
+\`/lb xp\` highest ranks
 \`/lb hangman\` top winners of one game
 \`/stats @someone\` games won and lost
 > every board: \`/help lb\``,
@@ -390,7 +392,7 @@ const HELP_ALIASES = {
   full: 'all'
 }
 /** Short and other names for a command, so "/help s" finds /sticker. */
-const COMMAND_ALIASES = { s: 'sticker', m: 'song', d: 'download', p: 'profile', tts: 'say', dl: 'download', music: 'song', summary: 'tldr', summarize: 'tldr', del: 'delete', lang: 'language', missed: 'catchup', football: 'score', photobooth: 'strip', news: 'paper', newspaper: 'paper' }
+const COMMAND_ALIASES = { rank: 'xp', exp: 'xp', level: 'xp', s: 'sticker', m: 'song', d: 'download', p: 'profile', tts: 'say', dl: 'download', music: 'song', summary: 'tldr', summarize: 'tldr', del: 'delete', lang: 'language', missed: 'catchup', football: 'score', photobooth: 'strip', news: 'paper', newspaper: 'paper' }
 /** What people usually want, until the bot has counted what they really use. */
 const USUAL = ['sticker', 'song', 'download', 'flag', 'daily', 'profile']
 /** Not worth a spot among the most used: they are about the bot, not for fun. */
@@ -717,7 +719,7 @@ export const LINES = {
   raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (daily max reached)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
-  lbHow: '*🏆 LEADERBOARDS*\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
+  lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
   lbUnknown: word => `no leaderboard for "${word}". try \`/lb coins\`, \`/lb stones\`, \`/lb wins\` or a game like \`/lb hangman\``,
   lbTitle: title => `*🏆 ${title.toUpperCase()}*`,
   lbNobody: game => `nobody has won ${game} yet`,
@@ -1302,6 +1304,19 @@ export const LINES = {
   beadsHow: most => `what should they say. like \`/shop 9 milk\`, up to ${most} letters or numbers`,
   beadsNo: "not putting that on a necklace. you keep your coins",
   beadsUnsure: "couldn't check that word right now. try again in a bit, you keep your coins",
+  xpShort: ({ total, rank }) => `${rank.emoji} *${rank.name}* · ${total.toLocaleString('en-US')} xp${rank.next ? ` · ${(rank.next.at - total).toLocaleString('en-US')} to ${rank.next.emoji}` : ''}`,
+  xp: (who, { total, parts, rank, place, people }) => {
+    const count = number => number.toLocaleString('en-US'), { next } = rank
+    const filled = next ? Math.floor((total - rank.at) / (next.at - rank.at) * 10) : 10
+    return [
+      `*${rank.emoji} ${rank.name.toUpperCase()}*`,
+      `${who}, ${count(total)} xp${place ? `, #${count(place)} of ${count(people)}` : ''}`,
+      `${'▓'.repeat(filled)}${'░'.repeat(10 - filled)}${next ? ` ${count(next.at - total)} to ${next.emoji} ${next.name}` : ' the top'}`,
+      ...(parts.length ? ['', '*your bot usage so far*', ...parts.map(part => `${part.emoji} ${part.label}: ${count(part.count)} · +${count(part.xp)}`)] : []),
+      '> all ranks: `/xp ranks`'
+    ].join('\n')
+  },
+  xpRanks: ranks => ['*🪜 RANKS*', ...ranks.map(({ emoji, name, at }) => `${emoji} ${name}: ${at.toLocaleString('en-US')} xp`), '> chat, play and use commands to climb'].join('\n'),
   profileLine: ({ messages, coins, rank, people, cards, stones }) =>
     rank === 1 && people > 2 ? 'richest one of all. be nice to them.'
       : messages === 0 ? "hasn't said a word all week."

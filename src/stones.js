@@ -66,7 +66,7 @@ export const STONES = [
 ]
 const LAST = STONES.at(-1)
 /** Counted so often that it's only written down now and then. */
-const FREQUENT = new Set(['messages', 'night'])
+const FREQUENT = new Set(['messages', 'night', 'commands'])
 
 export const findStone = text => {
   const wanted = text.toLowerCase().replace(/\bstones?\b/g, '').replace(/[^a-z]/g, '')
@@ -124,6 +124,8 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
 
   return {
     check,
+    /** Everyone the bot has counted anything about, with how many stones they have. */
+    everyone: () => players.map(({ name, ids, counts, have }) => ({ name: name || 'someone', ids, counts, owned: Object.keys(have).length })),
     /** Everything counted about someone so far. */
     countsOf: ids => ({ ...playerOf(ids)?.counts }),
     /** Counts something that just happened. */

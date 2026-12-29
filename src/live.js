@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { nextDraw } from './lottery.js'
 import { GAME_TITLES } from './play.js'
+import { rankOf, xpBoard } from './xp.js'
 
-/** What is worth telling the page about right away. The clock, memory, battery and message counts drift all the time, so they wait for the next regular one. */
-const changesOf = ({ at, bot: { memoryMb, battery, startedAt, ...bot } = {}, boards: { messages, ...boards } = {}, ...rest } = {}) => JSON.stringify({ bot, boards, ...rest })
+/** What is worth telling the page about right away. The clock, memory, battery, message counts and XP drift all the time, so they wait for the next regular one. */
+const changesOf = ({ at, bot: { memoryMb, battery, startedAt, ...bot } = {}, boards: { messages, xp, ...boards } = {}, ...rest } = {}) => JSON.stringify({ bot, boards, ...rest })
 
 /**
  * Sends a snapshot of the bot to its live page: within a few seconds of something changing, and once a minute anyway, so the page knows it's there and
@@ -83,6 +84,7 @@ export function snapshotOf({ bot, stones, people, coins, usage, poke, lottery, t
     totals: { users: all.users, commands: all.commands, today: all.today, sent: all.sent, chats: all.chats, stickers: all.stickers, songs: all.songs, coins: money.coins, claims: played.claims, since: all.since },
     commands: Object.entries(usage.counts()).sort(([, a], [, b]) => b - a).slice(0, 12).map(([name, count]) => ({ name, count })),
     boards: {
+      xp: boardOf(stones.everyone ? xpBoard({ stones, poke }).map(({ name, ids, total }) => ({ name, ids, count: total, badge: rankOf(total).emoji, rank: rankOf(total).name })) : [], named),
       coins: boardOf(coins.ranking(10).map(({ ids, coins: count }) => ({ ids, count })), named),
       stones: boardOf(stones.ranking(null), named),
       wins: boardOf(stones.winsRanking(null, 10).map(({ name, ids, total }) => ({ name, ids, count: total })), named),

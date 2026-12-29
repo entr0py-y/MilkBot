@@ -1,6 +1,7 @@
 import path from 'node:path'
 import sharp from 'sharp'
 import { openFont, shape } from './caption.js'
+import { createEmoji } from './emoji.js'
 import { paths, plain, shapeAll, widthOf } from './lettering.js'
 import { gemOf, mix } from './stoneart.js'
 
@@ -38,6 +39,7 @@ export const loadFonts = () => (fonts ??= {
 })
 export const inAnyFont = text => loadFonts().bold.map(font => shapeAll(text, font)).find(Boolean) ?? null
 
+const loadEmoji = createEmoji()
 const PAD = 0.24, SPACE = 0.1, TALL = 1.3
 /** Words side by side on as many lines as they need, as scraps with some paper around each. */
 function lay(words, size) {
@@ -171,20 +173,27 @@ ${date ? paths(date, 115, height / 2 + 40, 26, SOFT) : ''}
  * the shop, and `spouse` is who they are married to, as { name, avatar }.
  * All text is drawn as shapes, because on Android the image library has no fonts and would leave it out.
  */
-export async function renderProfileCard({ name = '', line = '', coins = 100, coinRank = null, cards = 0, stones = 0, totalStones = 36, messages = 0, caught = 0, stamps = null, avatar = null, spouse = null, cloth = 'pink', tape: colour = 'blue', beads = 'MILK' }) {
+export async function renderProfileCard({ name = '', line = '', coins = 100, coinRank = null, cards = 0, stones = 0, totalStones = 36, messages = 0, caught = 0, xp = null, stamps = null, avatar = null, spouse = null, cloth = 'pink', tape: colour = 'blue', beads = 'MILK' }) {
   const { bold: [bold], text } = loadFonts()
   const count = number => number.toLocaleString('en-US')
-  const rows = [
+  // The rank's emoji is a drawing, the fonts have none. Without it the name of the rank still says it.
+  const badge = xp && await loadEmoji([xp.emoji]).then(drawings => drawings.get(xp.emoji), () => null)
+  const list = [
+    ...(xp ? [[`xp, ${xp.rank}`, count(xp.total), badge]] : []),
     [coinRank ? `coins, #${count(coinRank)} overall` : 'coins', count(coins)],
     ['messages this week', count(messages)],
     ['hero cards', count(cards)],
     [`stones, of ${totalStones}`, count(stones)],
     ['pokemon caught', count(caught)]
-  ].map(([label, value], index) => {
-    // With stamps under the list, the rows sit closer together.
-    const y = stamps ? 880 + index * 74 : 918 + index * 98, number = [shape(value, bold)]
+  ]
+  // With stamps under the list, the rows sit closer together. One more row makes them a bit smaller.
+  const tight = list.length > 5, top = stamps ? (tight ? 866 : 880) : 918, step = stamps ? (tight ? 64 : 74) : (tight ? 82 : 98)
+  const [labelSize, numberSize, down] = tight && stamps ? [34, 50, 48] : [38, 58, 63]
+  const rows = list.map(([label, value, drawing], index) => {
+    const y = top + index * step, number = [shape(value, bold)], name = shapeAll(label, text)
+    const emoji = drawing ? `<g transform="translate(${(EDGE + widthOf(name, labelSize) + 14).toFixed(1)} ${y + down - labelSize + 2}) scale(${(labelSize * 1.1 / 36).toFixed(3)})">${drawing}</g>` : ''
     return `${index ? `<rect x="${EDGE}" y="${y - 1}" width="${WIDTH - 2 * EDGE}" height="2" fill="${INK}" fill-opacity="0.15"/>` : ''}
-${paths(shapeAll(label, text), EDGE, y + 63, 38, SOFT)}${paths(number, WIDTH - EDGE - widthOf(number, 58), y + 70, 58, INK)}`
+${paths(name, EDGE, y + down, labelSize, SOFT)}${emoji}${paths(number, WIDTH - EDGE - widthOf(number, numberSize), y + down + 7, numberSize, INK)}`
   }).join('\n')
 
   // Something that was sold once and is gone since then shouldn't cost anyone their card.

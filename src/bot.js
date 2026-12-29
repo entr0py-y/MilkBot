@@ -78,7 +78,10 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
     const command = prompt.toLowerCase()
     if (command === 'help' || isHelpTopic(/^help (\S+)$/.exec(command)?.[1]) || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) {
       const topic = request.command?.name === 'help' ? request.command.args : command.replace(/^help\s*/i, '')
-      if (request.command && request.allowed !== false) usage?.ran('help', request.sender)
+      if (request.command && request.allowed !== false) {
+        usage?.ran('help', request.sender)
+        if (request.sender?.length) stones?.mark?.(chatId, request.sender, request.name, 'commands')
+      }
       const text = help(isOwner, topic, { counts: usage?.counts?.() })
       // A game's rules also come as a picture, with the same words below it.
       if (isGamePage(topic)) {

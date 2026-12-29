@@ -141,9 +141,9 @@ const $ = id => document.getElementById(id)
 // The bot says hello at least once a minute, so two missed ones mean it's gone.
 const STALE_MS = 150_000
 const BOARDS = [
-  ['coins', 'Coins', 'coin'], ['stones', 'Stones', 'stone'], ['wins', 'Wins', 'win'], ['messages', 'Messages', 'message'], ['poke', 'Poke', 'badge'], ['games', 'Games', 'win']
+  ['xp', 'XP', 'xp'], ['coins', 'Coins', 'coin'], ['stones', 'Stones', 'stone'], ['wins', 'Wins', 'win'], ['messages', 'Messages', 'message'], ['poke', 'Poke', 'badge'], ['games', 'Games', 'win']
 ]
-let data = null, board = 'coins', game = '', failures = 0
+let data = null, board = 'xp', game = '', failures = 0
 
 const n = value => Number(value ?? 0).toLocaleString('en-US')
 const plural = (count, unit) => `${unit}${count === 1 ? '' : 's'}`
@@ -189,7 +189,10 @@ function renderStats() {
 
 function renderTabs() {
   const tabs = $('tabs')
-  tabs.replaceChildren(...BOARDS.map(([key, label], index) => {
+  // A bot that hasn't been updated yet sends no XP, so there's no tab for it.
+  const shown = BOARDS.filter(([key]) => key !== 'xp' || data.boards?.xp)
+  if (!shown.some(([key]) => key === board)) board = shown[0][0]
+  tabs.replaceChildren(...shown.map(([key, label], index) => {
     const button = el('button', { type: 'button', role: 'tab', id: `tab-${key}`, textContent: label, tabIndex: key === board ? 0 : -1 })
     button.setAttribute('aria-selected', String(key === board))
     button.setAttribute('aria-controls', 'panel')
@@ -197,7 +200,7 @@ function renderTabs() {
     button.onkeydown = event => {
       const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
       if (!step) return
-      const next = BOARDS[(index + step + BOARDS.length) % BOARDS.length][0]
+      const next = shown[(index + step + shown.length) % shown.length][0]
       choose(next); $(`tab-${next}`).focus()
     }
     return button
@@ -227,8 +230,8 @@ function renderBoard() {
   if (!rows.length) return $('board').replaceChildren(el('li', { className: 'empty', textContent: 'Nobody here yet. Play something.' }))
   $('board').replaceChildren(...rows.map((row, index) => el('li', {},
     el('span', { className: 'rank', textContent: String(index + 1).padStart(2, '0') }),
-    el('span', { className: 'who' }, row.name, board === 'poke' ? el('small', { textContent: `${n(row.caught)} caught · best lv ${row.level}` }) : null),
-    el('span', { className: 'count' }, n(row.count), el('small', { textContent: plural(row.count, unit) }))
+    el('span', { className: 'who' }, row.badge ? `${row.badge} ${row.name}` : row.name, board === 'poke' ? el('small', { textContent: `${n(row.caught)} caught · best lv ${row.level}` }) : row.rank ? el('small', { textContent: row.rank }) : null),
+    el('span', { className: 'count' }, n(row.count), el('small', { textContent: unit === 'xp' ? unit : plural(row.count, unit) }))
   )))
 }
 
