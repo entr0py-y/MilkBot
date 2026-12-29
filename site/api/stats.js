@@ -5,7 +5,9 @@ export default async function handler(request, response) {
   try {
     const snapshot = await load()
     response.setHeader('cache-control', 'public, s-maxage=3')
-    return response.status(200).json(snapshot ?? { empty: true })
+    // People's own pages are only for whoever has their link, so they never go out here.
+    const { players, ...open } = snapshot ?? { empty: true }
+    return response.status(200).json(open)
   } catch (error) {
     response.setHeader('cache-control', 'no-store')
     return response.status(503).json({ error: 'store unavailable' })

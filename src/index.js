@@ -170,7 +170,10 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+  // Where someone's own page is. Only with a live page to send it to.
+  pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
+})
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -772,7 +775,7 @@ const liveBot = () => ({
   memoryMb: Math.round(process.memoryUsage().rss / 1e6), battery: batteryLevel(), groups: state.groups().length,
   lastReplyAt: Math.max(0, ...talkedAt.values()), limited: limitedUntil() > Date.now()
 })
-const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: liveBot(), stones, people, coins, usage, poke, lottery, trouble }) })
+const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: liveBot(), stones, people, coins, usage, poke, lottery, trouble, activity, cards }) })
 live.start()
 
 async function goodbye(code = 143) {

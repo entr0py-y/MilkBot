@@ -140,7 +140,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, usage, waits, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, usage, waits, pageLink, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -612,7 +612,8 @@ export async function runCommand({ command: { name, word = name, args }, request
         xp: xp && { total: xp.total, rank: xp.rank.name, emoji: xp.rank.emoji },
         spouse: spouse && { name: (idsOf(spouse.ids[0]) && activity.nameOf?.(chatId, spouse.ids)) || spouse.name || 'someone', avatar: theirs }, ...people.lookOf(whoIds)
       })
-      await send({ image, caption: [`${tag(targetId)}'s profile`, xp && LINES.xpShort(xp)].filter(Boolean).join('\n'), mentions: [targetId] })
+      const page = pageLink && stones?.pageOf ? LINES.profilePage(pageLink(stones.pageOf(whoIds, name))) : null
+      await send({ image, caption: [`${tag(targetId)}'s profile`, xp && LINES.xpShort(xp), page].filter(Boolean).join('\n'), mentions: [targetId] })
     },
     /** Someone on a wanted poster. The reward is what they have, and no coins move. */
     async wanted() {

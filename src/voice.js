@@ -1304,6 +1304,7 @@ export const LINES = {
   beadsHow: most => `what should they say. like \`/shop 9 milk\`, up to ${most} letters or numbers`,
   beadsNo: "not putting that on a necklace. you keep your coins",
   beadsUnsure: "couldn't check that word right now. try again in a bit, you keep your coins",
+  profilePage: link => `🔗 ${link}`,
   xpShort: ({ total, rank }) => `${rank.emoji} *${rank.name}* · ${total.toLocaleString('en-US')} xp${rank.next ? ` · ${(rank.next.at - total).toLocaleString('en-US')} to ${rank.next.emoji}` : ''}`,
   xp: (who, { total, parts, rank, place, people }) => {
     const count = number => number.toLocaleString('en-US'), { next } = rank

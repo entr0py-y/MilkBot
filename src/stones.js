@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { findPerson, openForEveryone } from './store.js'
 
 /**
@@ -77,6 +78,7 @@ export const findStone = text => {
 function merge(player, other) {
   for (const [what, amount] of Object.entries(other.counts)) player.counts[what] = (player.counts[what] ?? 0) + amount
   Object.assign(player, { name: player.name || other.name, have: { ...other.have, ...player.have } })
+  if (other.page) player.page ??= other.page
 }
 
 /** The counts that mean a game was won, and what that game is called. */
@@ -124,6 +126,14 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
 
   return {
     check,
+    /** The code in the address of someone's page on the web, made the first time it's asked for. It can't be guessed and says nothing about them. */
+    pageOf(ids, name) {
+      const player = open(ids, name)
+      if (!player.page) { player.page = randomBytes(9).toString('base64url'); store.save() }
+      return player.page
+    },
+    /** Everyone who has a page. */
+    paged: () => players.filter(({ page }) => page).map(({ page, ids, name }) => ({ page, ids, name })),
     /** Everyone the bot has counted anything about, with how many stones they have. */
     everyone: () => players.map(({ name, ids, counts, have }) => ({ name: name || 'someone', ids, counts, owned: Object.keys(have).length })),
     /** Everything counted about someone so far. */

@@ -285,8 +285,9 @@ test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () =
       people: createPeople({ store: { data: {}, save() {} } }),
       coins: { balance: (_c, ids) => ids.includes('b@lid') ? 550 : 100, standing: () => ({ rank: 1, people: 2 }) },
       cards: { everywhere: () => [{ n: 1 }, { n: 2 }, { n: 3 }], isUnnamed: () => false, isSpoiled: () => false },
-      stones: { of: () => [{ has: true }, { has: true }, { has: false }] },
-      poke: { progress: () => ({ badges: 1, dex: 12 }) }
+      stones: { of: () => [{ has: true }, { has: true }, { has: false }], pageOf: ids => `page-of-${ids[0]}` },
+      poke: { progress: () => ({ badges: 1, dex: 12 }) },
+      pageLink: code => `https://milk.example/p/${code}`
     })
     const run = async (prompt, over = {}) => {
       sent.length = 0
@@ -341,7 +342,7 @@ test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () =
     const meta = await sharp(prof.image).metadata()
     assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 1080, 1920])
     assert.ok(prof.image.length < 400_000)
-    assert.equal(prof.caption, "@b's profile")
+    assert.equal(prof.caption, "@b's profile\n🔗 https://milk.example/p/page-of-b@lid")
     assert.deepEqual(prof.mentions, ['b@lid'])
   } finally {
     rmSync(dir, { recursive: true, force: true })

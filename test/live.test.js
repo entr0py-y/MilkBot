@@ -3,9 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
-import { batteryLevel, boardOf, createLive, snapshotOf } from '../src/live.js'
+import { createCoins } from '../src/coins.js'
+import { batteryLevel, boardOf, createLive, pagesOf, snapshotOf } from '../src/live.js'
+import { createStones } from '../src/stones.js'
+import { openStore } from '../src/store.js'
 import { nextDraw } from '../src/lottery.js'
+import { rankOf } from '../src/xp.js'
 
+const rankName = xp => rankOf(xp).name
 const dir = mkdtempSync(path.join(tmpdir(), 'live-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -87,4 +92,32 @@ test('a change goes out right away, drift waits for the minute, and failures bac
   time += 120_000
   assert.equal(await live.tick(), false)
   assert.equal(sent.at(-1).stopped, true)
+})
+
+test('only people who got a link have a page, and it has no ids in it', () => {
+  const stones = createStones({ store: openStore(path.join(dir, 'pages-stones.json')) }), coins = createCoins(path.join(dir, 'pages-coins.json'))
+  stones.mark('g@g.us', ['91@s.whatsapp.net'], 'Asha', 'messages', 300)
+  stones.mark('g@g.us', ['b@lid'], 'Ben', 'messages', 90)
+  const code = stones.pageOf(['91@s.whatsapp.net'], 'Asha')
+  assert.match(code, /^[\w-]{12}$/)
+  assert.equal(stones.pageOf(['91@s.whatsapp.net']), code)
+  const pages = pagesOf({ stones, coins })
+  assert.deepEqual(Object.keys(pages), [code])
+  assert.deepEqual([pages[code].name, pages[code].xp >= 300, pages[code].place, pages[code].rank.name], ['Asha', true, 1, rankName(pages[code].xp)])
+  assert.doesNotMatch(JSON.stringify(pages), /@|91/)
+})
+
+test('the page server lists nobody, and gives one page only for its code', async t => {
+  const stored = { at: 1, receivedAt: 2, boards: {}, players: { abcdefghijkl: { name: 'Asha' }, mnopqrstuvwx: { name: 'Ben' } } }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: JSON.stringify(stored) }))
+  const call = async (handler, query = {}) => {
+    const out = {}
+    const response = { setHeader() {}, status(code) { out.code = code; return this }, json(body) { out.body = body; return this } }
+    await handler({ query }, response)
+    return out
+  }
+  const { default: stats } = await import('../site/api/stats.js'), { default: player } = await import('../site/api/player.js')
+  assert.deepEqual((await call(stats)).body, { at: 1, receivedAt: 2, boards: {} })
+  assert.deepEqual((await call(player, { id: 'abcdefghijkl' })).body, { player: { name: 'Asha' }, receivedAt: 2 })
+  for (const id of ['', 'zzzzzzzzzzzz', '__proto__', 'constructor', 'abc']) assert.equal((await call(player, { id })).code, 404, id)
 })

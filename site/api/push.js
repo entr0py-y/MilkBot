@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { save } from './_store.js'
 
-const MAX_BYTES = 256_000
+const MAX_BYTES = 900_000
 const same = (given, wanted) => {
   const a = Buffer.from(given), b = Buffer.from(wanted)
   return a.length === b.length && timingSafeEqual(a, b)
