@@ -502,7 +502,7 @@ ${catalogue(choices)}`,
     },
 
     /** Runs one turn. `runTool(name, args)` performs an action and returns a short result. */
-    async chat({ chatId, language, weeb, moods, isGroup, aboutItself, text, media, runTool }) {
+    async chat({ chatId, language, weeb, moods, isGroup, aboutItself, howTo = false, text, media, runTool }) {
       const keepEnglish = language === 'english' && !namesLanguage(text)
       // It copies the language of its own earlier lines, so in an English chat the Hinglish ones are left out.
       const history = (histories.get(chatId) ?? []).filter(turn => !keepEnglish || !isHinglish(spoken(turn)))
@@ -516,7 +516,7 @@ ${catalogue(choices)}`,
         const interaction = await askModel({
           // Chats are not kept on Google's side for later retrieval, so the history is sent each time.
           store: false,
-          system_instruction: systemPrompt(language, { weeb: Boolean(weeb?.length), moods, isGroup, aboutItself, notes: notes.get(chatId) }),
+          system_instruction: systemPrompt(language, { weeb: Boolean(weeb?.length), moods, isGroup, aboutItself, howTo, notes: notes.get(chatId) }),
           input: [...history.flat(), ...turn],
           tools: weeb?.length ? [...tools, weebTool(weeb)] : tools,
           generation_config: { thinking_level: 'low' }

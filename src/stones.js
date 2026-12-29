@@ -95,8 +95,8 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
 
   const playerOf = ids => findPerson(players, ids, merge)
   for (const { ids } of [...players]) playerOf(ids)
-  /** Only the people of one group, so nobody sees names from another one. */
-  const among = people => players.filter(({ ids }) => people.some(each => each.some(id => ids.includes(id))))
+  /** Only the people of one group, so nobody sees names from another one. Without a group it's everyone, for the global boards. */
+  const among = people => people ? players.filter(({ ids }) => people.some(each => each.some(id => ids.includes(id)))) : players
   function open(ids, name) {
     let player = playerOf(ids)
     if (!player) players.push(player = { ids: [], name: '', counts: {}, have: {} })
@@ -148,7 +148,14 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
       return have.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at).slice(0, count)
         .map(({ name, day }) => ({ ...STONES.find(stone => stone.name === name), index: STONES.findIndex(stone => stone.name === name), day })).filter(({ kind }) => kind)
     },
-    /** Who won one game most often, among the people of one group. */
+    /** The name someone was last seen with, or nothing. */
+    nameOf: ids => playerOf(ids)?.name ?? '',
+    /** Who has the most of something that's counted, like messages, among everyone. */
+    countRanking(what, limit = 10) {
+      return players.map(({ name, ids, counts }) => ({ name: name || 'someone', ids, count: counts[what] ?? 0 }))
+        .filter(({ count }) => count).sort((a, b) => b.count - a.count).slice(0, limit)
+    },
+    /** Who won one game most often, among the people of one group, or among everyone without one. */
     gameRanking(people, game, limit = 10) {
       const counted = Object.keys(WINS).find(what => WINS[what] === game)
       return among(people).map(({ name, ids, counts }) => ({ name: name || 'someone', ids, count: counts[counted] ?? 0 }))

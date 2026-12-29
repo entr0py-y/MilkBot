@@ -15,7 +15,7 @@ import { pokeCommands } from './poke.js'
 import { birthdayCommands } from './birthday.js'
 import { pictured, renderStrip, STRIP } from './board.js'
 import { marryCommands } from './marry.js'
-import { playCommands, personOf, runningGame } from './play.js'
+import { GAME_TITLES, playCommands, personOf, runningGame } from './play.js'
 import { shopCommands } from './shop.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { isAudioDocument, toModelImage, toOpus, toPicture } from './media.js'
@@ -39,6 +39,8 @@ export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote',
 export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 /** Commands that can take a while, mostly waiting on another website. */
 /** What people type after /lb, and the board it means. */
+/** How many people a global board shows. */
+const GLOBAL_TOP = 10
 const LEADERBOARDS = Object.fromEntries(Object.entries({
   stonesTop: 'achievements achievement achievments stones stone stamps stamp badges', rich: 'coins coin money cash rich richest balance',
   wins: 'wins win games game all', top: 'messages message yap yappers yapper chat talk',
@@ -678,14 +680,25 @@ export async function runCommand({ command: { name, word = name, args }, request
     await sendAudio(await fetchSound(found), 60)
   }
 
-  /** One leaderboard for whatever was asked: stones, coins, messages, all wins, or the wins of one game. */
+  /** One leaderboard for whatever was asked: stones, coins, messages, all wins, or the wins of one game. Everyone in every group is on it. */
   commands.lb = async () => {
-    if (!chat.isGroup) return say(LINES.groupsOnly)
     const word = args.toLowerCase().replace(/@\S+/g, '').replace(/[^a-z ]/g, '').trim().replace(/\s+/g, ' ')
     if (!word) return say(LINES.lbHow)
     const board = LEADERBOARDS[word]
     if (!board) return say(LINES.lbUnknown(word.slice(0, 30)))
-    return board.startsWith('game:') ? commands.gameTop(board.slice(5)) : commands[board]()
+    const game = board.startsWith('game:') ? board.slice(5) : '', named = ids => stones?.nameOf?.(ids) || people?.nameOf?.(ids) || 'someone'
+    const [title, unit, rows] = game ? [`${GAME_TITLES[game]} winners`, 'win', stones?.gameRanking?.(null, game, GLOBAL_TOP) ?? []]
+      : board === 'rich' ? ['richest', 'coin', coins.ranking(GLOBAL_TOP).map(({ ids, coins: count }) => ({ ids, name: named(ids), count }))]
+      : board === 'stonesTop' ? ['most stones', 'stone', (stones?.ranking?.(null) ?? []).slice(0, GLOBAL_TOP)]
+      : board === 'wins' ? ['all game winners', 'win', (stones?.winsRanking?.(null, GLOBAL_TOP) ?? []).map(entry => ({ ...entry, count: entry.total }))]
+      : ['biggest yappers', 'message', stones?.countRanking?.('messages', GLOBAL_TOP) ?? []]
+    if (!rows.length) return say(game ? LINES.lbNobody(GAME_TITLES[game]) : LINES.lbEmpty)
+    const lines = rows.map(({ name: who, count }, at) => `${['🥇', '🥈', '🥉'][at] ?? `${at + 1}.`} ${who || 'someone'} *${count.toLocaleString('en-US')}*`)
+    // Someone's photo only goes on the picture in a chat they're in.
+    const members = chat.isGroup ? (await chat.group()).people ?? [] : [sender], isHere = members.some(ids => ids.some(id => rows[0].ids.includes(id)))
+    await send(await pictured({ text: [LINES.lbTitle(title), ...lines, LINES.lbEveryone].join('\n') }, chat.draw, {
+      title, ids: isHere ? rows[0].ids : [], rows: rows.map(({ name: who, count }) => ({ name: who || 'someone', value: count, note: count === 1 ? unit : `${unit}s` }))
+    }))
   }
 
   return commands[name]()

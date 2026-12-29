@@ -18,7 +18,8 @@ import { asksAboutIt, claimsHuman, givesAway } from './secrets.js'
 import { readStickerRequest } from './shortcut.js'
 import { downloadSound, searchSounds } from './sounds.js'
 import { previewOf } from './youtube.js'
-import { help, isHelpTopic, LINES, systemPrompt } from './voice.js'
+import { asksHowTo, help, isGamePage, isHelpTopic, LINES, systemPrompt } from './voice.js'
+import { drawRules } from './rulecard.js'
 import { createWeebStickers } from './weeb.js'
 import { fetchAnimeGif } from './anime.js'
 
@@ -35,7 +36,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, dice = null, usage = null, waits = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), whoSaid = createWhoSaid(), act = null, wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, dice = null, usage = null, waits = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -78,7 +79,13 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     if (command === 'help' || isHelpTopic(/^help (\S+)$/.exec(command)?.[1]) || request.command?.name === 'help' || (!command && !attachments.length && !quotedText)) {
       const topic = request.command?.name === 'help' ? request.command.args : command.replace(/^help\s*/i, '')
       if (request.command && request.allowed !== false) usage?.ran('help', request.sender)
-      return send({ text: help(isOwner, topic) })
+      const text = help(isOwner, topic, { counts: usage?.counts?.() })
+      // A game's rules also come as a picture, with the same words below it.
+      if (isGamePage(topic)) {
+        const image = await rulesPicture(text).catch(error => { console.error('Could not draw the rules:', error.message); return null })
+        if (image) return send({ image, caption: text })
+      }
+      return send({ text })
     }
     if (isOwner && (command === 'everyone on' || command === 'everyone off')) {
       if (chat && !chat.isGroup) return send({ text: LINES.groupsOnly })
@@ -370,7 +377,7 @@ export function createBot({ gemini, state, search = searchSounds, fetchSound = d
     ].filter(Boolean).join('\n')
 
     let reply = await chatWithAi({
-      chatId, language, weeb: choices, moods, isGroup: Boolean(chat?.isGroup), aboutItself: asksAboutIt(prompt), text, media,
+      chatId, language, weeb: choices, moods, isGroup: Boolean(chat?.isGroup), aboutItself: asksAboutIt(prompt), howTo: asksHowTo(prompt), text, media,
       runTool: (name, args) => {
         if (!Object.hasOwn(actions, name)) throw new Error(`Unknown tool ${name}`)
         return actions[name](args)

@@ -70,6 +70,8 @@ export function createUsage({ store = openStore(path.join(DATA_DIR, 'usage.json'
       if (content.sticker) data.stickers += 1
       changed = true
     },
+    /** How often each command ran. */
+    counts: () => ({ ...data.commands }),
     /** Everything together. `others` are the ids of people known to have used the bot before this was counted. */
     totals(others = []) {
       const commands = Object.entries(data.commands).sort(([, a], [, b]) => b - a)

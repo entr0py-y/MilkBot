@@ -343,20 +343,6 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       await send(await pictured({ text: `${sign} ${oneOf(LINES.boos)(tag(id), thrown)}`, mentions: [id] }, chat.draw, { kind: 'shame', ids: [id], names: [person], seed: them.join(), thrown }))
     }),
 
-    /** Who won one game most often here. */
-    gameTop: game => inGroup(async ({ group }) => {
-      const board = stones?.gameRanking?.(group.people, game, 10) ?? []
-      const title = GAME_TITLES[game] ?? game
-      if (!board.length) return say(LINES.lbNobody(title))
-      const mentions = []
-      const show = ({ ids, name }) => name || (mentions.push(ids[0]), tag(ids[0]))
-      const rows = board.map((entry, at) => `${['🥇', '🥈', '🥉'][at] ?? `${at + 1}.`} ${show(entry)} *${entry.count}*`)
-      await send(await pictured({ text: [LINES.lbTitle(title), ...rows].join('\n'), mentions }, chat.draw, {
-        title: `${title} winners`, ids: board[0].ids,
-        rows: board.map(({ name, ids, count }) => ({ name: name || nameOf(ids), value: count, note: count === 1 ? 'win' : 'wins' }))
-      }))
-    })(),
-
     rich: inGroup(async ({ group }) => {
       const mentions = []
       const show = ids => activity.nameOf(chatId, ids) || (mentions.push(ids[0]), tag(ids[0]))

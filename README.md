@@ -12,7 +12,7 @@ Tag the bot in a registered group or message it in DM to chat, build and compres
 | **PDF & Image Tools** | Pure-JS photo-to-PDF generator (`/pdf`), lossless filename editor (`/rename`), embedded-JPEG PDF compressor with `xref` rebuilding (`/compress`), byte-budget image resizer (`/resize 200kb`, `800x600`), OCR (`/ocr`), QR generate/read (`/qr`, `/readqr`), and voice-note transcription (`/transcribe`). |
 | **Media & Stickers** | Photo/GIF/video → WebP stickers with optional captions & audio (`/sticker`), sticker → image (`/image`), link downloads (`/download`), video → audio (`/audio`), meme sounds (`/sound`), text to voice note (`/say`), sending a message or file to another device (`/copify`), repacked stickers (`/steal`), and 12 anime reaction GIFs (`/hug`, `/slap`, `/kick`, ... in weeb mode). |
 | **Songs** | `/song` downloads the whole song as a 320 kbps MP3, `/flac` sends a verified FLAC from NetEase and falls back to YouTube's MP3, and `/sound` keeps giving 10-second clips and meme effects. |
-| **Games & Economy** | One game at a time per group (`/cancel` ends it): `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest` and `/math` (races people join with a reaction), `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 53 achievements (`/stones`, the newest 3 as stamps on `/profile`), leaderboards (`/lb coins`, `/lb stones`, `/lb messages`, `/lb wins`, or one game like `/lb hangman`), and shortcuts `/s` sticker, `/m` song, `/d` download, `/p` profile, and per-group play coins (`/daily`, `/bet`, `/dice` higher-or-lower once a day, `/rob`, `/rich`). |
+| **Games & Economy** | One game at a time per group (`/cancel` ends it): `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest` and `/math` (races people join with a reaction), `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/poke` (Gen-3-style RPG backed by PokéAPI), hero card drops & decks (`/card`, `/pack`, `/claim`), 53 achievements (`/stones`, the newest 3 as stamps on `/profile`), global leaderboards across every group (`/lb coins`, `/lb stones`, `/lb messages`, `/lb wins`, or one game like `/lb hangman`), and shortcuts `/s` sticker, `/m` song, `/d` download, `/p` profile, and per-group play coins (`/daily`, `/bet`, `/dice` higher-or-lower once a day, `/rob`, `/rich`). |
 | **Group & Moderation** | Admin-only `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language` (`english` / `hinglish`), `/welcome`, `/poll`, `/afk`, `/lore`, `/quote`, `/top`, and Sunday 8 PM `/recap`. |
 | **Reliability & Safety** | Atomic JSON storage with daily backups and corruption recovery, global outbound send pacing to reduce ban risk, owner error DMs + `/health`, safe `ffmpeg` format/protocol whitelists, URL host allowlists, and a self-updating GitHub launcher with automatic crash rollback. |
 
@@ -82,16 +82,18 @@ Only run the bot in **one** place at a time. To start automatically on reboot, i
 
 ## Commands
 
-Send `/help` in WhatsApp for the interactive category menu (lines formatted for phone screens):
+Send `/help` in WhatsApp for the menu: the 6 most used commands (from real usage), then the categories. `/help <command>` shows that command and related ones (`/help s` works too), `/help <word>` searches every page (`/help photo`), and asking the bot "how do i…" in chat gets the right command. Lines are formatted for phone screens:
 
-- `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/strip`, `/rename`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`, `/catchup` (what you missed since your last message, or `/catchup 3h`)
-- `/help media` — `/sticker`, `/image`, `/download`, `/audio`, `/song`, `/flac`, `/sound`, `/say`, `/copify`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
-- `/help fun` — `/quote`, `/ship`, `/lore`, `/top`, `/week`, `/bday`, `/wanted`, `/recap`, `/afk`, `/pick`, `/poll`, `/info`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/roast`, `/score` (football), `/globalstat` (users, groups, commands and more across the whole bot, without names), `/ping`
-- `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest`, `/math`, `/cancel`, `/lb`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/daily`, `/bet`, `/rob`, `/coins`, `/rich`, `/give`, `/stats`, `/shame`, `/shop`, `/rules`
+- `/help tools` — `/pdf` (`/pdf3` takes only the last 3 minutes), `/strip`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`, `/catchup` (what you missed since your last message, or `/catchup 3h`)
+- `/help media` — `/sticker`, `/download`, `/audio`, `/song`, `/flac`, `/sound`, `/say`, `/copify`, `/steal`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
+- `/help fun` — `/quote`, `/ship`, `/lore`, `/week`, `/bday`, `/wanted`, `/recap`, `/afk`, `/pick`, `/poll`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/roast`, `/score` (football)
+- `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest`, `/math`, `/whosaid`, `/bomb` / `/fuse`, `/act`, `/wyr`, `/cancel`, `/rules`
+- `/help coins` — `/daily`, `/bet`, `/dice`, `/rob`, `/give`, `/coins`, `/shop`, `/lb`, `/stats`
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
 - `/help poke` — `/poke`, `/poke team`, `/poke battle`, `/poke trade`
 - `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime sticker, `/remove` takes someone out of the group)
 - `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/health` *(owner only)*
+- `/help more` — `/pdf3`, `/rename`, `/image`, `/shame`, `/top`, `/rich`, `/wins`, `/info`, `/globalstat` (users, groups, commands and more across the whole bot, without names), `/ping`
 - `/help all` — prints every public category at once
 
 Mistyped commands get a closest-match suggestion automatically.

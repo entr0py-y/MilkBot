@@ -227,7 +227,8 @@ test('every game has a page with its rules', () => {
     if (!['bomb', 'fuse', 'card', 'claim', 'poke'].includes(game)) for (const line of page.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
   }
   assert.match(help(false, 'zoom'), /20 pokemon[\s\S]*zooms out/)
-  assert.match(help(false, 'games'), /GAMES & COINS/)
+  assert.match(help(false, 'games'), /\*🎮 GAMES\*/)
+  assert.match(help(false, 'coins'), /COINS & LEADERBOARDS[\s\S]*\/dice/)
   assert.match(help(false, 'cards'), /HERO CARDS & STONES/)
   assert.equal(isHelpTopic('constructor'), false)
 })
@@ -785,7 +786,7 @@ test('help shows a category menu, keeps owner commands private, and fits a phone
   assert.match((await run('/help tools'))[0].text, /\/compress/)
   assert.match((await run('/help pdf'))[0].text, /\/rename/)
   assert.match((await run('/help admin'))[0].text, /\/remove @someone/)
-  assert.match((await run('/help banana'))[0].text, /no category called "banana"/)
+  assert.match((await run('/help banana'))[0].text, /no command for "banana"/)
   assert.match((await run('help games'))[0].text, /\/hangman/)
   const allFriend = (await run('/help all'))[0].text, allOwner = (await run('/help all', { isOwner: true }))[0].text
   assert.doesNotMatch(allFriend, /register/)

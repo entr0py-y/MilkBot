@@ -37,7 +37,7 @@ import { createActivity } from '../src/activity.js'
 import { openStore } from '../src/store.js'
 import { formatSize, parseResize, resizeImage } from '../src/tools.js'
 import { evaluate, readMessage } from '../src/trigger.js'
-import { help, isHelpTopic, LINES } from '../src/voice.js'
+import { asksHowTo, help, isHelpTopic, LINES, systemPrompt } from '../src/voice.js'
 import { createWelcome, joinedIn } from '../src/welcome.js'
 
 const makeNoiseImage = async (width = 1600, height = 1200) => {
@@ -637,10 +637,10 @@ test('welcome greets everyone who joined within a moment in one message, and nev
 test('/help opens the page of a command, and only a whole request for help opens anything', async () => {
   assert.match(help(false, 'flag'), /FLAG RACE/)
   assert.match(help(false, 'daily'), /DAILY/)
-  assert.match(help(false, 'language'), /GROUP ADMINS/)
-  assert.match(help(false, 'update'), /no category/)
-  assert.match(help(true, 'update'), /OWNER/)
-  assert.match(help(false, '?'), /no category/)
+  assert.match(help(false, 'language'), /`\/language hinglish`/)
+  assert.match(help(false, 'update'), /no command/)
+  assert.match(help(true, 'update'), /`\/update` updates me/)
+  assert.match(help(false, '?'), /no command/)
   assert.deepEqual(['tools', 'games', 'me', 'karo', undefined].map(isHelpTopic), [true, true, false, false, false])
   const sent = [], handle = createBot({ gemini: { chat: async () => 'sure' }, state: { isAiOn: () => true } })
   for (const prompt of ['help me with maths', 'help games']) await handle({ chatId: 'd', request: { prompt, command: null, sender: ['a@lid'], quotedText: '', attachments: [] }, send: async ({ text }) => { sent.push(text) } })
@@ -1218,4 +1218,43 @@ test('a marriage from before groups counted shows wherever both of them are, and
     people.divorce('g', ['a@lid'], [['a@lid'], ['b@lid']])
     assert.deepEqual([people.isMarried(['a@lid']), people.isMarried(['b@lid'])], [false, false])
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('/help finds commands, starts with the most used, and has room for the rest', () => {
+  // One command, its shortcut, and the commands that talk about it.
+  const sticker = help(false, 'sticker')
+  assert.match(sticker, /^\*\/STICKER\*\n`\/sticker` reply/)
+  assert.match(sticker, /`\/steal`[\s\S]*`\/image`[\s\S]*> more like it: `\/help media`/)
+  assert.equal(help(false, 's'), sticker)
+  assert.match(help(false, 'pdf'), /`\/pdf` your recent[\s\S]*`\/rename/)
+  // A plain word searches every page.
+  const photo = help(false, 'photo')
+  assert.match(photo, /🔎 PHOTO[\s\S]*`\/ocr`[\s\S]*`\/sticker`/)
+  assert.ok(photo.split('\n').length <= 10)
+  // Owner commands stay private.
+  assert.doesNotMatch(help(false, 'register'), /`\/register/)
+  assert.match(help(true, 'register'), /`\/register` turns me on/)
+  // The menu starts with what people really use, and skips commands about the bot.
+  const menu = help(false, '', { counts: { help: 99, ping: 50, flag: 34, bet: 23, daily: 22 } })
+  assert.match(menu, /most used:\n`\/flag` [^\n]*\n`\/bet 50` [^\n]*\n`\/daily` /)
+  assert.doesNotMatch(menu.split('\n\n')[0], /\/ping|\/help /)
+  assert.equal(menu.split('\n\n')[0].split('\n').length, 8)
+  assert.match(help(false, ''), /most used:\n`\/sticker`/)
+  // Coins have their own page, and the rarely used ones moved to /help more.
+  assert.doesNotMatch(help(false, 'games'), /\/daily|\/bet/)
+  assert.match(help(false, 'more'), /\/ping[\s\S]*/)
+  assert.doesNotMatch(help(false, 'fun'), /\/ping|\/info/)
+  assert.match(help(false, 'all'), /COINS & LEADERBOARDS[\s\S]*MORE/)
+  // "/help group" is the group admin page now, and "help pdf" without a slash opens help.
+  assert.match(help(false, 'group'), /GROUP ADMINS/)
+  assert.ok(isHelpTopic('pdf'))
+  assert.ok(!isHelpTopic('me'))
+  for (const line of help(true, 'all').split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+})
+
+test('the ai gets the commands only when someone asks how to do something', () => {
+  for (const text of ['how do i make a sticker', 'pdf kaise banau', 'what can you do', 'any commands for music?']) assert.ok(asksHowTo(text), text)
+  for (const text of ['lol', 'you are so mid', 'how was your day']) assert.ok(!asksHowTo(text), text)
+  assert.match(systemPrompt('english', { howTo: true }), /Your commands:\n[\s\S]*\/sticker reply to a photo or video/)
+  assert.doesNotMatch(systemPrompt('english'), /Your commands:/)
 })

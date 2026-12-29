@@ -13,7 +13,7 @@ import { LINES } from '../src/voice.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'lb-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
-const A = ['a@lid'], B = ['b@lid'], C = ['c@lid']
+const A = ['a@lid'], B = ['b@lid'], C = ['c@lid'], D = ['d@lid']
 const stonesOf = (day = { value: '2026-12-01' }) => createStones({ store: openStore(path.join(dir, `${Math.random()}.json`)), today: () => day.value })
 
 test('game wins earn the new stones, also counted across games', () => {
@@ -54,28 +54,33 @@ test('the profile card shows stamps under the list, and empty places without the
 
 function setup() {
   const stones = stonesOf(), coins = createCoins(path.join(dir, `${Math.random()}-coins.json`))
-  coins.add('g', A, 50), coins.add('g', B, 900)
+  coins.add('g', A, 50), coins.add('g', B, 900), coins.add('other', D, 4000)
   stones.mark('g', A, 'Asha', 'words', 2), stones.mark('g', B, 'Bo', 'words'), stones.mark('g', B, 'Bo', 'bombWins', 4), stones.mark('g', A, 'Asha', 'claims')
-  const run = async text => {
+  // Someone who was never in this group.
+  stones.mark('other', D, 'Dev', 'words', 5), stones.mark('other', D, 'Dev', 'messages', 120), stones.mark('g', A, 'Asha', 'messages', 30)
+  const run = async (text, isGroup = true) => {
     const sent = []
     await runCommand({
-      command: readCommand(text), request: { sender: A, name: 'Asha', quotedText: '', attachments: [], targets: [], quotedAuthor: [] }, chatId: 'g',
-      send: async content => { sent.push(content) }, chat: { isGroup: true, group: async () => ({ people: [A, B, C], isAdmin: () => false }) },
-      mode: { language: 'english' }, activity: { nameOf: (chat, ids) => ({ 'a@lid': 'Asha', 'b@lid': 'Bo' })[ids[0]] ?? '', ranking: () => [] }, coins, stones, people: { nameOf: () => '' }
+      command: readCommand(text), request: { sender: A, name: 'Asha', quotedText: '', attachments: [], targets: [], quotedAuthor: [] }, chatId: isGroup ? 'g' : 'a@lid',
+      send: async content => { sent.push(content) }, chat: { isGroup, group: async () => ({ people: [A, B, C], isAdmin: () => false }) },
+      mode: { language: 'english' }, activity: { nameOf: () => '', ranking: () => [] }, coins, stones, people: { nameOf: () => '' }
     })
     return sent.map(({ text: said }) => said).join('\n')
   }
   return run
 }
 
-test('/lb shows the board that was asked for', async () => {
+test('/lb shows everyone in every group, for whatever was asked', async () => {
   const run = setup()
   assert.equal(await run('/lb'), LINES.lbHow)
   assert.equal(await run('/leaderboard banana'), LINES.lbUnknown('banana'))
-  assert.match(await run('/lb hangman'), /HANGMAN WINNERS\*\n🥇 Asha \*2\*\n🥈 Bo \*1\*/)
+  assert.equal(await run('/lb hangman'), [LINES.lbTitle('hangman winners'), '🥇 Dev *5*', '🥈 Asha *2*', '🥉 Bo *1*', LINES.lbEveryone].join('\n'))
   assert.match(await run('/lb fuse'), /BOMB WINNERS\*\n🥇 Bo \*4\*/)
   assert.equal(await run('/lb zoom'), LINES.lbNobody('zoom'))
-  assert.match(await run('/lb money'), /RICHEST HERE\*\n1\. Bo \*1000\*\n2\. Asha \*150\*/)
-  assert.match(await run('/lb achievements'), /MOST STONES\*\n1\. Asha: \*1\*/)
-  assert.match(await run('/lb wins'), /ALL-GAME WINNERS[\s\S]*Bo — \*5\* wins/)
+  assert.match(await run('/lb money'), /RICHEST\*\n🥇 Dev \*4,100\*\n🥈 Bo \*1,000\*\n🥉 Asha \*150\*/)
+  assert.match(await run('/lb achievements'), /MOST STONES\*[\s\S]*Asha/)
+  assert.match(await run('/lb wins'), /ALL GAME WINNERS\*\n🥇 (Dev|Bo) \*5\*\n🥈 (Dev|Bo) \*5\*\n🥉 Asha \*2\*/)
+  assert.match(await run('/lb messages'), /BIGGEST YAPPERS\*\n🥇 Dev \*120\*\n🥈 Asha \*30\*/)
+  // It works in private too.
+  assert.match(await run('/lb coins', false), /RICHEST\*\n🥇 Dev/)
 })
