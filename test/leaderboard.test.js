@@ -46,10 +46,10 @@ test('the newest 3 stones come first, with the day they were found', () => {
 test('the profile card shows stamps under the list, and empty places without them', async () => {
   const card = stamps => renderProfileCard({ name: 'Asha', stamps })
   const [none, plain, three] = await Promise.all([card(null), card([]), card(STONES.slice(0, 3).map((stone, index) => ({ ...stone, index, day: '2026-12-09' })))])
-  const pixels = async image => (await sharp(image).extract({ left: 76, top: 1270, width: 928, height: 130 }).raw().toBuffer())
+  const pixels = async image => (await sharp(image).extract({ left: 76, top: 1720, width: 928, height: 130 }).raw().toBuffer())
   const [a, b, c] = await Promise.all([none, plain, three].map(pixels))
   assert.ok(!a.equals(b) && !b.equals(c))
-  assert.equal((await sharp(three).metadata()).height, 1440)
+  assert.equal((await sharp(three).metadata()).height, 1920)
 })
 
 function setup() {

@@ -339,7 +339,7 @@ test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () =
     // /profile
     const prof = await run('/profile @b', { targets: ['b@lid'] })
     const meta = await sharp(prof.image).metadata()
-    assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 1080, 1440])
+    assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 1080, 1920])
     assert.ok(prof.image.length < 400_000)
     assert.equal(prof.caption, "@b's profile")
     assert.deepEqual(prof.mentions, ['b@lid'])
@@ -910,7 +910,7 @@ test('/profile draws every kind of name and number without any text left for the
   const blank = await renderProfileCard({ name: '' })
   for (const name of ['Asha', 'आशा कुमारी', '🔥🔥', '李雷', 'Samantha Jaykumar (work phone)', '(((', 'W'.repeat(60), '𝓢𝓪𝓶', 'a & <b>']) {
     const { width, height } = await sharp(await renderProfileCard({ name, line: 'x', coins: 1e9, coinRank: 120, cards: 731, stones: 36, messages: 99999, caught: 386, avatar: Buffer.from('no picture'), spouse: { name, avatar: null }, cloth: 'midnight', tape: 'gone', beads: 'WWWWWWWW' })).metadata()
-    assert.deepEqual([width, height], [1080, 1440], name)
+    assert.deepEqual([width, height], [1080, 1920], name)
   }
   assert.ok(blank.length > 10_000)
   const numbers = { messages: 50, coins: 100, rank: 2, people: 5, cards: 0, stones: 0 }, lines = [{}, { rank: 1 }, { rank: 5 }, { messages: 0 }, { messages: 5 }, { messages: 900 }, { coins: 3 }, { stones: 30 }, { cards: 40 }].map(change => LINES.profileLine({ ...numbers, ...change }))
@@ -1011,7 +1011,7 @@ test('/shop sells looks once, beads every time, and only takes coins for what it
     assert.equal((await run('/shop 9 asha')).text, LINES.shopBought('your word in beads', 300, 1050))
     assert.equal((await run('/shop beads ash')).text, LINES.shopBought('your word in beads', 300, 750))
     assert.deepEqual(people.lookOf(a), { cloth: 'lilac', tape: 'pink', beads: 'ASH' })
-    assert.equal((await sharp((await run('/profile')).image).metadata()).height, 1440)
+    assert.equal((await sharp((await run('/profile')).image).metadata()).height, 1920)
     assert.equal((await run('/shop reset')).text, LINES.shopReset)
     assert.deepEqual(people.lookOf(a), {})
     assert.equal((await run('/shop 1')).text, LINES.shopOn('lilac felt'))

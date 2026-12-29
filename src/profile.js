@@ -9,6 +9,8 @@ import { gemOf, mix } from './stoneart.js'
 const CLOTHS = { pink: '#3b0b24', lilac: '#3b0b24', mint: '#3b0b24', gingham: '#3b0b24', lemon: '#3b0b24', midnight: '#fff0f6' }
 const TAPES = { blue: '#8fd3ff', pink: '#ff9cc4', yellow: '#ffe36b', green: '#a9e8b4' }
 export const WIDTH = 1080, HEIGHT = 1440, EDGE = 76
+/** The profile card is taller than the others, so what's on it has room. The extra cloth and paper are the card's own, mirrored. */
+const TALL_CARD = 1920, MORE_CLOTH = 160
 export const INK = '#3b0b24', SOFT = '#74324f'
 /** The scraps of paper names are cut from: what they look like, their uneven corners, and how crooked they lie. White comes last, the photo's frame is white too. */
 const SCRAPS = [
@@ -137,7 +139,7 @@ export function strap(word) {
 <g transform="${place}"><path d="${star}" fill="#ff5c9d" stroke="#ff5c9d" stroke-width="9" stroke-linejoin="round"/><path d="M34 240q5-9 12-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>`
 }
 
-const STAMP = { width: 282, height: 138, top: 1262, teeth: 9, bite: 5.5 }
+const STAMP = { width: 282, height: 138, top: 1712, teeth: 9, bite: 5.5 }
 const TURNS = [-2.5, 1.8, -1.2]
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const dayOn = day => { const [, month, date] = day.split('-').map(Number); return month ? `${date} ${MONTHS[month - 1]}` : '' }
@@ -186,9 +188,8 @@ export async function renderProfileCard({ name = '', line = '', coins = 100, coi
     [`stones, of ${totalStones}`, count(stones)],
     ['pokemon caught', count(caught)]
   ]
-  // With stamps under the list, the rows sit closer together. One more row makes them a bit smaller.
-  const tight = list.length > 5, top = stamps ? (tight ? 866 : 880) : 918, step = stamps ? (tight ? 64 : 74) : (tight ? 82 : 98)
-  const [labelSize, numberSize, down] = tight && stamps ? [34, 50, 48] : [38, 58, 63]
+  // With stamps under the list, the rows sit a bit closer together.
+  const top = stamps ? 1064 : 1090, step = stamps ? 102 : 124, labelSize = 38, numberSize = 58, down = 66
   const rows = list.map(([label, value, drawing], index) => {
     const y = top + index * step, number = [shape(value, bold)], name = shapeAll(label, text)
     const emoji = drawing ? `<g transform="translate(${(EDGE + widthOf(name, labelSize) + 14).toFixed(1)} ${y + down - labelSize + 2}) scale(${(labelSize * 1.1 / 36).toFixed(3)})">${drawing}</g>` : ''
@@ -200,16 +201,18 @@ ${paths(name, EDGE, y + down, labelSize, SOFT)}${emoji}${paths(number, WIDTH - E
   const [desk, tone] = [Object.hasOwn(CLOTHS, cloth) ? cloth : 'pink', TAPES[colour] ?? TAPES.blue]
   // Fancy letters are normal ones in disguise, and the fonts only know the normal ones.
   const written = name.normalize('NFKC'), partner = spouse && { avatar: spouse.avatar, name: spouse.name.normalize('NFKC'), label: spouse.name.normalize('NFKC') }
-  const picture = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WIDTH}" height="${HEIGHT}">
+  const picture = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WIDTH}" height="${TALL_CARD}">
 ${DEFS}
 ${strap(beads)}
+<g transform="translate(0 90)">
 ${partner ? await polaroid(SPOUSE, partner, tone) : ''}
 ${await polaroid(PHOTO, { name: written, avatar }, tone)}
 ${partner ? `<path transform="translate(512 296) rotate(-8) scale(3.1)" d="M12 21C5 15 1 11.500 1 7.200 1 3.800 3.600 1.500 6.600 1.500 8.800 1.500 10.800 2.700 12 4.700 13.200 2.700 15.200 1.500 17.400 1.500 20.400 1.500 23 3.800 23 7.200 23 11.500 19 15 12 21z" fill="#ff5c9d" stroke="#fffdfb" stroke-width="2.400" stroke-linejoin="round"/>` : ''}
-${scraps(fitName(written), 762)}
-${line ? paths(shapeAll(line, text), EDGE + 4, 826, 40, CLOTHS[desk]) : ''}
+</g>
+${scraps(fitName(written), 892)}
+${line ? paths(shapeAll(line, text), EDGE + 4, 972, 40, CLOTHS[desk]) : ''}
 ${rows}
 ${stamps ? stampsOf(stamps) : ''}
 </svg>`
-  return sharp(path.join(import.meta.dirname, `cloth-${desk}.webp`)).composite([{ input: Buffer.from(picture) }]).jpeg({ quality: 88 }).toBuffer()
+  return sharp(path.join(import.meta.dirname, `cloth-${desk}.webp`)).extend({ top: MORE_CLOTH, bottom: TALL_CARD - HEIGHT - MORE_CLOTH, extendWith: 'mirror' }).composite([{ input: Buffer.from(picture) }]).jpeg({ quality: 88 }).toBuffer()
 }
