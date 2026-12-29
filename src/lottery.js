@@ -3,14 +3,14 @@ import { dayOf } from './activity.js'
 
 export const TICKET = 20
 export const MOST_TICKETS = 5
-/** The draw is every evening, in the phone's time. */
-export const DRAW_HOUR = 22
+/** The draw is on Sunday evening, in the phone's time. */
+export const DRAW_DAY = 0, DRAW_HOUR = 22
 
 /**
- * A lottery in every group, drawn once a day. Tickets go into the pot, and so does half of what people lose on /bet there.
- * It takes two people with tickets to draw: alone, the ticket money goes back and the rest of the pot waits for tomorrow.
+ * A lottery in every group, drawn once a week. Tickets go into the pot, up to a few a day each, and so does half of what people lose on /bet there.
+ * It takes two people with tickets to draw: alone, the ticket money goes back and the rest of the pot waits for next week.
  */
-export function createLottery({ store, coins, random = randomInt }) {
+export function createLottery({ store, coins, random = randomInt, now = Date.now }) {
   const { data } = store
   const roundOf = chat => (data[chat] ??= { pot: 0, tickets: [] })
   const same = (one, other) => one.some(id => other.includes(id))
@@ -22,14 +22,15 @@ export function createLottery({ store, coins, random = randomInt }) {
       const round = roundOf(chat)
       return { pot: round.pot, tickets: round.tickets.reduce((sum, { count }) => sum + count, 0), people: round.tickets.length, mine: holder(round, ids)?.count ?? 0 }
     },
-    /** Buys tickets, or says why not: { error: 'max' | 'poor', left } or { bought, mine, pot, balance }. */
+    /** Buys tickets, or says why not: { error: 'max' | 'poor', left } or { bought, mine, pot, balance }. The limit is per day, the tickets count all week. */
     buy(chat, ids, name, count) {
-      const round = roundOf(chat), entry = holder(round, ids), mine = entry?.count ?? 0
-      if (mine + count > MOST_TICKETS) return { error: 'max', left: MOST_TICKETS - mine }
+      const round = roundOf(chat), entry = holder(round, ids), mine = entry?.count ?? 0, today = dayOf(now())
+      const boughtToday = entry?.day === today ? entry.today : 0
+      if (boughtToday + count > MOST_TICKETS) return { error: 'max', left: MOST_TICKETS - boughtToday }
       if (coins.balance(chat, ids) < count * TICKET) return { error: 'poor', left: Math.floor(coins.balance(chat, ids) / TICKET) }
       const balance = coins.add(chat, ids, -count * TICKET)
-      if (entry) Object.assign(entry, { count: mine + count, name, ids: [...new Set([...entry.ids, ...ids])] })
-      else round.tickets.push({ ids: [...ids], name, count })
+      if (entry) Object.assign(entry, { count: mine + count, name, ids: [...new Set([...entry.ids, ...ids])], day: today, today: boughtToday + count })
+      else round.tickets.push({ ids: [...ids], name, count, day: today, today: count })
       round.pot += count * TICKET
       store.save()
       return { bought: count, mine: mine + count, pot: round.pot, balance }
@@ -40,13 +41,13 @@ export function createLottery({ store, coins, random = randomInt }) {
       roundOf(chat).pot += amount
       store.save()
     },
-    /** Groups whose draw is due: it's past the hour, nobody drew today yet, and someone bought a ticket. */
-    due(now) {
-      const time = new Date(now)
-      if (time.getHours() < DRAW_HOUR) return []
-      return Object.keys(data).filter(chat => data[chat].tickets.length && data[chat].drawnOn !== dayOf(now))
+    /** Groups whose draw is due: it's Sunday past the hour, nobody drew today yet, and someone bought a ticket. */
+    due(at) {
+      const time = new Date(at)
+      if (time.getDay() !== DRAW_DAY || time.getHours() < DRAW_HOUR) return []
+      return Object.keys(data).filter(chat => data[chat].tickets.length && data[chat].drawnOn !== dayOf(at))
     },
-    /** Draws today's winner, weighted by tickets: { winner, pot, tickets, balance }, or { refunded } when only one person played. */
+    /** Draws this week's winner, weighted by tickets: { winner, pot, tickets, balance }, or { refunded } when only one person played. */
     draw(chat, now) {
       const round = roundOf(chat), tickets = round.tickets.reduce((sum, { count }) => sum + count, 0)
       round.drawnOn = dayOf(now)

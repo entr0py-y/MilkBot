@@ -516,7 +516,7 @@ async function wishBirthdays() {
 }
 setInterval(() => wishBirthdays().catch(error => console.error('Could not wish a birthday:', error.message)), 60_000).unref()
 
-/** Draws each group's lottery at night. A group the bot is off in keeps its pot for later. */
+/** Draws each group's lottery on Sunday night. A group the bot is off in keeps its pot for later. */
 function drawLotteries() {
   if (!online) return
   for (const jid of lottery.due(Date.now())) {

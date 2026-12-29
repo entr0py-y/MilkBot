@@ -160,7 +160,7 @@ anime stickers, in weeb mode:
 \`/dice\` higher or lower, once a day
 \`/rob @someone\` steal coins, can backfire
 \`/duel @someone 100\` dice off, winner takes it
-\`/ticket\` lottery, drawn every night
+\`/ticket\` weekly lottery, drawn sundays
 \`/give @someone 50\` send them coins
 \`/beg\` broke? 25 coins, once a day
 \`/coins\` your balance
@@ -357,8 +357,8 @@ show, hero, food, job, animal
 \`/ticket\` or \`/ticket 3\`, 20 coins each
 \`/lottery\` the pot and your tickets
 
-> up to 5 tickets a day
-> drawn every night at 10 pm in this group
+> up to 5 tickets a day, all week
+> drawn sunday at 10 pm in this group
 > more tickets, better odds
 > half of what's lost on /bet goes in the pot
 > alone? you get your coins back`
@@ -1045,13 +1045,13 @@ export const LINES = {
   duelNo: who => `${who}, they said no. scared, clearly`,
   duelGone: name => `${name} doesn't have the coins anymore. duel's off`,
   duelResult: ({ them, theirs, me, mine, winner, amount, theirTotal, myTotal }) => `⚔️ 🎲 ${them} *${theirs}* · ${me} *${mine}*\n${winner} wins *${amount}* 🪙\n> ${them} has ${theirTotal}, ${me} has ${myTotal}`,
-  lotteryShow: ({ pot, tickets, people, mine, price, most }) => `*🎟️ LOTTERY*\npot: *${pot}* 🪙${tickets ? `, ${tickets} ticket${tickets === 1 ? '' : 's'} from ${people} ${people === 1 ? 'person' : 'people'}` : ''}\nyou have *${mine}* of ${most} tickets\n\n\`/ticket\` buys one for ${price} 🪙, \`/ticket 3\` buys 3\n> drawn every night at 10 pm\n> half of what's lost on /bet goes in the pot`,
+  lotteryShow: ({ pot, tickets, people, mine, price, most }) => `*🎟️ WEEKLY LOTTERY*\npot: *${pot}* 🪙${tickets ? `, ${tickets} ticket${tickets === 1 ? '' : 's'} from ${people} ${people === 1 ? 'person' : 'people'}` : ''}\nyou have *${mine}* ticket${mine === 1 ? '' : 's'} this week\n\n\`/ticket\` buys one for ${price} 🪙, \`/ticket 3\` buys 3\n> up to ${most} a day, drawn sunday at 10 pm\n> half of what's lost on /bet goes in the pot`,
   ticketHow: most => `how many? like \`/ticket\` or \`/ticket 3\`, up to ${most} a day`,
-  ticketMax: (most, left) => left ? `only ${left} more. ${most} tickets a day max` : `you have all ${most} tickets for today. now pray`,
+  ticketMax: (most, left) => left ? `only ${left} more today. ${most} tickets a day max` : `that's your ${most} tickets for today. more tomorrow`,
   ticketPoor: (price, have) => `a ticket is ${price} 🪙. you have *${have}*`,
-  ticketBought: ({ bought, mine, pot, balance, most }) => `🎟️ +${bought} ticket${bought === 1 ? '' : 's'}, you have ${mine} of ${most}\npot is *${pot}* 🪙, drawn at 10 pm. you have *${balance}* left`,
-  lotteryWon: ({ who, pot, mine, tickets, balance }) => `*🎟️ LOTTERY*\n${who} wins *${pot}* 🪙 with ${mine} of ${tickets} tickets\n> they have ${balance} now. new tickets: \`/ticket\``,
-  lotteryAlone: ({ who, refund, pot }) => `*🎟️ LOTTERY*\nonly ${who} bought tickets, so no draw. ${refund} 🪙 back to them${pot ? `\n> the other ${pot} 🪙 stay in for tomorrow` : ''}`,
+  ticketBought: ({ bought, mine, pot, balance, most }) => `🎟️ +${bought} ticket${bought === 1 ? '' : 's'}, you have ${mine} this week\npot is *${pot}* 🪙, drawn sunday at 10 pm. you have *${balance}* left`,
+  lotteryWon: ({ who, pot, mine, tickets, balance }) => `*🎟️ WEEKLY LOTTERY*\n${who} wins *${pot}* 🪙 with ${mine} of ${tickets} tickets\n> they have ${balance} now. next week's tickets: \`/ticket\``,
+  lotteryAlone: ({ who, refund, pot }) => `*🎟️ LOTTERY*\nonly ${who} bought tickets, so no draw. ${refund} 🪙 back to them${pot ? `\n> the other ${pot} 🪙 stay in for next week` : ''}`,
   betMax: max => `max bet is ${max}. i'm saving you from yourself`,
   betWait: seconds => `breathe. next bet in ${seconds}s`,
   betTooMuch: have => `you only have *${have}* 🪙. this isn't a bank`,
@@ -1088,7 +1088,7 @@ export const LINES = {
 > /daily once a day, +20 per day in a row, max 220
 > /bet up to 500, one every 10 seconds
 > /duel 10 to 500, winner takes it
-> /ticket 20 each, 5 a day, drawn at 10 pm
+> /ticket 20 each, 5 a day, drawn sundays 10 pm
 > /beg 25 when you're broke, once a day
 > /give up to 500 a day, you keep your first 100
 

@@ -19,7 +19,7 @@ const file = name => path.join(dir, `${Math.random()}-${name}.json`)
 function setup({ rolls = [] } = {}) {
   const coins = createCoins(file('coins')), world = { time: new Date(2026, 11, 29, 12).getTime() }, sent = []
   const random = n => (rolls.length ? rolls.shift() : 0) % n
-  const lottery = createLottery({ store: openStore(file('lottery')), coins, random }), duels = createDuels({ now: () => world.time })
+  const lottery = createLottery({ store: openStore(file('lottery')), coins, random, now: () => world.time }), duels = createDuels({ now: () => world.time })
   const run = async (name, args = '', { sender = A, targets = [], who = 'Asha' } = {}) => {
     sent.length = 0
     const send = async content => { sent.push(content) }
@@ -78,23 +78,29 @@ test('a duel is off when the one who asked spent the coins meanwhile', async () 
   assert.deepEqual([has(A), has(B)], [50, 100])
 })
 
-test('the lottery sells up to 5 tickets a day and draws one winner by tickets', async () => {
+test('the weekly lottery sells up to 5 tickets a day and draws one winner by tickets on sunday', async () => {
   // The fourth ticket of five wins: Asha has 1, Bo has 3.
-  const { run, lottery, has } = setup({ rolls: [3] })
-  assert.match(await run('lottery'), /pot: \*0\* 🪙\nyou have \*0\* of 5 tickets/)
-  assert.match(await run('ticket'), /\+1 ticket, you have 1 of 5\npot is \*20\* 🪙[\s\S]*\*80\* left/)
+  const { run, lottery, has, world } = setup({ rolls: [3] })
+  assert.match(await run('lottery'), /WEEKLY LOTTERY\*\npot: \*0\* 🪙\nyou have \*0\* tickets this week/)
+  assert.match(await run('ticket'), /\+1 ticket, you have 1 this week\npot is \*20\* 🪙, drawn sunday[\s\S]*\*80\* left/)
   assert.equal(await run('ticket', 'lots'), LINES.ticketHow(5))
   assert.equal(await run('ticket', '5'), LINES.ticketMax(5, 4))
   await run('ticket', '3', { sender: B, who: 'Bo' })
   await run('lottery', 'buy 1', { sender: C, who: 'Cy' })
-  assert.match(await run('lottery'), /pot: \*100\* 🪙, 5 tickets from 3 people\nyou have \*1\* of 5/)
+  assert.match(await run('lottery'), /pot: \*100\* 🪙, 5 tickets from 3 people\nyou have \*1\* ticket this week/)
   assert.deepEqual([has(A), has(B), has(C)], [80, 40, 80])
-  const noon = new Date(2026, 11, 29, 12).getTime(), night = new Date(2026, 11, 29, DRAW_HOUR, 1).getTime()
-  assert.deepEqual(lottery.due(noon), [])
+  // The limit is per day: the next day there are 5 more.
+  assert.equal(await run('ticket', '5', { sender: B }), LINES.ticketMax(5, 2))
+  world.time += 24 * 60 * 60_000
+  await run('ticket', '1', { sender: C, who: 'Cy' })
+  assert.equal(lottery.status('g', C).mine, 2)
+  // Only sunday night draws. Tuesday 29 Dec at night doesn't, Sunday 3 Jan at noon doesn't, Sunday at 10 pm does.
+  const tuesday = new Date(2026, 11, 29, DRAW_HOUR, 1).getTime(), sundayNoon = new Date(2027, 0, 3, 12).getTime(), night = new Date(2027, 0, 3, DRAW_HOUR, 1).getTime()
+  assert.deepEqual([lottery.due(tuesday), lottery.due(sundayNoon)], [[], []])
   assert.deepEqual(lottery.due(night), ['g'])
   const won = lottery.draw('g', night)
   assert.equal(won.winner.name, 'Bo')
-  assert.deepEqual([won.pot, won.tickets, won.balance], [100, 5, 140])
+  assert.deepEqual([won.pot, won.tickets, won.balance], [120, 6, 160])
   assert.deepEqual(lottery.due(night + 60_000), [])
   assert.deepEqual(lottery.status('g'), { pot: 0, tickets: 0, people: 0, mine: 0 })
   assert.match(LINES.lotteryWon({ who: '@b', pot: 100, mine: 3, tickets: 5, balance: 140 }), /@b wins \*100\* 🪙 with 3 of 5 tickets/)
@@ -108,10 +114,10 @@ test('lost bets feed the lottery, and someone alone in it gets their tickets bac
   assert.equal(lottery.status('g').pot, 25)
   await run('ticket', '2')
   assert.equal(has(A), 10)
-  const night = new Date(2026, 11, 29, DRAW_HOUR, 5).getTime(), result = lottery.draw('g', night)
+  const night = new Date(2027, 0, 3, DRAW_HOUR, 5).getTime(), result = lottery.draw('g', night)
   assert.deepEqual([result.refunded.name, result.pot], ['Asha', 25])
   assert.equal(has(A), 50)
-  // The lost coins wait for tomorrow's draw.
+  // The lost coins wait for next week's draw.
   assert.equal(lottery.status('g').pot, 25)
 })
 
