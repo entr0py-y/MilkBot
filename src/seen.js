@@ -3,7 +3,7 @@ const MOST = 6000
 
 /**
  * What was really written, for /quote and /lore. A reply carries its own copy of the message it answers, and a changed app can put anything in there.
- * Only in memory, for registered groups, and gone after two days or a restart.
+ * Only in memory, for registered groups, and gone after two days, a restart, or when the group is unregistered.
  */
 export function createSeen({ now = Date.now } = {}) {
   const messages = new Map()
@@ -28,6 +28,11 @@ export function createSeen({ now = Date.now } = {}) {
       const gone = [...messages.values()].filter(({ chat: where, at, until, byAuthor }) => where === chat && byAuthor && now() - at < KEEP_MS && now() < until)
       return gone.sort((a, b) => (b.deletedAt ?? b.at) - (a.deletedAt ?? a.at))[0] ?? null
     },
+    /** Really lets go of what's too old or has disappeared, instead of only not showing it. */
+    sweep() { for (const [key, { at, until }] of messages) if (now() - at >= KEEP_MS || now() >= until) messages.delete(key) },
+    /** Forgets everything from one chat. */
+    drop(chat) { for (const [key, { chat: where }] of messages) if (where === chat) messages.delete(key) },
+    get size() { return messages.size },
     find: (chat, id) => fresh(`${chat} ${id}`),
     /** What can still be read in a chat, oldest first. Nothing that was deleted or has disappeared. */
     list: chat => [...messages.values()].filter(({ chat: where, at, until, deleted }) => where === chat && !deleted && now() - at < KEEP_MS && now() < until)

@@ -1312,6 +1312,8 @@ export const LINES = {
   notOnHere: "i'm not on in this group anyway",
   weebOn: 'weeb mode on. we listen and we dont judge',
   weebOff: 'weeb mode off. touching grass now',
+  /** For signing in to the hidden page on the live site. */
+  portalCode: code => `*${code}* is your code for the mod page. it works for 5 minutes, and only in the browser that asked for it\n\n> wasn't you? ignore this, and don't send it to anyone`,
   groupsNone: "i'm not on in any group. send `/register` in one",
   groupList: groups => `*👥 ON IN ${groups.length} GROUP${groups.length === 1 ? '' : 'S'}*\n\n${groups.map(({ code, name, language, ai, weeb, cards, everyone }) => `*g${code}* ${name}\n> ${[language, `ai ${ai ? 'on' : 'off'}`, ...(weeb ? ['weeb'] : []), ...(cards ? ['cards'] : []), everyone ? 'everyone' : 'registered only'].join(', ')}`).join('\n')}\n\n\`/group g${groups[0].code}\` shows everything about one`,
   groupInfo: ({ code, name, people, isAdmin, messages, game, language, ai, weeb, cards, everyone, welcome, newyear }) => {

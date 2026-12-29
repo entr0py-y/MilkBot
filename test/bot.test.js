@@ -1117,6 +1117,15 @@ test('the original of a message is kept for a while, and only its writer can edi
   assert.deepEqual([seen.find('g', 'm').text, seen.find('g', 'm').edited, seen.find('other', 'm')], ['three', true, null])
   time = 49 * 3_600_000
   assert.equal(seen.find('g', 'm'), null)
+  // Not only hidden: really gone, like one that disappeared, and everything from a group that was unregistered.
+  seen.add('g', 'new', { ids: ['a@lid'], text: 'new', at: time })
+  seen.add('g', 'short', { ids: ['a@lid'], text: 'short', at: time - 1000, keepFor: 500 })
+  seen.add('other', 'new', { ids: ['a@lid'], text: 'stays', at: time })
+  assert.equal(seen.size, 4)
+  seen.sweep()
+  assert.equal(seen.size, 2)
+  seen.drop('g')
+  assert.deepEqual([seen.size, seen.find('g', 'new'), seen.find('other', 'new').text], [1, null, 'stays'])
 })
 test('emojis are found, fetched once, and never quietly left out', async () => {
   const asked = [], folder = path.join(dir, 'emoji')

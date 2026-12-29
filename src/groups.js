@@ -19,19 +19,37 @@ export function readSettings(text) {
   return found.length ? found : null
 }
 
+/** How a group is set up. */
+export const modesOf = ({ state, cards }, jid) => ({
+  language: state.languageOf(jid), ai: state.isAiOn(jid), weeb: state.isWeeb(jid), cards: Boolean(cards?.isOn(jid)),
+  everyone: state.isOpen(jid), welcome: Boolean(state.welcomeOf(jid).on), newyear: !state.recapOf(jid).off
+})
+
+/** Changes one of them, to 'on', 'off' or a language. Returns false when there is no such thing. */
+export function changeMode({ state, cards, forgetTalk }, jid, name, value) {
+  if (!(name === 'language' ? LANGUAGES : Object.values(NAMES).includes(name) ? ['on', 'off'] : []).includes(value)) return false
+  const on = value === 'on'
+  if (name === 'language') {
+    if (state.languageOf(jid) !== value) forgetTalk?.(jid)
+    state.setLanguage(jid, value)
+  } else if (name === 'ai') state.setAi(jid, on)
+  else if (name === 'weeb') state.setWeeb(jid, on)
+  else if (name === 'cards') on ? cards?.turnOn(jid) : cards?.turnOff(jid)
+  else if (name === 'everyone') state.setOpen(jid, on)
+  else if (name === 'welcome') state.setWelcome(jid, { on })
+  else state.setRecap(jid, { off: !on })
+  return true
+}
+
 /**
  * /groups for the owner, in private: which groups the bot is on in, how each one is set up, and changing that from there.
  * Every group has a code like g1. Nothing of this is said in the group itself.
  */
 export async function runGroups({ args, raw = '', state, cards, activity, chat, say }) {
   const groups = state.coded()
-  const modesOf = jid => ({
-    language: state.languageOf(jid), ai: state.isAiOn(jid), weeb: state.isWeeb(jid), cards: Boolean(cards?.isOn(jid)),
-    everyone: state.isOpen(jid), welcome: Boolean(state.welcomeOf(jid).on), newyear: !state.recapOf(jid).off
-  })
   const wanted = args.trim()
   if (!groups.length) return say(LINES.groupsNone)
-  if (!wanted || /^(?:list|all)$/i.test(wanted)) return say(LINES.groupList(groups.map(group => ({ ...group, ...modesOf(group.jid) }))))
+  if (!wanted || /^(?:list|all)$/i.test(wanted)) return say(LINES.groupList(groups.map(group => ({ ...group, ...modesOf({ state, cards }, group.jid) }))))
 
   const [whole, code] = /^g?\s*#?(\d{1,4})(?=[\s:,]|$)[\s:,]*/i.exec(wanted) ?? []
   const group = groups.find(group => group.code === Number(code))
@@ -44,7 +62,7 @@ export async function runGroups({ args, raw = '', state, cards, activity, chat, 
     const look = await chat.lookAt(jid).catch(() => null)
     if (look) state.renameGroup(jid, look.name)
     return say(LINES.groupInfo({
-      ...modesOf(jid), code, name: look?.name || name, game: look?.game,
+      ...modesOf({ state, cards }, jid), code, name: look?.name || name, game: look?.game,
       people: look && look.people.length + 1, isAdmin: look?.botIsAdmin,
       messages: look && activity.ranking(jid, look.people).reduce((sum, { count }) => sum + count, 0)
     }))
@@ -68,17 +86,6 @@ export async function runGroups({ args, raw = '', state, cards, activity, chat, 
 
   const settings = readSettings(rest)
   if (!settings) return say(LINES.groupHow(code))
-  for (const { name, value } of settings) {
-    const on = value === 'on'
-    if (name === 'language') {
-      if (state.languageOf(jid) !== value) chat.forgetTalk(jid)
-      state.setLanguage(jid, value)
-    } else if (name === 'ai') state.setAi(jid, on)
-    else if (name === 'weeb') state.setWeeb(jid, on)
-    else if (name === 'cards') on ? cards?.turnOn(jid) : cards?.turnOff(jid)
-    else if (name === 'everyone') state.setOpen(jid, on)
-    else if (name === 'welcome') state.setWelcome(jid, { on })
-    else state.setRecap(jid, { off: !on })
-  }
+  for (const { name, value } of settings) changeMode({ state, cards, forgetTalk: chat.forgetTalk }, jid, name, value)
   return say(LINES.groupChanged({ code, name, changes: settings.map(({ name, value }) => [name, value]) }))
 }

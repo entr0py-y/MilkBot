@@ -345,6 +345,18 @@ async function refresh() {
   }
 }
 
+// Five presses on the mark open the owner's page. It asks for a code from WhatsApp, so finding it is not enough.
+let presses = []
+$('mark').addEventListener('click', async () => {
+  presses = [...presses.filter(at => Date.now() - at < 3000), Date.now()]
+  if (presses.length < 5) return
+  presses = []
+  try {
+    if (!$('mod-style')) await new Promise((resolve, reject) => { document.head.append(el('link', { id: 'mod-style', rel: 'stylesheet', href: '/mod.css', onload: resolve, onerror: reject })) })
+    const { open } = await import('/mod.js')
+    open()
+  } catch (error) { console.error(error); $('mod-style')?.remove() }
+})
 $('tabs').addEventListener('scroll', fade, { passive: true })
 window.addEventListener('resize', fade)
 window.addEventListener('hashchange', () => { const key = location.hash.slice(1) || 'xp'; if (data && Object.hasOwn(BOARDS, key)) choose(key) })

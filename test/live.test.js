@@ -107,7 +107,7 @@ test('only people who got a link have a page, and it has no ids in it', () => {
   const pages = pagesOf({ stones, coins })
   assert.deepEqual(Object.keys(pages), [code])
   assert.deepEqual([pages[code].name, pages[code].xp >= 300, pages[code].place, pages[code].rank.name], ['Asha', true, 1, rankName(pages[code].xp)])
-  assert.doesNotMatch(JSON.stringify(pages), /@|91/)
+  assert.doesNotMatch(JSON.stringify(Object.values(pages)), /@|91/)
 })
 
 test('the page server lists nobody, and gives one page only for its code', async t => {

@@ -1,3 +1,12 @@
 {
-  "rewrites": [{ "source": "/p/:id", "destination": "/player.html" }]
+  "rewrites": [{ "source": "/p/:id", "destination": "/player.html" }],
+  "headers": [{
+    "source": "/(.*)",
+    "headers": [
+      { "key": "content-security-policy", "value": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'" },
+      { "key": "x-frame-options", "value": "DENY" },
+      { "key": "x-content-type-options", "value": "nosniff" },
+      { "key": "referrer-policy", "value": "same-origin" }
+    ]
+  }]
 }

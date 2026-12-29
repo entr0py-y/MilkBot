@@ -125,7 +125,7 @@ See [.env.example](.env.example) for the full list:
 - **Permissions:** `/register @someone`, `/register @all`, or tagging with `everyone on` controls access. Group admins can always use moderation commands, `/language` and `/ai` without being registered.
 - **AI toggle:** `/ai off` stops freeform AI chatting per group while keeping commands, games, and plain sticker requests working.
 - **Weeb mode:** `/register weebmode=on` enables reaction stickers from `data/weeb/` (`stickers.json` + `.webp` files, not committed) and anime reaction stickers (made from GIFs fetched from public sites like `otakugifs.xyz`, `gifukai.com` and `nekos.best`).
-- **Memory & data:** recent chat history lives in `data/memory.json` for 7 days (4 full exchanges + up to 20 shortened + optional non-private notes by Nemotron). Tag with `forget` to wipe it. View-once media is never read or forwarded.
+- **Memory & data:** recent chat history lives in `data/memory.json` for 7 days (4 full exchanges + up to 20 shortened + optional non-private notes by Nemotron). Tag with `forget` to wipe it. For `/snipe`, `/catchup`, `/quote` and `/lore`, the text of the last 6,000 messages in registered groups is kept only in RAM, for 2 days at most, and dropped on a restart or `/unregister`. View-once media is never read or forwarded.
 - **Secrets:** `data/session.db` grants full access to the WhatsApp account and `.env` stores API keys — never commit or share either.
 - **Third-party APIs:** `/quote` uses Twemoji (CC-BY 4.0) and fonts in `fonts/` (SIL OFL). `/poke` and `/card` fetch metadata from PokéAPI and akabab's superhero-api for private fan use.
 - **Copify:** reply to any message with `/copify` and it goes to [copify.sylk.monster](https://copify.sylk.monster) (text, photos, videos, stickers, audio and files up to 50 MB; never view-once). The bot answers with the code and a QR code. A code works once, for 10 minutes, and isn't encrypted, so anyone who types it in first gets the content.
@@ -139,3 +139,13 @@ See [.env.example](.env.example) for the full list:
 `site/` is a small Vercel project (live at milk.sylk.monster): the bot posts a snapshot to `/api/push` (with `LIVE_TOKEN`) within a few seconds of something changing and at least once a minute, it's kept in Upstash Redis, and the page asks `/api/stats` every 5 seconds while someone is looking. It opens on whoever leads the chosen leaderboard, and shows every global leaderboard with how far each person is behind the next, the weekly lottery pot, totals, most-used commands, the milk ranks, and the bot's health. Tapping a name follows it on every board (kept only in that browser), and links like `/#coins` open one board. `site/common.js` repeats the ranks from `src/xp.js`; a test fails when they differ. Only the names people give themselves and counts are sent, never numbers, group names or messages. Set `LIVE_URL` and `LIVE_TOKEN` in `.env` to turn it on.
 
 Every `/profile` also links that person's own page (`/p/<random code>`): rank, XP and where it came from, game wins and stones. The leaderboard page never lists or links them, so only whoever has the link sees it.
+
+#### Mod page
+
+Pressing the M in the corner five times opens a page for the owner: change each group's settings, register or unregister groups, join one with its link (it's registered right away), and add or remove people. It first asks for a 6-digit code, which the bot sends only to `OWNER_NUMBER` on WhatsApp.
+
+The site can't reach a phone, so it only passes things on. The page puts what's asked in a list in Redis, the bot fetches it from `/api/inbox` (every 20 seconds, or every 1 to 3 seconds while someone is signed in), does it, and hands back the answer, which is kept for a minute at most. Codes and sign-ins are made and checked in the bot (`src/portal.js`), and are signed with `LIVE_TOKEN` so the site turns away anything made up.
+
+- A code works once, for 5 minutes and 5 tries, only in the browser that asked. At most 5 an hour per visitor and 20 a day.
+- A sign-in ends after an hour without doing anything, after 12 hours, when the tab is closed, or when the bot restarts.
+- The bot joins at most 5 groups an hour with links, because WhatsApp bans numbers that join too many.

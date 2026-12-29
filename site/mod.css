@@ -1,0 +1,60 @@
+/* The owner's page, on top of style.css. */
+.mod { padding-top: 20px; }
+.mod .bar { display: flex; justify-content: flex-end; gap: 8px; margin: 0 -12px 20px; }
+.mod h1 { font-weight: 600; font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 32px; }
+.mod h2.later { margin-top: 48px; }
+.mod button { min-height: 44px; border-radius: var(--radius); font-weight: 500; white-space: nowrap; transition: background-color 150ms var(--ease), opacity 150ms var(--ease); }
+.mod .loud { background: var(--ink); color: var(--bg); padding: 0 20px; }
+.mod .quiet { padding: 0 12px; color: var(--accent); }
+.mod .quiet.bad { color: #a32a1f; }
+.mod button:disabled { opacity: 0.6; cursor: default; }
+@media (hover: hover) { .mod .quiet:hover:not(:disabled) { background: var(--accent-soft); } .mod .loud:hover:not(:disabled) { background: #4a1c33; } }
+
+.mod form > label:first-child { display: block; margin-bottom: 6px; font-weight: 500; }
+.mod .row { display: flex; gap: 8px; }
+.mod .row input { flex: 1; min-width: 0; }
+.mod input:not([type="checkbox"], [type="radio"]) { font: 400 16px/1.4 var(--text); color: var(--ink); background: #fff; border: 1px solid #94828a; border-radius: var(--radius); min-height: 44px; padding: 0 12px; width: 100%; }
+.mod input::placeholder { color: var(--muted); opacity: 1; }
+.mod .code { max-width: 360px; }
+.mod .code input { font-size: 24px; font-weight: 500; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; min-height: 52px; }
+.mod .code .loud { min-height: 52px; }
+.mod .code .quiet { margin-left: -12px; }
+.mod input[type="search"] { margin-top: 12px; }
+.mod .said { color: var(--muted); padding: 10px 0; overflow-wrap: anywhere; }
+.mod .said:empty { display: none; }
+.mod .said.bad { color: #a32a1f; }
+.mod .tick { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.mod .tick input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+.mod .rows { list-style: none; margin: 0; padding: 0; }
+.mod .rows > li { border-bottom: 1px solid var(--line); }
+.mod .rows small { display: block; font-size: 14px; color: var(--muted); }
+.mod .who { min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.mod .who b { font-weight: 500; }
+.mod .plain, .mod summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 0; }
+.mod .plain .quiet:last-child { margin-right: -12px; }
+.mod .twice { display: inline-flex; flex: none; }
+.mod summary { cursor: pointer; list-style: none; padding-right: 4px; }
+.mod summary::-webkit-details-marker { display: none; }
+.mod summary::after { content: ''; flex: none; width: 8px; height: 8px; margin-top: -4px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 180ms var(--ease); }
+.mod details[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.mod .settings { padding: 4px 0 16px; }
+.mod .settings .twice { margin: 8px 0 0 -12px; flex-wrap: wrap; }
+
+.mod .switch, .mod .pick { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 56px; padding: 6px 0; margin: 0; border: 0; }
+.mod .switch { cursor: pointer; }
+.mod .switch b, .mod .pick legend { font-weight: 500; }
+.mod .busy { opacity: 0.55; pointer-events: none; }
+.mod .switch input { appearance: none; flex: none; width: 46px; height: 28px; margin: 0; border-radius: 14px; background: #94828a; cursor: pointer; transition: background-color 180ms var(--ease); }
+.mod .switch input::before { content: ''; display: block; width: 22px; height: 22px; margin: 3px; border-radius: 50%; background: #fff; transition: transform 180ms var(--ease); }
+.mod .switch input:checked { background: var(--accent); }
+.mod .switch input:checked::before { transform: translateX(18px); }
+.mod .switch input:focus-visible { border-radius: 14px; }
+.mod .pick legend { float: left; padding: 0; }
+.mod .pick > span { display: inline-flex; padding: 3px; border-radius: var(--radius); background: var(--accent-soft); }
+.mod .pick label { position: relative; cursor: pointer; }
+.mod .pick input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.mod .pick label span { display: inline-flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 7px; }
+.mod .pick input:checked + span { background: #fff; font-weight: 500; }
+.mod .pick input:focus-visible + span { outline: 2px solid var(--accent); }
+@media (forced-colors: active) { .mod .switch input { appearance: auto; } }

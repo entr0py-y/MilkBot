@@ -45,6 +45,7 @@ import { createMath } from './math.js'
 import { createCoins } from './coins.js'
 import { answerLine } from './marry.js'
 import { createPeople } from './people.js'
+import { createPortal } from './portal.js'
 import { DOWNLOADS, FOR_ADMINS, MODERATION, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
@@ -98,6 +99,7 @@ const backup = createBackup()
 const update = createUpdate()
 const photos = createPhotos()
 const seenTexts = createSeen()
+setInterval(() => seenTexts.sweep(), 10 * 60_000).unref()
 const flags = createFlags()
 const math = createMath()
 const pokeGuess = createPokeGuess(), pokeZoom = createPokeZoom()
@@ -642,6 +644,7 @@ async function respond(message, request) {
 function leaveBehind(chat) {
   activity.drop(chat)
   gemini.forget(chat)
+  seenTexts.drop(chat)
   stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb }, chat)
 }
 
@@ -765,6 +768,21 @@ const liveBot = () => ({
 })
 const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: liveBot(), stones, people, coins, usage, poke, lottery, trouble, activity, cards }) })
 live.start()
+
+/** The owner's hidden page on the live site. */
+createPortal({
+  ...config.live, state, cards, nameOf: ids => stones.nameOf(ids) || people.nameOf(ids) || ids.map(id => names.get(id)).find(Boolean) || '',
+  whatsapp: {
+    sendCode: async text => Boolean(online && owner.length && await inTime(tell(owner[0], { text }, {}, { isUrgent: true }), 15_000).catch(() => null)),
+    groups: async () => Object.values(await inTime(sock.groupFetchAllParticipating(), 15_000)).filter(({ isCommunity }) => !isCommunity).map(({ id, subject, participants }) => ({ jid: id, name: subject, people: participants.length })),
+    members: async jid => membersOf(await groupMetadata(jid)),
+    inviteInfo: async code => { const { id, subject } = await inTime(sock.groupGetInviteInfo(code), 15_000); return { jid: id, name: subject } },
+    join: code => inTime(sock.groupAcceptInvite(code), 20_000),
+    hello: (jid, text) => tell(jid, { text }),
+    findNumber, allIds, leaveBehind,
+    forgetTalk: jid => gemini.forget(jid, { keepNotes: true })
+  }
+}).start()
 
 async function goodbye(code = 143) {
   // The page says it stopped on purpose, instead of waiting to notice it's gone. Sent while everything else is saved.
