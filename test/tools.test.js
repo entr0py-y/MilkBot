@@ -1188,7 +1188,7 @@ test('a marriage from before groups counted shows wherever both of them are, and
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('/help finds commands, starts with the most used, and has room for the rest', () => {
+test('/help lists the categories, finds commands, and has room for the rest', () => {
   // One command, its shortcut, and the commands that talk about it.
   const sticker = help(false, 'sticker')
   assert.match(sticker, /^\*\/STICKER\*\n`\/sticker` reply/)
@@ -1202,12 +1202,14 @@ test('/help finds commands, starts with the most used, and has room for the rest
   // Owner commands stay private.
   assert.doesNotMatch(help(false, 'register'), /`\/register/)
   assert.match(help(true, 'register'), /`\/register` turns me on/)
-  // The menu starts with what people really use, and skips commands about the bot.
-  const menu = help(false, '', { counts: { help: 99, ping: 50, flag: 34, bet: 23, daily: 22 } })
-  assert.match(menu, /most used:\n`\/flag` [^\n]*\n`\/bet 50 up` [^\n]*\n`\/daily` /)
-  assert.doesNotMatch(menu.split('\n\n')[0], /\/ping|\/help /)
-  assert.equal(menu.split('\n\n')[0].split('\n').length, 8)
-  assert.match(help(false, ''), /most used:\n`\/sticker`/)
+  // The menu is the categories, each with the emoji of its page.
+  const menu = help(false, '')
+  assert.doesNotMatch(menu, /most used/)
+  const listed = [...menu.matchAll(/^(?!>)(\S+) `\/help (\w+)`/gmu)]
+  assert.deepEqual(listed.map(([, , page]) => page), ['tools', 'media', 'fun', 'games', 'coins', 'cards', 'poke', 'admin', 'more'])
+  for (const [, emoji, page] of listed) assert.ok(help(false, page).startsWith(`*${emoji} `), `${emoji} ${page}`)
+  assert.match(help(true, ''), /👑 `\/help owner`/)
+  assert.doesNotMatch(menu, /help owner/)
   // Coins have their own page, and the rarely used ones moved to /help more.
   assert.doesNotMatch(help(false, 'games'), /\/daily|\/bet/)
   assert.match(help(false, 'more'), /\/info[\s\S]*\/globalstat/)

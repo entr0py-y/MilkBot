@@ -9,6 +9,7 @@ import { runAdmin } from './admin.js'
 import { createAfk } from './afk.js'
 import { createAway } from './away.js'
 import { createBackup, isWeeklyTime } from './backup.js'
+import { createMatchBets, resultMessage } from './matchbets.js'
 import { createBomb } from './bomb.js'
 import { dueIn, isWishingTime, wish } from './birthday.js'
 import { renderBirthday, renderBoard, renderPair, renderShame, renderSheet, renderWanted, renderWeek } from './board.js'
@@ -113,6 +114,7 @@ const act = createAct({ say: sayInGame, pay, mark: (...about) => mark(...about) 
 const wyr = createWyr({ say: sayInGame, pay })
 const dice = createDice({ coins, mark: (...about) => mark(...about), announce: sayInGame })
 const lottery = createLottery({ store: openStore(path.join(DATA_DIR, 'lottery.json')), coins }), duels = createDuels()
+const matchBets = createMatchBets({ store: openStore(path.join(DATA_DIR, 'matchbets.json')), coins, lottery, mark: (...about) => mark(...about) })
 const bomb = createBomb({
   draw: data => draw(data),
   say: (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content)))),
@@ -168,7 +170,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -527,6 +529,16 @@ function drawLotteries() {
   }
 }
 setInterval(() => { try { drawLotteries() } catch (error) { console.error('Could not draw a lottery:', error.message) } }, 60_000).unref()
+
+/** Pays out the football bets whose matches are over, and tells their groups. The coins move even where the bot is off or on a break. */
+async function settleMatches() {
+  if (!online) return
+  for (const report of await matchBets.settle()) {
+    if (!state.isGroupOn(report.chat) || pace.breakFor(report.chat)) continue
+    inOrder(report.chat, () => tell(report.chat, resultMessage(report)))
+  }
+}
+setInterval(() => settleMatches().catch(error => console.error('Could not settle the match bets:', error.message)), 5 * 60_000).unref()
 
 async function respond(message, request) {
   const chat = message.key.remoteJid

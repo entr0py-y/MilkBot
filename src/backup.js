@@ -11,7 +11,7 @@ export function isWeeklyTime(time) {
   return date.getDay() === 0 && date.getHours() >= 20 && date.getHours() < 23
 }
 // Never the WhatsApp login, the keys or what people said, apart from the lines they saved with /lore. The rest can be set up again, and shouldn't travel.
-const PARTS = { state: 'state.json', coins: 'coins.json', poke: 'poke.json', cards: 'cards.json', stones: 'stones.json', lore: 'lore.json', people: 'people.json', usage: 'usage.json' }
+const PARTS = { state: 'state.json', coins: 'coins.json', poke: 'poke.json', cards: 'cards.json', stones: 'stones.json', lore: 'lore.json', people: 'people.json', usage: 'usage.json', matchbets: 'matchbets.json' }
 
 /** A copy of the settings and coins per day, for a week. */
 export function createBackup({ data = DATA_DIR, now = Date.now } = {}) {

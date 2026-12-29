@@ -160,6 +160,7 @@ anime stickers, in weeb mode:
 \`/rob @someone\` steal coins, can backfire
 \`/duel @someone 100\` dice off, winner takes it
 \`/ticket\` weekly lottery, drawn sundays
+\`/match arsenal 50\` bet on football
 \`/give @someone 50\` send them coins
 \`/beg\` broke? 25 coins, once a day
 \`/coins\` your balance
@@ -355,16 +356,28 @@ show, hero, food, job, animal
 > drawn sunday at 10 pm in this group
 > more tickets, better odds
 > half of what's lost on /bet goes in the pot
-> alone? you get your coins back`
+> alone? you get your coins back`,
+  match: `*⚽ MATCH BETS*
+\`/match\` the next matches and what they pay
+\`/match arsenal 50\` on them to win
+\`/match arsenal draw 50\` on a draw
+
+> 50 at 2.5x pays 125
+> up to 500, one bet per match
+> betting closes at kickoff
+> penalties don't count, that's a draw
+> results come to the group by themselves
+> match called off? you get your coins back
+> half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
   hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', who: 'whosaid',
-  charades: 'act', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
+  charades: 'act', matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
-const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'lottery'].includes(name)).length
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'lottery', 'match'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -385,11 +398,6 @@ const HELP_ALIASES = {
 }
 /** Short and other names for a command, so "/help s" finds /sticker. */
 const COMMAND_ALIASES = { rank: 'xp', exp: 'xp', level: 'xp', s: 'sticker', m: 'song', d: 'download', p: 'profile', tts: 'say', dl: 'download', music: 'song', summary: 'tldr', summarize: 'tldr', del: 'delete', lang: 'language', missed: 'catchup', football: 'score', photobooth: 'strip', ping: 'info', top: 'lb', rich: 'lb', wins: 'lb', recap: 'week' }
-/** What people usually want, until the bot has counted what they really use. */
-const USUAL = ['sticker', 'song', 'download', 'flag', 'daily', 'profile']
-/** Not worth a spot among the most used: they are about the bot, not for fun. */
-const NOT_POPULAR = new Set(['help', 'update', 'backup', 'health', 'groups', 'ai', 'globalstat', 'info', 'cancel', 'divorce', 'language', 'welcome', 'delete'])
-
 const pagesFor = isOwner => ({ ...HELP_PAGES, ...(isOwner ? { owner: OWNER_HELP } : {}) })
 /** Every line of help that shows a command, with its page and the command's name. */
 const LINES_OF = new Map()
@@ -399,30 +407,20 @@ const commandLines = isOwner => {
     .map(line => ({ page, line, names: [...line.matchAll(/`\/([a-z0-9]+)/g)].map(([, name]) => name), isNote: line.startsWith('>') }))))
   return LINES_OF.get(isOwner)
 }
-/** The help line for one command, like "`/song stolen from each other` the whole song". */
-const lineOf = name => commandLines(false).find(({ names, isNote }) => !isNote && names[0] === name)?.line
-
-/** The most used commands, from what people really ran. */
-function popular(counts = {}) {
-  const used = Object.entries(counts).filter(([name, count]) => count > 0 && !NOT_POPULAR.has(name) && lineOf(name)).sort(([, a], [, b]) => b - a).map(([name]) => name)
-  return [...new Set([...used, ...USUAL])].slice(0, 6).map(lineOf)
-}
-
-const helpMenu = (isOwner, counts) => [
+/** Each category takes the emoji its own page has in the title. */
+const helpMenu = isOwner => [
   '*📖 COMMANDS*',
-  'most used:',
-  ...popular(counts),
   '',
-  '`/help tools` pdfs, photos, qr & voice',
-  '`/help media` stickers, reels & audio',
-  '`/help fun` quotes, lore, polls & chat',
-  '`/help games` mini games',
-  '`/help coins` coins, dice & leaderboards',
-  '`/help cards` hero cards & stones',
-  '`/help poke` pokemon journey & fights',
-  '`/help admin` group tools & moderation',
-  '`/help more` the rest',
-  ...(isOwner ? ['`/help owner` setup, updates & health'] : []),
+  '🧰 `/help tools` pdfs, photos, qr & voice',
+  '🎬 `/help media` stickers, reels & audio',
+  '🎲 `/help fun` quotes, lore, polls & chat',
+  '🎮 `/help games` mini games',
+  '🪙 `/help coins` coins, dice & leaderboards',
+  '🃏 `/help cards` hero cards & stones',
+  '⚡ `/help poke` pokemon journey & fights',
+  '🔨 `/help admin` group tools & moderation',
+  '🧩 `/help more` the rest',
+  ...(isOwner ? ['👑 `/help owner` setup, updates & health'] : []),
   '',
   '> `/help sticker` finds any command',
   '> shortcuts: `/s` sticker, `/m` song,',
@@ -450,16 +448,15 @@ export const isHelpTopic = word => ['all', 'owner'].includes(word) || Boolean(ga
 
 /**
  * Category-wise help, or one command, or a search. Owner setup commands are only shown to the owner.
- * `counts` is how often each command ran, so the menu can start with the most used.
  */
-export function help(isOwner = false, rawTopic = '', { counts } = {}) {
+export function help(isOwner = false, rawTopic = '') {
   const clean = String(rawTopic ?? '').trim().toLowerCase().replace(/^\/+/, '').split(/\s+/)[0] ?? ''
-  if (!clean) return helpMenu(isOwner, counts)
+  if (!clean) return helpMenu(isOwner)
   const rules = gameHelp(clean.replace(/\W/g, ''))
   if (rules) return rules
   const topic = isOwner && /^groups?$/.test(clean) ? 'owner' : HELP_ALIASES[clean] ?? clean
   if (topic === 'all') return Object.values(pagesFor(isOwner)).join('\n\n')
-  if (topic === 'owner') return isOwner ? OWNER_HELP : helpMenu(false, counts)
+  if (topic === 'owner') return isOwner ? OWNER_HELP : helpMenu(false)
   if (Object.hasOwn(HELP_PAGES, topic)) return HELP_PAGES[topic]
   const word = clean.replace(/\W/g, '')
   return (word && lookUp(word, isOwner)) || LINES.helpNothing(clean.slice(0, 20))
@@ -933,7 +930,7 @@ export const LINES = {
   cardAsleep: name => `${name} fell asleep`,
   cardNoFight: "you're not in a fight",
   pokeWelcome: 'your journey starts. who do you pick?',
-  pokeHelp: `*🎮 POKE*
+  pokeHelp: `*⚡ POKE*
 \`/poke\` in my dm: start, or go on
 \`/poke team\` your team as a picture
 \`/poke battle @someone\` fight a friend
@@ -1018,6 +1015,23 @@ export const LINES = {
   betHow: 'bet how much, up or down. like `/bet 50 up` or `/bet all down`',
   betSide: amount => `up or down? like \`/bet ${amount} up\``,
   betResult: (side, line) => `it went *${side}*. ${line}`,
+  matchHow: 'like this: `/match arsenal 50`, or `/match arsenal draw 50`',
+  matchList: ({ mine, matches, most }) => {
+    const yours = mine.map(({ stake, pick, home, away, pays }) => `> ${stake} on ${pick === 'draw' ? `a draw, ${home} v ${away}` : `${pick === 'home' ? home : away}, against ${pick === 'home' ? away : home}`}. pays ${pays}`)
+    const next = matches.map(({ league, home, away, odds, when }) => `*${home.name}* ${odds.home}x · draw ${odds.draw}x · *${away.name}* ${odds.away}x\n> ${league}, ${when}`)
+    return ['*⚽ MATCH BETS*', ...(yours.length ? ['your bets:', ...yours, ''] : []), ...(next.length ? [...next, '', '`/match arsenal 50` or `/match arsenal draw 50`', '> any team works: `/match barca`', `> up to ${most} a match, closes at kickoff`] : ['no matches to bet on right now'])].join('\n')
+  },
+  matchOne: ({ league, home, away, odds, when }, team) => `*⚽ ${home.name} v ${away.name}*\n> ${league}, ${when}\n${home.name} ${odds.home}x · draw ${odds.draw}x · ${away.name} ${odds.away}x\n\n\`/match ${team} 50\` or \`/match ${team} draw 50\``,
+  matchNone: team => `no match coming up to bet on for "${team}". \`/match\` shows the next ones`,
+  matchWhich: names => `which one? ${names.join(', ')}`,
+  matchClosed: "too late, it's kicked off",
+  matchHad: ({ stake, home, away }) => `you already have ${stake} on ${home} v ${away}. one bet per match`,
+  matchPlaced: ({ stake, pick, home, away, odds, pays, when, balance }) => `⚽ *${stake}* 🪙 on ${pick === 'draw' ? `a draw in ${home} v ${away}` : `${pick === 'home' ? home : away} to beat ${pick === 'home' ? away : home}`}\n> pays ${pays} at ${odds}x. kickoff ${when}\n> you have ${balance} left`,
+  matchOver: (home, score, away) => `*⚽ FULL TIME*\n${home} *${score}* ${away}`,
+  matchOff: (home, away) => `*⚽ ${home} v ${away}* has no result, so the stakes go back`,
+  matchWinner: (who, pays) => `✅ ${who} gets *${pays}* 🪙`,
+  matchLoser: (who, stake) => `❌ ${who} loses ${stake} 🪙`,
+  matchBack: (who, stake) => `↩️ ${who} gets ${stake} 🪙 back`,
   betToPot: coins => `> ${coins} 🪙 of it went into the lottery pot`,
   begRich: have => `you have *${have}* 🪙. begging is for the broke`,
   begDone: 'you already begged today. have some dignity, come back tomorrow',
@@ -1081,6 +1095,7 @@ export const LINES = {
 > games pay up to 300 a day
 > /daily once a day, +20 per day in a row, max 220
 > /bet up to 500, one every 10 seconds
+> /match up to 500 a match, closes at kickoff
 > /duel 10 to 500, winner takes it
 > /ticket 20 each, 5 a day, drawn sundays 10 pm
 > /beg 25 when you're broke, once a day

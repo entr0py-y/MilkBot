@@ -7,9 +7,15 @@ const DAY = 24 * 60 * 60_000
 /** A team's last result is only news for this long. */
 const RECENT = 10 * DAY
 const COMING_OF_ONE_TEAM = 2
+/** Words that half the clubs have in their name. Alone they don't say which team is meant, so no bet goes on a guess. */
+const SHARED = new Set(['real', 'united', 'city', 'club', 'sporting', 'town'])
 /** Youth and women's sides go by the same name as the club, and ESPN often lists them first. */
 const YOUTH = /\bu ?\d\d\b/i
 const WOMEN = /\.w(?:\.|champions|wc|world)/
+/** The most a bet can pay, times what went in. */
+const MOST_PAID = 10
+/** How many days ahead there is something to bet on, besides each league's next match day. */
+const DAYS_AHEAD = 3
 /** Which team a name means hardly ever changes, so it is only looked up once. */
 const FOUND = new Map()
 
@@ -39,6 +45,21 @@ const NICKNAMES = {
 const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const tidy = text => String(text ?? '').replace(/[*_~`\n]/g, '').trim()
 
+/** An American price like "-125" or 310 as what comes back for one coin, or 0 when it isn't one. */
+function decimal(price) {
+  const number = /^even$/i.test(price) ? 100 : Number(price)
+  if (!Number.isFinite(number) || Math.abs(number) < 100) return 0
+  return Math.min(MOST_PAID, Math.round((number > 0 ? 1 + number / 100 : 1 - 100 / number) * 100) / 100)
+}
+
+/** What a home win, a draw and an away win pay, going by the bookmaker's prices the scoreboard shows. Null without all three. */
+function oddsOf(game) {
+  const odds = game.odds?.[0], price = side => side?.close?.odds ?? side?.open?.odds
+  const home = decimal(price(odds?.moneyline?.home)), away = decimal(price(odds?.moneyline?.away))
+  const draw = decimal(odds?.drawOdds?.moneyLine ?? price(odds?.moneyline?.draw))
+  return home && draw && away ? { home, draw, away } : null
+}
+
 /** The matches of a scoreboard or a team's schedule, in one shape. `known` gives the big leagues their short name and place, by ESPN's number for them. */
 function matchesOf(answer, known = new Map()) {
   return (answer?.events ?? []).flatMap(event => {
@@ -47,13 +68,13 @@ function matchesOf(answer, known = new Map()) {
     if (!home?.team || !away?.team) return []
     // A schedule has the score as an object, and the state of the match inside it.
     const side = ({ team, score, shootoutScore }) => ({
-      id: String(team.id), name: tidy(team.shortDisplayName || team.displayName),
+      id: String(team.id), name: tidy(team.shortDisplayName || team.displayName), full: tidy(team.displayName), abbr: tidy(team.abbreviation),
       score: score?.displayValue ?? score ?? '', pens: shootoutScore ?? score?.shootoutScore
     })
     const type = (event.status ?? game.status)?.type ?? {}
     const league = known.get(/~l:(\d+)/.exec(event.uid)?.[1] ?? String(answer.leagues?.[0]?.id)) ??
       { league: tidy(game.altGameNote || event.league?.shortName || answer.leagues?.[0]?.name || 'Football'), rank: LEAGUES.length }
-    return [{ id: event.id, at: Date.parse(event.date), ...league, state: type.state, status: type.name, detail: tidy(type.shortDetail), home: side(home), away: side(away) }]
+    return [{ id: event.id, at: Date.parse(event.date), ...league, state: type.state, status: type.name, detail: tidy(type.shortDetail), home: side(home), away: side(away), odds: oddsOf(game) }]
   })
 }
 
@@ -75,14 +96,55 @@ const once = matches => [...new Map(matches.toReversed().map(match => [match.id,
 /** Every match on these leagues' boards and on today's list of everything, each one once. */
 async function matchesFrom(leagues, withAll, fetchImpl) {
   const answers = await askAll([...leagues.map(([slug]) => `${slug}/scoreboard`), ...(withAll ? ['all/scoreboard'] : [])], fetchImpl)
-  const known = new Map(leagues.flatMap(([slug, name], at) => {
-    const id = answers[at]?.leagues?.[0]?.id
-    return id ? [[String(id), { league: name, rank: LEAGUES.findIndex(([each]) => each === slug) }]] : []
-  }))
+  const known = knownFrom(leagues, answers)
   return once(answers.flatMap(answer => matchesOf(answer, known)))
 }
 
-const kickoff = at => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(at)
+/** Each league's short name and place by ESPN's number for it, from the answers that start with these leagues' boards. */
+const knownFrom = (leagues, answers) => new Map(leagues.flatMap(([slug, name], at) => {
+  const id = answers[at]?.leagues?.[0]?.id
+  return id ? [[String(id), { league: name, rank: LEAGUES.findIndex(([each]) => each === slug) }]] : []
+}))
+
+/** The matches of the big leagues that haven't started and have prices, soonest first. Each has `odds` as { home, draw, away }. */
+export async function upcomingMatches({ fetchImpl = fetch, now = Date.now } = {}) {
+  const at = now()
+  const days = Array.from({ length: DAYS_AHEAD }, (_, ahead) => new Date(at + (ahead + 1) * DAY).toISOString().slice(0, 10).replaceAll('-', ''))
+  const answers = await askAll([...LEAGUES.map(([slug]) => `${slug}/scoreboard`), 'all/scoreboard', ...days.map(day => `all/scoreboard?dates=${day}`)], fetchImpl)
+  const known = knownFrom(LEAGUES, answers)
+  return once(answers.flatMap(answer => matchesOf(answer, known)))
+    .filter(match => match.rank < LEAGUES.length && match.status === 'STATUS_SCHEDULED' && match.odds && match.at > at)
+    .sort((a, b) => a.at - b.at || a.rank - b.rank)
+}
+
+/** The teams a name means among these matches, each as { team, side, match } of its soonest one. An exact name beats a part of one. */
+export function teamsNamed(matches, asked) {
+  const typed = plain(asked)
+  if (!typed) return []
+  // As typed, and as the full name when that's a nickname.
+  const said = [typed, ...(NICKNAMES[typed] ? [plain(NICKNAMES[typed])] : [])]
+  const sides = matches.flatMap(match => ['home', 'away'].map(side => ({ team: match[side], side, match })))
+  const exact = sides.filter(({ team }) => [team.name, team.full, team.abbr].some(name => said.includes(plain(name))))
+  const partial = typed.length < 3 || SHARED.has(typed) ? [] : sides.filter(({ team }) => [team.name, team.full].some(name => said.some(words => ` ${plain(name)}`.includes(` ${words}`))))
+  const found = exact.length ? exact : partial
+  // Each team once, with its soonest match.
+  return found.filter((each, at) => found.findIndex(other => other.team.id === each.team.id) === at)
+}
+
+/**
+ * How a match ended, as { result, score } where `result` is 'home', 'draw' or 'away' by the score when play ended, without penalties.
+ * { result: 'void' } when it was called off, and null while there's no result yet.
+ */
+export async function matchResult(id, { fetchImpl = fetch } = {}) {
+  const answer = await ask(`${API}/all/summary?event=${encodeURIComponent(id)}`, fetchImpl)
+  const game = answer?.header?.competitions?.[0], type = game?.status?.type ?? {}
+  if (/POSTPONED|CANCEL|ABANDON|FORFEIT/i.test(type.name)) return { result: 'void' }
+  const [home, away] = ['home', 'away'].map(side => game?.competitors?.find(each => each.homeAway === side)?.score)
+  if (!type.completed || type.state !== 'post' || !/^\d+$/.test(home) || !/^\d+$/.test(away)) return null
+  return { result: Number(home) === Number(away) ? 'draw' : Number(home) > Number(away) ? 'home' : 'away', score: `${home}-${away}` }
+}
+
+export const kickoff = at => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(at)
 const dayOfMonth = at => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(at)
 
 function line({ state, status, detail, at, home, away }, now) {

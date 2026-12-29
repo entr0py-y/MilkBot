@@ -3,6 +3,8 @@ import { ACT_PRIZE, readKind } from './act.js'
 import { dayOf } from './activity.js'
 import { pictured } from './board.js'
 import { duration } from './afk.js'
+import { kickoff, teamsNamed } from './football.js'
+import { paysOf } from './matchbets.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { arrowSticker } from './arrow.js'
 import { oneOf, tag } from './fun.js'
@@ -27,6 +29,8 @@ const KEPT = 100
 const BET_EVERY = 10_000
 /** /beg is for people who are broke: under this many coins, once a day. */
 const BEG = 25
+/** How many matches /match lists when no team is named. */
+const MATCHES_LISTED = 6
 const LISTED = 5
 const PER_LETTER = 10
 export const ZOOM_ROUNDS = 20
@@ -44,7 +48,7 @@ export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(na
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, math, lore, stones, lottery = null, duels = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, math, lore, stones, lottery = null, duels = null, matchBets = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -306,6 +310,43 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       lottery?.feed(chatId, toPot)
       if (sticker) await send({ sticker })
       await say(LINES.betResult(landed, oneOf(won ? LINES.betWon : LINES.betLost)(amount, total)) + (toPot ? `\n${LINES.betToPot(toPot)}` : ''))
+    }),
+
+    /** Bets on real football matches: "/match" lists them, "/match arsenal 50" or "/match arsenal draw 50" bets. */
+    match: inGroup(async ({ me }) => {
+      if (!matchBets) return say(LINES.inDevelopment)
+      const words = String(args ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+      // The amount is last, or first. A team like "schalke 04" keeps its number.
+      const isAmount = word => word === 'all' || /^[1-9]\d{0,8}$/.test(word)
+      const stakeAt = words.length && isAmount(words.at(-1)) ? words.length - 1 : words.length && isAmount(words[0]) ? 0 : -1
+      const stated = words[stakeAt], rest = words.filter((_, at) => at !== stakeAt)
+      const onDraw = rest.includes('draw'), asked = rest.filter(word => !['draw', 'on', 'win', 'vs', 'v'].includes(word)).join(' ').slice(0, 40)
+      let matches
+      try {
+        matches = await matchBets.matches()
+      } catch (error) {
+        console.error('Matches to bet on:', error.message)
+        return say(LINES.scoreDown)
+      }
+      if (!asked) {
+        if (stated || onDraw) return say(LINES.matchHow)
+        return say(LINES.matchList({ mine: matchBets.of(me).map(bet => ({ ...bet, pays: paysOf(bet.stake, bet.odds) })), matches: matches.slice(0, MATCHES_LISTED).map(match => ({ ...match, when: kickoff(match.at) })), most: BET_MAX }))
+      }
+      const teams = teamsNamed(matches, asked)
+      if (!teams.length) return say(LINES.matchNone(asked.replace(/[*_~`]/g, '')))
+      if (teams.length > 1) return say(LINES.matchWhich(teams.slice(0, 4).map(({ team }) => team.name)))
+      const [{ team, side, match }] = teams
+      if (!stated) return say(LINES.matchOne({ ...match, when: kickoff(match.at) }, team.name.toLowerCase()))
+      const have = balance(me)
+      if (!have) return say(LINES.broke)
+      const stake = stated === 'all' ? Math.min(have, BET_MAX) : Number(stated)
+      if (stake > have) return say(LINES.betTooMuch(have))
+      if (stake > BET_MAX) return say(LINES.betMax(BET_MAX))
+      const placed = matchBets.place(chatId, me, request.name, match, onDraw ? 'draw' : side, stake)
+      if (placed.error === 'closed') return say(LINES.matchClosed)
+      if (placed.error === 'had') return say(LINES.matchHad(placed.bet))
+      if (placed.error) return say(LINES.betTooMuch(balance(me)))
+      await say(LINES.matchPlaced({ ...placed.bet, pays: paysOf(stake, placed.bet.odds), when: kickoff(match.at), balance: placed.balance }))
     }),
 
     beg: inGroup(async ({ me }) => {
