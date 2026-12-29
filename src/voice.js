@@ -472,7 +472,6 @@ export const LINES = {
   updating: 'getting an upgrade, back in a minute. try not to miss me',
   leaving: 'going offline for a bit. behave',
   back: 'ok im back. you may continue',
-  backUpdated: notes => `ok im back. you may continue\n\n*what's new:*\n${notes.map(line => `- ${line}`).join('\n')}`,
   missed: 'was offline, just saw this. say it again if you still care',
   failed: "that broke. not my best moment, try again",
   /** When too many want something at once, or the bot has been talking all evening. */
@@ -544,7 +543,8 @@ export const LINES = {
   updateBusy: 'already on it',
   updateSetup: 'that version needs new libraries, so it has to be set up from the computer. nothing changed',
   updateBroken: "couldn't get the new version. nothing changed, still running the old one",
-  updateWorked: title => `updated: ${title}`,
+  /** Only the owner hears what changed. */
+  updateWorked: (title, notes = []) => notes.length ? `updated. *what's new:*\n${notes.map(line => `- ${line}`).join('\n')}` : `updated: ${title}`,
   updateFailed: title => `that update crashed, so i went back to the old version. it was: ${title}`,
   /** For the owner in private, when something broke. `reason` is technical, so it comes last. */
   trouble: problems => `⚠️ *something broke*\n\n${problems.map(({ what, where, count, reason, advice }) => `*${what}*${where ? ` in ${where}` : ''}${count > 1 ? `, ${count} times today` : ''}\n${advice ? `${advice}\n` : ''}> ${reason}`).join('\n\n')}`,

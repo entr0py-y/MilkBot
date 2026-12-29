@@ -100,7 +100,7 @@ Mistyped commands get a closest-match suggestion automatically.
 
 ## Updates, Backups & Monitoring
 
-- **`/update`** (owner DM): downloads the latest commit from `package.json`'s `repository` (`entr0py-y/MilkBot`), verifies syntax and module loading, swaps code in place, restarts, and edits the *"ok im back"* message with a short *what's new* changelog from the commit message. Under `phone/bot`, a version that crashes before connecting rolls back automatically. Dependency changes require a manual install.
+- **`/update`** (owner DM): downloads the latest commit from `package.json`'s `repository` (`entr0py-y/MilkBot`), verifies syntax and module loading, swaps code in place, and restarts. Chats only see that it's updating and then that it's back; a short *what's new* changelog from the commit message goes to the owner's DM. Under `phone/bot`, a version that crashes before connecting rolls back automatically. Dependency changes require a manual install.
 - **`/backup`** (owner DM): coins, settings, and `/lore` are backed up daily to `data/backups/` (kept 7 days) and sent on Sunday evenings. Backups never include the WhatsApp login, API keys, or other messages. Restore with `sh phone/bot restore <file>`.
 - **`/health`** (owner DM): checks WhatsApp connection, AI models, `yt-dlp`, `ffmpeg`, disk space, backups, updates, send volume, and recent errors. Errors and crashes trigger rate-limited owner DMs (max once per 6 hours per issue).
 

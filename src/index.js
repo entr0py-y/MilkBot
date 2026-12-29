@@ -278,10 +278,10 @@ sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, reachou
     isFirst = false
     away.cameBack()
     const updated = update.outcome()
-    const backText = updated?.worked && updated.notes?.length ? LINES.backUpdated(updated.notes) : LINES.back
-    for (const key of away.takeNotices()) tell(key.remoteJid, { text: backText, edit: key })
+    // Groups only see that it was updating and is back.
+    for (const key of away.takeNotices()) tell(key.remoteJid, { text: LINES.back, edit: key })
     trouble.flush()
-    if (updated && owner.length) tell(owner[0], { text: updated.worked ? LINES.updateWorked(updated.title) : LINES.updateFailed(updated.title) })
+    if (updated && owner.length) tell(owner[0], { text: updated.worked ? LINES.updateWorked(updated.title, updated.notes) : LINES.updateFailed(updated.title) })
     console.log(`Connected. Tag the bot in a group, or send it a private message.`)
     if (owner.length) {
       owner = await allIds(owner[0])

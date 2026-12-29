@@ -154,8 +154,9 @@ test('/compress, /resize, /ocr, /transcribe commands work end-to-end', async () 
   reply = 'NO_SPEECH'
   assert.equal((await run('/transcribe', [audAtt])).text, LINES.transcribeEmpty)
 
-  // backUpdated formatting
-  assert.equal(LINES.backUpdated(['Added /rename', 'Added /ocr']), "ok im back. you may continue\n\n*what's new:*\n- Added /rename\n- Added /ocr")
+  // What changed, for the owner.
+  assert.equal(LINES.updateWorked('Add two', ['Added /rename', 'Added /ocr']), "updated. *what's new:*\n- Added /rename\n- Added /ocr")
+  assert.equal(LINES.updateWorked('Add one'), 'updated: Add one')
 })
 
 test('/ai on/off toggles freeform AI chat per group while keeping commands working', async () => {
