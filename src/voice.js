@@ -110,8 +110,8 @@ const HELP_PAGES = {
 \`/steal\` reply to a sticker to make it yours
 \`/download link\` saves a reel or video
 \`/audio\` reply to a video for its sound
-\`/song kesariya\` the whole song
-\`/flac kesariya\` the song in lossless flac
+\`/song stolen from each other\` the whole song
+\`/flac stolen from each other\` in lossless flac
 \`/sound vine boom\` a meme sound effect
 \`/say hi\` reads it out as a voice note
 \`/copify\` reply to anything for a code
@@ -383,7 +383,7 @@ const commandLines = isOwner => {
     .map(line => ({ page, line, names: [...line.matchAll(/`\/([a-z0-9]+)/g)].map(([, name]) => name), isNote: line.startsWith('>') }))))
   return LINES_OF.get(isOwner)
 }
-/** The help line for one command, like "`/song kesariya` the whole song". */
+/** The help line for one command, like "`/song stolen from each other` the whole song". */
 const lineOf = name => commandLines(false).find(({ names, isNote }) => !isNote && names[0] === name)?.line
 
 /** The most used commands, from what people really ran. */
@@ -962,10 +962,10 @@ export const LINES = {
   pokeGaveUp: lost => `you gave up and ran back to town, and lost $${lost} on the way`,
   pokeFirst: 'this one first. `/poke quit` gives up',
   fullSong: (title, link) => `*${title.replace(/[*_~`]/g, '')}*\nwhole song: ${link}`,
-  songHow: 'which song. like `/song kesariya arijit singh`, or `/song` with a youtube link',
+  songHow: 'which song. like `/song stolen from each other`, or `/song` with a youtube link',
   songGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}*…` : 'getting the song…'}${usually(usual)}`,
   songDone: parts => parts.filter(Boolean).join(' · '),
-  flacHow: 'which song. like `/flac kesariya arijit singh`, or `/flac` with a youtube link',
+  flacHow: 'which song. like `/flac stolen from each other`, or `/flac` with a youtube link',
   flacGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…'}${usually(usual)}`,
   copifyHow: 'reply to a message with `/copify` and i give you a code and a qr for it. view-once stays view-once',
   copifyBig: 'that file is too big. copify takes up to 50 mb from here',
