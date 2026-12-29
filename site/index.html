@@ -5,22 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MilkBot, live</title>
 <meta name="description" content="MilkBot's leaderboards and health, live from the phone it runs on.">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c5 7 9 11.5 9 16.5a9 9 0 0 1-18 0C7 14.5 11 10 16 3z' fill='%23c2477a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #fbf7f2; --surface: #ffffff; --ink: #1f1a1b; --muted: #6a605e; --line: #e9e1da; --accent: #b83f71; --accent-soft: #f6e3ea;
+    --bg: #f8f7f4; --surface: #ffffff; --ink: #1f1a1b; --muted: #6a605e; --line: #e9e1da; --accent: #b83f71; --accent-soft: #f6e3ea;
     --ok: #2f7d4f; --warn: #a15c07; --off: #8a817e;
     --radius: 14px; --radius-sm: 8px;
     --display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
     --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #151213; --surface: #1d191a; --ink: #f2ebe7; --muted: #a89d99; --line: #2e2829; --accent: #f08db3; --accent-soft: #3a2230; --ok: #6fcf97; --warn: #f2b45a; --off: #8f8582; }
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -32,17 +29,13 @@
   .muted { color: var(--muted); }
 
   header.top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 40px; }
-  .brand { font-weight: 500; font-size: 17px; display: flex; align-items: center; gap: 8px; }
-  .brand svg { width: 16px; height: 16px; }
+  .brand { font-weight: 500; font-size: 17px; }
 
   /* The one loud thing: is it there. */
   .hero h1 { margin: 0; font-weight: 500; font-size: clamp(40px, 8vw, 76px); line-height: 1.02; letter-spacing: -0.02em; }
   .hero h1 .state { color: var(--accent); }
   .hero h1 .state.off { color: var(--off); }
   .hero h1 .state.warn { color: var(--warn); }
-  .dot { display: inline-block; width: 0.22em; height: 0.22em; border-radius: 50%; background: currentColor; vertical-align: 0.42em; margin-left: 0.12em; }
-  .dot.live { animation: pulse 2.4s var(--ease) infinite; }
-  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
   .hero p { margin: 14px 0 0; color: var(--muted); font-size: 17px; }
 
   section { margin-top: 56px; }
@@ -91,7 +84,7 @@
 <body>
 <main>
   <header class="top">
-    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3c5 7 9 11.5 9 16.5a9 9 0 0 1-18 0C7 14.5 11 10 16 3z" fill="currentColor" style="color:var(--accent)"/></svg>MilkBot</div>
+    <div class="brand">MilkBot</div>
     <span class="mono muted" id="fresh" aria-live="polite">pouring…</span>
   </header>
 
@@ -175,7 +168,7 @@ function renderState() {
     state.textContent = 'reconnecting'; state.classList.add('warn')
     sub.textContent = 'The phone is up, but WhatsApp is not connected right now.'
   } else {
-    state.replaceChildren('online', el('span', { className: 'dot live', ariaHidden: 'true' }))
+    state.textContent = 'online'
     const parts = [`Up ${span(Date.now() - bot.since)}`]
     if (bot.lastReplyAt) parts.push(`last answered ${span(Date.now() - bot.lastReplyAt)} ago`)
     if (bot.limited) parts.push('WhatsApp is slowing it down for now')
