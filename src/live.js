@@ -2,30 +2,61 @@ import { readFileSync } from 'node:fs'
 import { nextDraw } from './lottery.js'
 import { GAME_TITLES } from './play.js'
 
+/** What is worth telling the page about right away. The clock, memory, battery and message counts drift all the time, so they wait for the next regular one. */
+const changesOf = ({ at, bot: { memoryMb, battery, startedAt, ...bot } = {}, boards: { messages, ...boards } = {}, ...rest } = {}) => JSON.stringify({ bot, boards, ...rest })
+
 /**
- * Sends a snapshot of the bot to its live page now and then, so the page still knows the last state when the phone is gone.
+ * Sends a snapshot of the bot to its live page: within a few seconds of something changing, and once a minute anyway, so the page knows it's there and
+ * still has the last state when the phone is gone. After a failure it leaves it alone for a while.
  * What goes there is public: names people call themselves, counts, and the bot's own health. Never numbers, group names or what anyone said.
  */
-export function createLive({ url = '', token = '', snapshot, post = fetch, every = 30_000, repeat = setInterval }) {
-  async function push(extra = {}) {
-    if (!url || !token) return false
+export function createLive({ url = '', token = '', snapshot, post = fetch, every = 3000, beat = 60_000, rest = 30_000, repeat = setInterval, now = Date.now }) {
+  const isOn = Boolean(url && token)
+  let told = '', toldAt = -Infinity, waitUntil = 0, isSending = false, isStopped = false
+
+  async function send(body) {
     try {
-      const body = JSON.stringify({ ...await snapshot(), ...extra })
-      const response = await post(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(10_000) })
+      const response = await post(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) })
       return response.ok
     } catch {
       // Without internet the page just shows the last one it got.
       return false
     }
   }
+
+  /** Looks whether there is something new to say, and says it. */
+  async function tick() {
+    if (!isOn || isStopped || isSending || now() < waitUntil) return false
+    isSending = true
+    try {
+      const made = await snapshot(), changes = changesOf(made)
+      if (changes === told && now() - toldAt < beat) return false
+      if (!await send(made)) { waitUntil = now() + rest; return false }
+      told = changes
+      toldAt = now()
+      return true
+    } catch {
+      waitUntil = now() + rest
+      return false
+    } finally {
+      isSending = false
+    }
+  }
+
   return {
-    isOn: Boolean(url && token),
+    isOn,
     start() {
-      if (!url || !token) return
-      push()
-      repeat(() => push(), every)?.unref?.()
+      if (!isOn) return
+      tick()
+      repeat(() => tick(), every)?.unref?.()
     },
-    push
+    tick,
+    /** Sends one now, whatever changed. With `stopped` it's the last one, so nothing after it says otherwise. */
+    async push(extra = {}) {
+      if (!isOn) return false
+      if (extra.stopped) isStopped = true
+      try { return await send({ ...await snapshot(), ...extra }) } catch { return false }
+    }
   }
 }
 

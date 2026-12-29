@@ -46,7 +46,10 @@
   .stat b { display: block; font-weight: 500; font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
   .stat span { color: var(--muted); font-size: 15px; }
 
-  .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--accent-soft); border-radius: 12px; width: fit-content; max-width: 100%; }
+  .tabs { display: flex; flex-wrap: nowrap; gap: 4px; padding: 4px; background: var(--accent-soft); border-radius: 12px; width: fit-content; max-width: 100%; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs.more { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent); mask-image: linear-gradient(to right, #000 80%, transparent); }
+  .tabs button { flex: none; scroll-snap-align: start; white-space: nowrap; }
   .tabs button { font: 500 15px var(--display); color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-sm); min-height: 40px; padding: 0 14px; cursor: pointer; transition: background-color 180ms var(--ease), color 180ms var(--ease); }
   .tabs button[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 2px rgb(60 20 35 / 0.08); }
   .board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 8px; }
@@ -128,14 +131,15 @@
   </div>
 
   <footer>
-    <span>Names only, never numbers. Sent by the bot every 30 seconds.</span>
+    <span>Names only, never numbers. Updates as things happen.</span>
     <span>Best served fresh.</span>
   </footer>
 </main>
 
 <script>
 const $ = id => document.getElementById(id)
-const STALE_MS = 100_000
+// The bot says hello at least once a minute, so two missed ones mean it's gone.
+const STALE_MS = 150_000
 const BOARDS = [
   ['coins', 'Coins', 'coin'], ['stones', 'Stones', 'stone'], ['wins', 'Wins', 'win'], ['messages', 'Messages', 'message'], ['poke', 'Poke', 'badge'], ['games', 'Games', 'win']
 ]
@@ -199,8 +203,11 @@ function renderTabs() {
     return button
   }))
   $('panel').setAttribute('aria-labelledby', `tab-${board}`)
+  fade()
 }
-function choose(key) { board = key; renderTabs(); renderBoard() }
+/** A soft edge while more tabs are hidden to the right. */
+const fade = () => { const tabs = $('tabs'); tabs.classList.toggle('more', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 2) }
+function choose(key) { board = key; renderTabs(); renderBoard(); $(`tab-${key}`).scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
 
 function renderBoard() {
   const games = data.boards?.games ?? {}
@@ -283,12 +290,20 @@ async function refresh() {
   }
 }
 
+$('tabs').addEventListener('scroll', fade, { passive: true })
+window.addEventListener('resize', fade)
 $('game').onchange = event => { game = event.target.value; renderBoard() }
 refresh()
-setInterval(() => { if (!document.hidden) refresh() }, 15_000)
+// Every few seconds while someone is looking. A tab left open and untouched asks less often, to stay within the free limits.
+let touchedAt = Date.now()
+for (const type of ['pointerdown', 'keydown', 'scroll', 'focus']) window.addEventListener(type, () => { touchedAt = Date.now() }, { passive: true })
+function next() {
+  setTimeout(async () => { if (!document.hidden) await refresh(); next() }, Date.now() - touchedAt < 10 * 60_000 ? 5000 : 30_000)
+}
+next()
 // Ages and countdowns move between refreshes too.
 setInterval(() => { if (data && !document.hidden) { renderState(); renderLottery() } }, 1000)
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { touchedAt = Date.now(); refresh() } })
 </script>
 </body>
 </html>

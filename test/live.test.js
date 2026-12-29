@@ -57,3 +57,34 @@ test('the battery is read where Android allows it', () => {
   writeFileSync(file, '73\n')
   assert.deepEqual([batteryLevel(file), batteryLevel(path.join(dir, 'none'))], [73, null])
 })
+
+test('a change goes out right away, drift waits for the minute, and failures back off', async () => {
+  let time = 0, ok = true
+  const sent = [], state = { bot: { online: true, memoryMb: 100, startedAt: 1 }, boards: { coins: [], messages: [] }, totals: { commands: 1 } }
+  const live = createLive({ url: 'u', token: 't', now: () => time, repeat: () => ({}), snapshot: () => structuredClone({ at: time, ...state }), post: async (_, { body }) => { sent.push(JSON.parse(body)); return { ok } } })
+  assert.equal(await live.tick(), true)
+  time = 3000
+  state.bot.memoryMb = 140; state.bot.startedAt = 2; state.boards.messages = [{ name: 'Asha', count: 9 }]
+  assert.equal(await live.tick(), false)
+  state.totals.commands = 2
+  assert.equal(await live.tick(), true)
+  time = 62_000
+  assert.equal(await live.tick(), false)
+  time = 63_000
+  assert.equal(await live.tick(), true)
+  ok = false
+  state.totals.commands = 3
+  assert.equal(await live.tick(), false)
+  ok = true
+  time += 3000
+  assert.equal(await live.tick(), false)
+  assert.equal(sent.length, 4)
+  time += 30_000
+  assert.equal(await live.tick(), true)
+  // After saying it stopped, it stays quiet.
+  await live.push({ stopped: true })
+  state.totals.commands = 4
+  time += 120_000
+  assert.equal(await live.tick(), false)
+  assert.equal(sent.at(-1).stopped, true)
+})
