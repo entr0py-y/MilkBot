@@ -1258,3 +1258,15 @@ test('the ai gets the commands only when someone asks how to do something', () =
   assert.match(systemPrompt('english', { howTo: true }), /Your commands:\n[\s\S]*\/sticker reply to a photo or video/)
   assert.doesNotMatch(systemPrompt('english'), /Your commands:/)
 })
+
+test('with ai chat off, tagging the bot still gets an answer, but other chatting does not', async () => {
+  const asked = [], sent = []
+  const handle = createBot({ gemini: { chat: async ({ text }) => { asked.push(text); return 'still here' }, isForBot: async () => true }, state: { isAiOn: () => false, isOpen: () => true } })
+  const say = (prompt, more) => handle({ chatId: 'g@g.us', chat: { isGroup: true }, request: { prompt, command: null, sender: ['a@lid'], quotedText: '', attachments: [], ...more }, send: async ({ text }) => { sent.push(text) } })
+  await say('whats the capital of peru', { addressed: true, mentioned: true })
+  assert.deepEqual(sent, ['still here'])
+  // A reply to the bot without a tag stays quiet.
+  await say('lol no', { addressed: false, quotedText: 'still here', quotedName: 'your own' })
+  assert.deepEqual(sent, ['still here'])
+  assert.equal(asked.length, 1)
+})

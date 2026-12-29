@@ -197,7 +197,7 @@ anime stickers, in weeb mode:
 \`/delete\` reply to a message to delete it
 \`/delete 5\` deletes my last 5 messages
 \`/language hinglish\` or \`english\`
-\`/ai off\` or \`on\`, for ai chat here
+\`/ai off\` or \`on\`, off means tags only
 \`/welcome on\` or \`off\`, greets new people
 \`/welcome hi {user}\` your own greeting
 > reply to someone instead of tagging
@@ -1129,7 +1129,7 @@ export const LINES = {
     `awake for: *${uptime}*`
   ].join('\n'),
   aiOn: 'ai chat is on here. regrettable decision',
-  aiOff: 'ai chat is off here. commands still work',
+  aiOff: 'ai chat is off here. commands still work, and i still answer when tagged',
   aiStatus: on => `ai chat is *${on ? 'on' : 'off'}* here`,
   aiHow: 'use `/ai on` or `/ai off`',
   weebNeeded: isOwner => `that one needs weeb mode. ${isOwner ? 'turn it on with' : 'my owner can turn it on with'} \`/register weebmode=on\``,

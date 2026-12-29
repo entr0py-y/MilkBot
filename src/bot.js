@@ -336,8 +336,9 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       if (addressed) return send({ text: LINES.noPicture })
     }
 
-    // When AI chat is turned off here, commands, games, and plain sticker requests still work; freeform chatting stops.
-    if (!aiOn) return
+    // When AI chat is turned off here, commands, games, and plain sticker requests still work, and so does tagging the bot.
+    // Only the rest of the chatting stops, like replies to the bot without a tag.
+    if (!aiOn && !request.mentioned) return
 
     // A sticker is always answered, but a written reply without a tag may just be friends talking about the bot.
     // Nemotron does this check, so messages that aren't for the bot cost none of Gemini's limit.

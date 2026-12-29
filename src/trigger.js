@@ -176,6 +176,8 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
     allowed,
     // An untagged reply in a group may be about the bot, or meant for the others, so it still has to be judged.
     addressed: calledDirectly || mentioned || Boolean(command || unknown),
+    // Tagged by name, which still gets an answer where AI chat is off.
+    mentioned: Boolean(mentioned),
     command,
     unknown,
     sender,
