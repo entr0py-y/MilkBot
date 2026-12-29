@@ -31,6 +31,8 @@ export const WHO_PRIZE = 20
 export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
+/** What each game is called on a leaderboard. */
+export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', hangman: 'hangman', whosaid: 'who said it', act: 'act', bomb: 'bomb', cards: 'card fights', poke: 'poke battles' }
 const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
@@ -340,6 +342,20 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const id = asked ?? sender[0], [thrown, sign] = THROWN[random(THROWN.length) % THROWN.length]
       await send(await pictured({ text: `${sign} ${oneOf(LINES.boos)(tag(id), thrown)}`, mentions: [id] }, chat.draw, { kind: 'shame', ids: [id], names: [person], seed: them.join(), thrown }))
     }),
+
+    /** Who won one game most often here. */
+    gameTop: game => inGroup(async ({ group }) => {
+      const board = stones?.gameRanking?.(group.people, game, 10) ?? []
+      const title = GAME_TITLES[game] ?? game
+      if (!board.length) return say(LINES.lbNobody(title))
+      const mentions = []
+      const show = ({ ids, name }) => name || (mentions.push(ids[0]), tag(ids[0]))
+      const rows = board.map((entry, at) => `${['🥇', '🥈', '🥉'][at] ?? `${at + 1}.`} ${show(entry)} *${entry.count}*`)
+      await send(await pictured({ text: [LINES.lbTitle(title), ...rows].join('\n'), mentions }, chat.draw, {
+        title: `${title} winners`, ids: board[0].ids,
+        rows: board.map(({ name, ids, count }) => ({ name: name || nameOf(ids), value: count, note: count === 1 ? 'win' : 'wins' }))
+      }))
+    })(),
 
     rich: inGroup(async ({ group }) => {
       const mentions = []

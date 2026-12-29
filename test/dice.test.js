@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { createCoins } from '../src/coins.js'
+import { readCommand, runCommand } from '../src/commands.js'
+import { createDice, LADDER, potAt } from '../src/dice.js'
+import { LINES } from '../src/voice.js'
+
+const dir = mkdtempSync(path.join(tmpdir(), 'dice-test-'))
+after(() => rmSync(dir, { recursive: true, force: true }))
+const A = ['a@lid', '91@s.whatsapp.net'], B = ['b@lid']
+const DAY = 24 * 60 * 60_000
+
+/** A game whose rolls come from a list. */
+function setup(rolls) {
+  const coins = createCoins(path.join(dir, `${Math.random()}.json`)), clock = { time: new Date(2026, 11, 29, 12).getTime() }, said = [], timers = [], marks = []
+  const dice = createDice({
+    coins, random: () => rolls.shift() - 1, now: () => clock.time, announce: (chat, text) => said.push(text),
+    mark: (chat, ids, name, what) => marks.push(what), later: (run, ms) => { const timer = { run, ms }; timers.push(timer); return timer }
+  })
+  return { coins, dice, clock, said, timers, marks }
+}
+
+test('the pot climbs the ladder and banking pays it', () => {
+  assert.deepEqual(LADDER.map((_, at) => potAt(at + 1)), [75, 100, 150, 250, 400, 600, 1000, 1500, 2500, 5000])
+  const { coins, dice } = setup([3, 5, 2])
+  assert.equal(dice.start('g', A, 'Asha'), LINES.diceStart(3, { mult: 1.5, pot: 75 }, 50))
+  assert.equal(dice.isMove('g', ['a@lid'], 'H'), true)
+  assert.equal(dice.isMove('g', B, 'h'), false)
+  assert.equal(dice.isMove('g', A, 'hello'), false)
+  assert.equal(dice.move('g', A, 'higher'), LINES.diceRight(5, 1.5, 75, { mult: 2, pot: 100 }))
+  assert.equal(dice.move('g', A, 'l'), LINES.diceRight(2, 2, 100, { mult: 3, pot: 150 }))
+  assert.equal(dice.move('g', A, 'bank'), LINES.diceBanked(100, 200))
+  assert.equal(coins.balance('g', A), 200)
+  assert.equal(dice.isOn('g', A), false)
+})
+
+test('a wrong guess leaves only the base, the same number rolls again, and it is once a day', () => {
+  const { coins, dice, clock } = setup([4, 6, 4, 1, 5, 5])
+  dice.start('g', A, 'Asha')
+  assert.equal(dice.move('g', A, 'h'), LINES.diceRight(6, 1.5, 75, { mult: 2, pot: 100 }))
+  assert.equal(dice.move('g', A, 'l'), LINES.diceRight(4, 2, 100, { mult: 3, pot: 150 }))
+  assert.equal(dice.move('g', A, 'h'), LINES.diceBust(1, 100, 150, 50))
+  assert.equal(coins.balance('g', A), 150)
+  assert.equal(dice.start('g', A, 'Asha'), LINES.diceDone)
+  clock.time += DAY
+  dice.start('g', A, 'Asha')
+  assert.equal(dice.move('g', A, 'h'), LINES.diceSame(5))
+  assert.equal(dice.start('g', A, 'Asha'), LINES.diceOn)
+})
+
+test('the top of the ladder ends the game, and walking away banks what you had', () => {
+  // Up and down between 1 and 6 is always right.
+  const { coins, dice, marks } = setup([1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1])
+  dice.start('g', A, 'Asha')
+  for (const at of LADDER.slice(0, -1).keys()) dice.move('g', A, at % 2 ? 'l' : 'h')
+  assert.equal(dice.move('g', A, 'l'), LINES.diceTop(1, 100, 5000, 5100))
+  assert.ok(marks.includes('diceTop'))
+  const other = setup([2, 5])
+  other.dice.start('g', B, 'Bo')
+  other.dice.move('g', B, 'h')
+  other.timers.at(-1).run()
+  assert.deepEqual(other.said, [LINES.diceLeft('Bo', 75)])
+  assert.equal(other.coins.balance('g', B), 175)
+  assert.equal(coins.balance('g', A), 5100)
+})
+
+test('/dice starts a game in a group, and takes moves too', async () => {
+  const { dice } = setup([3, 6])
+  const run = async text => {
+    const sent = []
+    await runCommand({
+      command: readCommand(text), request: { sender: ['a@lid'], name: 'Asha', quotedText: '', attachments: [], targets: [], quotedAuthor: [] }, chatId: 'g',
+      send: async content => { sent.push(content) }, chat: { isGroup: true, group: async () => ({ people: [A, B], isAdmin: () => false }) }, mode: {}, dice
+    })
+    return sent[0]?.text
+  }
+  assert.equal(await run('/dice'), LINES.diceStart(3, { mult: 1.5, pot: 75 }, 50))
+  assert.equal(await run('/roll h'), LINES.diceRight(6, 1.5, 75, { mult: 2, pot: 100 }))
+})

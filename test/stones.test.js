@@ -120,7 +120,7 @@ test('/stones shows them as a picture, as a list, one by one and ranked', async 
   }
   assert.equal(await run('top'), LINES.stoneNobody)
   const { image, caption } = await run()
-  assert.match(caption, /ASHA'S STONES\* \(1 of 36\)/)
+  assert.ok(caption.includes(`ASHA'S STONES* (1 of ${STONES.length})`))
   assert.deepEqual([(await sharp(image).metadata()).format, (await sharp(image).metadata()).width > 1200], ['jpeg', true])
   const list = await run('list')
   assert.match(list, /\*HEROES\*[\s\S]*💎 \*Quintet\* own 5 different heroes\n▫️ \*Vault\* own 25 different heroes \(7\/25\)/)

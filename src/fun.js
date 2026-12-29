@@ -137,18 +137,21 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       await (recap ? send(recap) : say(LINES.topEmpty))
     },
 
+    /** Who has the most stones here. */
+    async stonesTop() {
+      if (!chat.isGroup) return say(LINES.groupsOnly)
+      const { people } = await chat.group(), ranking = stones.ranking(people).slice(0, 10)
+      if (!ranking.length) return say(LINES.stoneNobody)
+      return send(await pictured({ text: [LINES.stoneTop, ...ranking.map(({ name: who, count }, index) => `${index + 1}. ${who}: *${count}* 💎`)].join('\n') }, chat.draw, {
+        title: 'most stones', ids: ranking[0].ids,
+        rows: ranking.map(({ name: who, count }) => ({ name: who, value: count, note: count === 1 ? 'stone' : 'stones' }))
+      }))
+    },
     /** What someone has achieved with this bot, as stones. */
     async stones() {
       if (!chat.isGroup) return say(LINES.groupsOnly)
       const word = args.replace(/@\S+/g, ' ').trim().toLowerCase()
-      if (word === 'top') {
-        const { people } = await chat.group(), ranking = stones.ranking(people).slice(0, 5)
-        if (!ranking.length) return say(LINES.stoneNobody)
-        return send(await pictured({ text: [LINES.stoneTop, ...ranking.map(({ name: who, count }, index) => `${index + 1}. ${who}: *${count}* 💎`)].join('\n') }, chat.draw, {
-          title: 'most stones', ids: ranking[0].ids,
-          rows: ranking.map(({ name: who, count }) => ({ name: who, value: count, note: count === 1 ? 'stone' : 'stones' }))
-        }))
-      }
+      if (word === 'top') return this.stonesTop()
       const { people } = await chat.group(), other = targets.length ? people.find(ids => ids.includes(targets[0])) : null, ids = other ?? sender
       if (targets.length && !other) return say(LINES.coinsNobody)
       const them = other && !other.some(id => sender.includes(id)) ? nameOf(other) || 'they' : ''

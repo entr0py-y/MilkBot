@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { loadFonts, paths, shapeAll, widthOf } from './lettering.js'
 
 const TILE = 200, HIGH = 214, GAP = 12, COLUMNS = 6
-const mix = (colour, with_, share) => `#${[1, 3, 5].map(at => Math.round(parseInt(colour.slice(at, at + 2), 16) * (1 - share) + parseInt(with_.slice(at, at + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`
+export const mix = (colour, with_, share) => `#${[1, 3, 5].map(at => Math.round(parseInt(colour.slice(at, at + 2), 16) * (1 - share) + parseInt(with_.slice(at, at + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`
 
 /** Four ways to cut a stone, as [outline, facets], drawn around 0, 0. Facets go from the light side to the dark one. */
 const CUTS = [
@@ -13,6 +13,12 @@ const CUTS = [
 ]
 const shape = points => points.reduce((text, value, index) => `${text}${index ? index % 2 ? ' ' : ' L' : 'M'}${value}`, '') + 'z'
 
+/** One stone in colour, cut the way its place in the list says, drawn around 0, 0. */
+export const gemOf = (index, colour) => {
+  const [, facets] = CUTS[index % CUTS.length]
+  return facets.map((facet, step) => `<path d="${shape(facet)}" fill="${step < facets.length / 2 ? mix(colour, '#ffffff', 0.45 - step * 0.18 / (facets.length / 6)) : mix(colour, '#000000', (step - facets.length / 2) * 0.62 / facets.length + 0.1)}"/>`).join('')
+}
+
 /** All stones in one picture: the ones someone has in colour, the others as dark outlines with how far they are. */
 export function stonePicture(stones) {
   const { bold, normal } = loadFonts(), rows = Math.ceil(stones.length / COLUMNS)
@@ -21,7 +27,7 @@ export function stonePicture(stones) {
     const x = GAP + index % COLUMNS * (TILE + GAP), y = GAP + Math.floor(index / COLUMNS) * (HIGH + GAP), [outline, facets] = CUTS[index % CUTS.length]
     const centred = (text, font, size, line, tint) => { let words = shapeAll(text, font), fit = Math.min(size, size * (TILE - 16) / widthOf(words, size)); return paths(words, x + TILE / 2 - widthOf(words, fit) / 2, y + line, fit, tint) }
     const gem = has
-      ? facets.map((facet, step) => `<path d="${shape(facet)}" fill="${step < facets.length / 2 ? mix(colour, '#ffffff', 0.45 - step * 0.18 / (facets.length / 6)) : mix(colour, '#000000', (step - facets.length / 2) * 0.62 / facets.length + 0.1)}"/>`).join('')
+      ? gemOf(index, colour)
       : `<path d="${shape(outline)}" fill="#1a232a" stroke="#3b4a54" stroke-width="2"/>${facets.map(facet => `<path d="${shape(facet)}" fill="none" stroke="#2c3a43" stroke-width="1.5"/>`).join('')}`
     return `<rect x="${x}" y="${y}" width="${TILE}" height="${HIGH}" rx="14" fill="${has ? '#1c262d' : '#131b20'}"/><g transform="translate(${x + TILE / 2} ${y + 82})">${gem}</g>
 ${centred(name, bold, 25, 174, has ? '#ffffff' : '#6b7a84')}${centred(has ? 'found' : `${at} / ${goal}`, normal, 18, 198, has ? colour : '#566570')}`

@@ -22,6 +22,7 @@ import { createGemini } from './gemini.js'
 import { createHangman } from './hangman.js'
 import { createHealth, freeSpace, inGigabytes, inTime, LOW_SPACE } from './health.js'
 import { cleanUp, isCleaningTime } from './cleanup.js'
+import { createDice } from './dice.js'
 import { createLimit } from './limit.js'
 import { createLore } from './lore.js'
 import { createMemory } from './memory.js'
@@ -108,6 +109,7 @@ const lore = createLore({ store: openStore(path.join(DATA_DIR, 'lore.json')) })
 const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }))
 const act = createAct({ say: sayInGame, pay, mark: (...about) => mark(...about) })
 const wyr = createWyr({ say: sayInGame, pay })
+const dice = createDice({ coins, mark: (...about) => mark(...about), announce: sayInGame })
 const bomb = createBomb({
   draw: data => draw(data),
   say: (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content)))),
@@ -156,7 +158,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -862,7 +864,11 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     }
   }
   activity.count(chat, sender, cleanName(pushName), sentAt)
-  if (mayPlay || cards.isOn(chat)) mark(chat, sender, cleanName(pushName), 'messages')
+  if (mayPlay || cards.isOn(chat)) {
+    mark(chat, sender, cleanName(pushName), 'messages')
+    const hour = new Date(sentAt).getHours()
+    if (hour >= 2 && hour < 5) mark(chat, sender, cleanName(pushName), 'night')
+  }
 
   const said = withoutTag(text, userIds(sock.user.id, sock.user.lid))
   const command = readCommand(said)?.name
@@ -905,6 +911,11 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   if (whoSaid.isGuess(chat, sender, said)) {
     const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
     if (played) inOrder(`bomb ${chat}`, () => played.wrong ? tell(chat, { react: { text: '❌', key } }) : reveal(chat, played.message, played.line))
+    return true
+  }
+  if (dice.isMove(chat, sender, said)) {
+    const line = dice.move(chat, sender, said)
+    if (line) inOrder(`bomb ${chat}`, () => tell(chat, { text: line }, { quoted: { key, message } }))
     return true
   }
   if (hangman.isGuess(chat, said)) {

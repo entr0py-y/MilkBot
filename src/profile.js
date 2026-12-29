@@ -2,6 +2,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { openFont, shape } from './caption.js'
 import { paths, plain, shapeAll, widthOf } from './lettering.js'
+import { gemOf, mix } from './stoneart.js'
 
 /** The empty card, a cloth and a sheet of paper with a scalloped edge, as one picture each, so the phone has little to do. The value is the colour to write on it. */
 const CLOTHS = { pink: '#3b0b24', lilac: '#3b0b24', mint: '#3b0b24', gingham: '#3b0b24', lemon: '#3b0b24', midnight: '#fff0f6' }
@@ -134,12 +135,43 @@ export function strap(word) {
 <g transform="${place}"><path d="${star}" fill="#ff5c9d" stroke="#ff5c9d" stroke-width="9" stroke-linejoin="round"/><path d="M34 240q5-9 12-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>`
 }
 
+const STAMP = { width: 282, height: 138, top: 1262, teeth: 9, bite: 5.5 }
+const TURNS = [-2.5, 1.8, -1.2]
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const dayOn = day => { const [, month, date] = day.split('-').map(Number); return month ? `${date} ${MONTHS[month - 1]}` : '' }
+
+/** The last stones someone got, as postage stamps stuck on the paper. A place without one shows an empty dashed outline. */
+function stampsOf(stamps) {
+  const { bold: [bold], text } = loadFonts(), { width, height, top, teeth, bite } = STAMP
+  const gap = (WIDTH - 2 * EDGE - 3 * width) / 2
+  // Perforations: a row of round bites along every edge.
+  const holes = [...Array(Math.round(width / teeth / 2) + 1).keys()].flatMap(i => [[i * width / Math.round(width / teeth / 2), 0], [i * width / Math.round(width / teeth / 2), height]])
+    .concat([...Array(Math.round(height / teeth / 2) + 1).keys()].flatMap(i => [[0, i * height / Math.round(height / teeth / 2)], [width, i * height / Math.round(height / teeth / 2)]]))
+  const mask = `<mask id="perforated"><rect x="-10" y="-10" width="${width + 20}" height="${height + 20}" fill="#000"/><rect width="${width}" height="${height}" fill="#fff"/>${holes.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${bite}" fill="#000"/>`).join('')}</mask>`
+  const fit = (words, size, room) => Math.min(size, size * room / widthOf(words, size))
+  return `<defs>${mask}</defs>` + [0, 1, 2].map(place => {
+    const stone = stamps[place], x = EDGE + place * (width + gap), centre = `${width / 2} ${height / 2}`
+    if (!stone) return `<g transform="translate(${x} ${top}) rotate(${TURNS[place]} ${centre})"><rect x="8" y="8" width="${width - 16}" height="${height - 16}" rx="6" fill="none" stroke="${SOFT}" stroke-opacity="0.45" stroke-width="3" stroke-dasharray="12 9"/>${paths(shapeAll('?', bold), width / 2 - 12, height / 2 + 17, 48, SOFT)}</g>`
+    const name = shapeAll(stone.name, bold), date = stone.day ? shapeAll(dayOn(stone.day), text) : null, room = width - 128
+    const nameSize = fit(name, 36, room)
+    return `<g transform="translate(${x} ${top}) rotate(${TURNS[place]} ${centre})">
+<rect width="${width}" height="${height}" fill="${INK}" fill-opacity="0.24" mask="url(#perforated)" transform="translate(0 6)"/>
+<rect width="${width}" height="${height}" fill="#fffdfb" mask="url(#perforated)"/>
+<rect x="12" y="12" width="${width - 24}" height="${height - 24}" rx="4" fill="${mix(stone.colour, '#ffffff', 0.7)}"/>
+<rect x="12" y="12" width="${width - 24}" height="${height - 24}" rx="4" fill="none" stroke="${mix(stone.colour, '#000000', 0.15)}" stroke-opacity="0.5" stroke-width="2"/>
+<g transform="translate(64 ${height / 2}) scale(0.68)">${gemOf(stone.index ?? place, stone.colour)}</g>
+${paths(name, 114, height / 2 + (date ? 4 : 13), nameSize, INK)}
+${date ? paths(date, 115, height / 2 + 40, 26, SOFT) : ''}
+</g>`
+  }).join('\n')
+}
+
 /**
  * Someone's numbers as one picture: their photo taped to cloth, their name cut out of paper, and a short list. `cloth`, `tape` and `beads` come from
  * the shop, and `spouse` is who they are married to, as { name, avatar }.
  * All text is drawn as shapes, because on Android the image library has no fonts and would leave it out.
  */
-export async function renderProfileCard({ name = '', line = '', coins = 100, coinRank = null, cards = 0, stones = 0, totalStones = 36, messages = 0, caught = 0, avatar = null, spouse = null, cloth = 'pink', tape: colour = 'blue', beads = 'MILK' }) {
+export async function renderProfileCard({ name = '', line = '', coins = 100, coinRank = null, cards = 0, stones = 0, totalStones = 36, messages = 0, caught = 0, stamps = null, avatar = null, spouse = null, cloth = 'pink', tape: colour = 'blue', beads = 'MILK' }) {
   const { bold: [bold], text } = loadFonts()
   const count = number => number.toLocaleString('en-US')
   const rows = [
@@ -149,7 +181,8 @@ export async function renderProfileCard({ name = '', line = '', coins = 100, coi
     [`stones, of ${totalStones}`, count(stones)],
     ['pokemon caught', count(caught)]
   ].map(([label, value], index) => {
-    const y = 918 + index * 98, number = [shape(value, bold)]
+    // With stamps under the list, the rows sit closer together.
+    const y = stamps ? 880 + index * 74 : 918 + index * 98, number = [shape(value, bold)]
     return `${index ? `<rect x="${EDGE}" y="${y - 1}" width="${WIDTH - 2 * EDGE}" height="2" fill="${INK}" fill-opacity="0.15"/>` : ''}
 ${paths(shapeAll(label, text), EDGE, y + 63, 38, SOFT)}${paths(number, WIDTH - EDGE - widthOf(number, 58), y + 70, 58, INK)}`
   }).join('\n')
@@ -167,6 +200,7 @@ ${partner ? `<path transform="translate(512 296) rotate(-8) scale(3.1)" d="M12 2
 ${scraps(fitName(written), 762)}
 ${line ? paths(shapeAll(line, text), EDGE + 4, 826, 40, CLOTHS[desk]) : ''}
 ${rows}
+${stamps ? stampsOf(stamps) : ''}
 </svg>`
   return sharp(path.join(import.meta.dirname, `cloth-${desk}.webp`)).composite([{ input: Buffer.from(picture) }]).jpeg({ quality: 88 }).toBuffer()
 }

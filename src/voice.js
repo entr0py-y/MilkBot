@@ -157,11 +157,12 @@ anime stickers, in weeb mode:
 \`/cancel\` stops the game
 \`/daily\` free coins every day
 \`/bet 50\` gamble your coins
+\`/dice\` higher or lower, once a day
 \`/rob @someone\` steal coins, can backfire
 \`/give @someone 50\` send them coins
 \`/coins\` your balance
-\`/rich\` the richest people
-\`/wins\` the all-game leaderboard
+\`/lb coins\` or \`stones\` leaderboards
+\`/lb hangman\` top winners of one game
 \`/stats @someone\` games won and lost
 \`/shame @someone\` a wall of shame card
 \`/shop\` new looks for your /profile
@@ -359,6 +360,8 @@ const helpMenu = isOwner => [
   ...(isOwner ? ['`/help owner` setup, updates & health'] : []),
   '',
   '`/help all` shows everything at once',
+  '> shortcuts: `/s` sticker, `/m` song,',
+  '> `/d` download, `/p` profile',
   '> tag me, reply to me, or dm to chat'
 ].join('\n')
 
@@ -623,6 +626,10 @@ export const LINES = {
   raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (daily max reached)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
+  lbHow: '*🏆 LEADERBOARDS*\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb wins` all games together\n`/lb hangman` one game, like `/lb bomb` or `/lb flag`',
+  lbUnknown: word => `no leaderboard for "${word}". try \`/lb coins\`, \`/lb stones\`, \`/lb wins\` or a game like \`/lb hangman\``,
+  lbTitle: game => `*🏆 ${game.toUpperCase()} WINNERS*`,
+  lbNobody: game => `nobody has won ${game} here yet`,
   winsEmpty: 'no game wins yet. play a game first',
   cancelNone: 'no game is running right now',
   cancelled: game => `cancelled \`/${game}\``,
@@ -912,6 +919,15 @@ export const LINES = {
   dailyDone: 'you already got yours today. greedy. come back tomorrow',
   daily: (amount, streak, total) => `+${amount} 🪙${streak > 1 ? `, day ${streak} in a row` : ''}. you have *${total}*`,
   broke: 'you have 0 🪙. `/daily` exists for people like you',
+  diceStart: (die, { mult, pot }, base) => `🎲 you rolled *${die}*\n\nwill the next roll be higher or lower? text *h* or *l*\nright: *${mult}x*, ${pot} 🪙. wrong: you leave with ${base} 🪙`,
+  diceRight: (die, mult, pot, next) => `🎲 *${die}*, right. *${mult}x*, ${pot} 🪙 so far\n\n*h* or *l* for *${next.mult}x* (${next.pot} 🪙), or *bank* to take ${pot} 🪙 now`,
+  diceSame: die => `🎲 *${die}* again, that one doesn't count. *h* or *l*?`,
+  diceBust: (die, lost, total, base) => `🎲 *${die}*. wrong${lost > base ? `, and the ${lost} 🪙 are gone` : ''}. you still get ${base} 🪙, you have *${total}*. back tomorrow`,
+  diceBanked: (pot, total) => `🏦 banked ${pot} 🪙. you have *${total}*. back tomorrow`,
+  diceTop: (die, mult, pot, total) => `🎲 *${die}*, right again. that's the top, *${mult}x*. +${pot} 🪙, you have *${total}*`,
+  diceLeft: (name, pot) => `${name || 'someone'} walked away from the dice, so i banked ${pot} 🪙 for them`,
+  diceOn: 'your dice game is still going. *h*, *l* or *bank*',
+  diceDone: 'you already rolled today. back tomorrow',
   betHow: 'bet how much. like `/bet 50` or `/bet all`',
   betMax: max => `max bet is ${max}. i'm saving you from yourself`,
   betWait: seconds => `breathe. next bet in ${seconds}s`,
@@ -980,6 +996,14 @@ export const LINES = {
 *🤔 WYR*
 > 15 if you guess what they picked
 > they get 5 for everyone who got it wrong
+
+*🎲 DICE*
+> once a day, you start with 50
+> guess if the next roll is higher or lower
+> 1.5x, 2x, 3x, 5x, 8x, 12x, 20x, 30x, 50x
+> then 100x, that's 5000 coins, and done
+> *bank* whenever you like. wrong: only the 50
+> the same number again doesn't count
 
 *💣 BOMB*
 > 2 hearts each, the last one left wins

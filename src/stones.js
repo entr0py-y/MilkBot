@@ -26,11 +26,25 @@ export const STONES = [
   { kind: 'Coins', name: 'Fortune', colour: '#7ddc4a', needs: 'highRoll', goal: 1, how: 'win a bet of 500' },
   { kind: 'Coins', name: 'Shadow', colour: '#6b5b95', needs: 'robberies', goal: 3, how: 'rob 3 people and get away' },
   { kind: 'Coins', name: 'Dust', colour: '#a39e93', needs: 'broke', goal: 1, how: 'bet until you have nothing left' },
+  { kind: 'Coins', name: 'Tycoon', colour: '#f2c14e', needs: 'coins', goal: 20000, how: 'have 20000 coins' },
+  { kind: 'Coins', name: 'Gambler', colour: '#e05297', needs: 'betsWon', goal: 25, how: 'win 25 bets' },
+  { kind: 'Coins', name: 'Snake Eyes', colour: '#e9c46a', needs: 'diceTop', goal: 1, how: 'climb all the way to 100x in /dice' },
+  { kind: 'Coins', name: 'Jailbird', colour: '#8d99ae', needs: 'robFails', goal: 5, how: 'get caught robbing 5 times' },
 
   { kind: 'Games', name: 'Gallows', colour: '#9c6b4f', needs: 'words', goal: 3, how: 'finish 3 hangman words' },
   { kind: 'Games', name: 'Lexicon', colour: '#4f8fc0', needs: 'words', goal: 25, how: 'finish 25 hangman words' },
   { kind: 'Games', name: 'Compass', colour: '#e8c468', needs: 'flags', goal: 3, how: 'name 3 flags first' },
   { kind: 'Games', name: 'Atlas', colour: '#3d9be9', needs: 'flags', goal: 25, how: 'name 25 flags first' },
+  { kind: 'Games', name: 'Comet', colour: '#ff9f1c', needs: 'flagWins', goal: 3, how: 'win 3 flag races' },
+  { kind: 'Games', name: 'Shade', colour: '#7b6cf6', needs: 'pokeGuessWins', goal: 3, how: 'win 3 /pokeguess quizzes' },
+  { kind: 'Games', name: 'Lens', colour: '#4cc9f0', needs: 'zoomWins', goal: 3, how: 'win 3 /zoom games' },
+  { kind: 'Games', name: 'Bullseye', colour: '#e63946', needs: 'closestWins', goal: 3, how: 'win 3 /closest games' },
+  { kind: 'Games', name: 'Abacus', colour: '#43aa8b', needs: 'mathWins', goal: 3, how: 'win 3 math races' },
+  { kind: 'Games', name: 'Sleuth', colour: '#9a8c98', needs: 'whoWins', goal: 10, how: 'guess right in /whosaid 10 times' },
+  { kind: 'Games', name: 'Mime', colour: '#f4a261', needs: 'actWins', goal: 5, how: 'guess 5 /act rounds first' },
+  { kind: 'Games', name: 'Blast', colour: '#ff5400', needs: 'bombWins', goal: 3, how: 'win 3 /bomb games' },
+  { kind: 'Games', name: 'Nomad', colour: '#90be6d', needs: 'gamesWon', goal: 6, how: 'win at least once in 6 different games' },
+  { kind: 'Games', name: 'Champion', colour: '#ffc300', needs: 'gameWins', goal: 50, how: 'win 50 games of any kind' },
 
   { kind: 'Journey', name: 'Pathfinder', colour: '#8bc34a', needs: 'badges', goal: 1, how: 'win your first /poke badge' },
   { kind: 'Journey', name: 'Summit', colour: '#cfd8dc', needs: 'badges', goal: 8, how: 'win all 8 /poke badges' },
@@ -44,12 +58,15 @@ export const STONES = [
   { kind: 'Group', name: 'Myth', colour: '#ba68c8', needs: 'messages', goal: 10000, how: 'send 10000 messages' },
   { kind: 'Group', name: 'Memory', colour: '#80deea', needs: 'quotes', goal: 5, how: 'save 5 messages with /quote' },
   { kind: 'Group', name: 'Heart', colour: '#ff4d6d', needs: 'married', goal: 1, how: 'get married with /marry' },
+  { kind: 'Group', name: 'Melody', colour: '#c77dff', needs: 'songs', goal: 25, how: 'get 25 songs with /song or /flac' },
+  { kind: 'Group', name: 'Canvas', colour: '#06d6a0', needs: 'stickers', goal: 25, how: 'make 25 stickers with /sticker' },
+  { kind: 'Group', name: 'Moon', colour: '#b8c0ff', needs: 'night', goal: 50, how: 'send 50 messages between 2 and 5 am' },
 
   { kind: 'Last', name: 'Genesis', colour: '#ffffff', needs: 'all', goal: 1, how: 'own every other stone' }
 ]
 const LAST = STONES.at(-1)
 /** Counted so often that it's only written down now and then. */
-const FREQUENT = new Set(['messages'])
+const FREQUENT = new Set(['messages', 'night'])
 
 export const findStone = text => {
   const wanted = text.toLowerCase().replace(/\bstones?\b/g, '').replace(/[^a-z]/g, '')
@@ -63,7 +80,7 @@ function merge(player, other) {
 }
 
 /** The counts that mean a game was won, and what that game is called. */
-const WINS = {
+export const WINS = {
   flagWins: 'flag', pokeGuessWins: 'whosthat', zoomWins: 'zoom', closestWins: 'closest', mathWins: 'math', words: 'hangman',
   whoWins: 'whosaid', actWins: 'act', bombWins: 'bomb', cardWins: 'cards', pokeWins: 'poke'
 }
@@ -87,7 +104,10 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
     if (name) player.name = name
     return player
   }
-  const amounts = ids => ({ ...playerOf(ids)?.counts, ...lookUp(ids) })
+  const amounts = ids => {
+    const counts = { ...playerOf(ids)?.counts }, won = Object.keys(WINS).map(what => counts[what] ?? 0)
+    return { ...counts, gameWins: won.reduce((all, count) => all + count, 0), gamesWon: won.filter(Boolean).length, ...lookUp(ids) }
+  }
   const others = STONES.length - 1
 
   /** Hands out whatever someone has earned by now. A stone once given is never taken back, even when the coins are gone. */
@@ -121,6 +141,18 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
       const player = playerOf(ids), now = amounts(ids), have = player?.have ?? {}
       now.all = Object.keys(have).filter(name => name !== LAST.name).length
       return STONES.map(stone => ({ ...stone, has: Boolean(have[stone.name]), at: Math.min(now[stone.needs] ?? 0, stone === LAST ? others : stone.goal), goal: stone === LAST ? others : stone.goal }))
+    },
+    /** The last few stones someone got, newest first, with the day they got each one. */
+    recent(ids, count = 3) {
+      const have = Object.entries(playerOf(ids)?.have ?? {}).map(([name, day], at) => ({ name, day: /^\d{4}-\d\d-\d\d$/.test(day) ? day : '', at }))
+      return have.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at).slice(0, count)
+        .map(({ name, day }) => ({ ...STONES.find(stone => stone.name === name), index: STONES.findIndex(stone => stone.name === name), day })).filter(({ kind }) => kind)
+    },
+    /** Who won one game most often, among the people of one group. */
+    gameRanking(people, game, limit = 10) {
+      const counted = Object.keys(WINS).find(what => WINS[what] === game)
+      return among(people).map(({ name, ids, counts }) => ({ name: name || 'someone', ids, count: counts[counted] ?? 0 }))
+        .filter(({ count }) => count).sort((a, b) => b.count - a.count).slice(0, limit)
     },
     owners: (name, people) => among(people).filter(({ have }) => have[name]).map(player => player.name || 'someone'),
     ranking: people => among(people).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
