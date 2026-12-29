@@ -31,11 +31,11 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', p: 'profile', d: 'download', m: 'song', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
-  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', duel: 'duel', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', recap: 'recap', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', paper: 'paper', news: 'paper', newspaper: 'paper', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', ping: 'ping', info: 'info', groups: 'groups', group: 'groups', help: 'help',
+  wyr: 'wyr', act: 'act', charades: 'act', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', duel: 'duel', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', whosaid: 'whosaid', who: 'whosaid', bomb: 'bomb', fuse: 'bomb', rules: 'rules', rule: 'rules', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', ping: 'info', info: 'info', groups: 'groups', group: 'groups', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
-export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'kick', 'welcome', 'cancel', 'recap'])
+export const FOR_ADMINS = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute', 'delete', 'tagall', 'language', 'ai', 'kick', 'welcome', 'cancel'])
 /** The ones that do something to people, and don't depend on what the bot said before. */
 export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote', 'demote', 'mute', 'unmute'])
 /** Commands that can take a while, mostly waiting on another website. */
@@ -315,35 +315,6 @@ export async function runCommand({ command: { name, word = name, args }, request
       // They stay usable for a /pdf, the collecting is just over.
       photos.used(chatId, person, [])
       await send({ image })
-    },
-    /** The group's day as a newspaper front page. */
-    async paper() {
-      if (!chat.isGroup) return say(LINES.groupsOnly)
-      const { people } = await chat.group(), { talkers, wins } = activity.today(chatId, people)
-      if (!talkers.length) return say(LINES.paperEmpty)
-      const mentions = []
-      const nameOf = ids => activity.nameOf(chatId, ids) || (mentions.push(ids[0]), tag(ids[0]))
-      const plainName = ids => activity.nameOf(chatId, ids) || 'someone'
-      const [top] = talkers, total = talkers.reduce((sum, { count }) => sum + count, 0)
-      const winners = wins.slice(0, 4).map(({ id, game, times }) => ({ ids: people.find(ids => ids.includes(id)), game: times > 1 ? `${game} ×${times}` : game }))
-      const headline = oneOf(LINES.paperHeadlines)
-      const text = [
-        LINES.paperTitle,
-        `_${headline(nameOf(top.ids))}_`,
-        '',
-        ...talkers.slice(0, 3).map(({ ids, count }, at) => `${at + 1}. ${nameOf(ids)} *${count}*`),
-        ...(winners.length ? ['', ...winners.map(({ ids, game }) => `🏆 ${nameOf(ids)}: ${game}`)] : [])
-      ].join('\n')
-      // A photo sent with the command or replied to, and otherwise the last one anybody sent.
-      const shot = attachments.find(({ kind }) => kind === 'image') ?? photos.latest(chatId)
-      const photo = shot ? await load(shot).catch(() => null) : null
-      await send(await pictured({ text, mentions: [...new Set(mentions)] }, chat.draw, {
-        kind: 'paper', ids: [top.ids[0]], photo, total,
-        date: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-        headline: headline(plainName(top.ids)),
-        talkers: talkers.slice(0, 4).map(({ ids, count }) => ({ name: plainName(ids), value: count })),
-        wins: winners.map(({ ids, game }) => ({ name: plainName(ids), value: game }))
-      }))
     },
     /** Sends back a PDF with a new filename, without touching what's inside. */
     async rename() {
@@ -648,7 +619,6 @@ export async function runCommand({ command: { name, word = name, args }, request
       const group = chat.isGroup ? await chat.group() : null
       await say(LINES.info({ ...mode, isGroup: chat.isGroup, isAdmin: group?.botIsAdmin, uptime: duration(process.uptime()) }))
     },
-    ping: () => say(LINES.ping),
     /** The whole bot in numbers. Anyone may see it, so there are no names of people or groups in it. */
     async globalstat() {
       if (!usage) return say(LINES.failed)

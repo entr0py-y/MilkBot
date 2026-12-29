@@ -6,7 +6,6 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { proto } from 'baileys'
 import sharp from 'sharp'
-import { renderPaper } from '../src/board.js'
 import { fetchAnimeGif } from '../src/anime.js'
 import { createBot } from '../src/bot.js'
 import { createCoins } from '../src/coins.js'
@@ -191,7 +190,7 @@ test('/ai on/off toggles freeform AI chat per group while keeping commands worki
     // Freeform chat is ignored, slash commands keep working.
     assert.equal(await run('hello again'), undefined)
     assert.equal(aiCalls, 1)
-    assert.equal((await run('/ping')).text, LINES.ping)
+    assert.match((await run('/ping')).text, /THIS (GROUP|CHAT)/)
     assert.equal((await run('/ai on', { sender: ['admin@lid'] })).text, LINES.aiOn)
     assert.equal((await run('back?')).text, 'yo')
     assert.equal(aiCalls, 2)
@@ -818,7 +817,7 @@ test('/groups: the owner sees and changes every group from the private chat', as
     assert.equal(await run('/group g2 weebmode=on ai off, english cards on'), '*g2* Two\nweeb: *on*\nai: *off*\nlanguage: *english*\ncards: *on*')
     assert.deepEqual([state.isWeeb('2@g.us'), state.isAiOn('2@g.us'), state.languageOf('2@g.us'), on.has('2@g.us'), forgot], [true, false, 'english', true, ['2@g.us']])
     assert.deepEqual([state.isWeeb('1@g.us'), state.isAiOn('1@g.us')], [false, true])
-    await run('/group G1 everyone on recap off')
+    await run('/group G1 everyone on newyear off')
     assert.deepEqual([state.isOpen('1@g.us'), state.recapOf('1@g.us').off], [true, true])
     await run('/group g1 welcome hi {user}\n1. no spam')
     assert.deepEqual(state.welcomeOf('1@g.us'), { on: true, text: 'hi {user}\n1. no spam' })
@@ -1173,39 +1172,6 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('/paper prints the day: top chatter, who won what and the last photo', async () => {
-  let now = new Date(2026, 11, 28, 12).getTime()
-  const activity = createActivity({ file: path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'activity.json'), now: () => now })
-  const people = [['1@lid'], ['2@lid']]
-  activity.count('g', people[0], 'Sam')
-  activity.won('g', people[0], 'Sam', 'flag')
-  now += 86_400_000
-  assert.deepEqual(activity.today('g', people), { talkers: [], wins: [] })
-  for (let i = 0; i < 3; i++) activity.count('g', people[1], 'Alex')
-  activity.count('g', people[0], 'Sam')
-  activity.won('g', people[1], 'Alex', 'math')
-  activity.won('g', people[1], 'Alex', 'math')
-  const { talkers, wins } = activity.today('g', people)
-  assert.deepEqual(talkers.map(({ count }) => count), [3, 1])
-  assert.deepEqual(wins, [{ id: '2@lid', game: 'math', times: 2 }])
-
-  const photos = createPhotos()
-  assert.equal(photos.latest('g'), null)
-  photos.add('g', 'a', 'first', 'm1')
-  photos.add('other', 'a', 'elsewhere', 'm2')
-  assert.equal(photos.latest('g'), 'first')
-
-  const won = []
-  const stones = createStones({ store: openStore(path.join(mkdtempSync(path.join(tmpdir(), 'paper-')), 'stones.json')), won: (chat, ids, name, game) => won.push(game) })
-  stones.mark('g', ['1@lid'], 'Sam', 'closestWins')
-  stones.mark('g', ['1@lid'], 'Sam', 'messages')
-  assert.deepEqual(won, ['closest'])
-
-  const photo = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#888' } }).png().toBuffer()
-  const card = { date: 'Monday 28 December 2026', headline: 'experts baffled by a very long name indeed yes', talkers: [{ name: 'Alex', value: 3 }], wins: [], total: 4 }
-  for (const extra of [{ photo }, { avatar: photo }, {}]) assert.equal((await sharp(await renderPaper({ ...card, ...extra })).metadata()).width, 1080)
-})
-
 test('a marriage from before groups counted shows wherever both of them are, and a divorce ends it everywhere', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'wa-old-marriage-')), file = path.join(dir, 'people.json')
   try {
@@ -1244,7 +1210,11 @@ test('/help finds commands, starts with the most used, and has room for the rest
   assert.match(help(false, ''), /most used:\n`\/sticker`/)
   // Coins have their own page, and the rarely used ones moved to /help more.
   assert.doesNotMatch(help(false, 'games'), /\/daily|\/bet/)
-  assert.match(help(false, 'more'), /\/ping[\s\S]*/)
+  assert.match(help(false, 'more'), /\/info[\s\S]*\/globalstat/)
+  // The boards of one group still work, but /lb is the one that's listed. /paper and /recap are gone.
+  assert.doesNotMatch(help(true, 'all'), /`\/(?:ping|top|rich|wins|stones top|paper|recap)[ `]/)
+  assert.deepEqual(['ping', 'top', 'rich', 'wins', 'paper', 'news', 'newspaper', 'recap'].map(word => readCommand(`/${word}`)?.name ?? null), ['info', 'top', 'rich', 'wins', null, null, null, null])
+  assert.match(help(false, 'rich'), /`\/lb coins`/)
   assert.doesNotMatch(help(false, 'fun'), /\/ping|\/info/)
   assert.match(help(false, 'all'), /COINS & LEADERBOARDS[\s\S]*MORE/)
   // "/help group" is the group admin page now, and "help pdf" without a slash opens help.

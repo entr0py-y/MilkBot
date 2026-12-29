@@ -8,10 +8,10 @@ import { createAct } from './act.js'
 import { runAdmin } from './admin.js'
 import { createAfk } from './afk.js'
 import { createAway } from './away.js'
-import { createBackup } from './backup.js'
+import { createBackup, isWeeklyTime } from './backup.js'
 import { createBomb } from './bomb.js'
 import { dueIn, isWishingTime, wish } from './birthday.js'
-import { renderBirthday, renderBoard, renderPair, renderPaper, renderShame, renderSheet, renderWanted, renderWeek } from './board.js'
+import { renderBirthday, renderBoard, renderPair, renderShame, renderSheet, renderWanted, renderWeek } from './board.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { graphemes } from './emoji.js'
@@ -33,7 +33,6 @@ import { createPace, isTooMuch } from './pace.js'
 import { createPhotos } from './photos.js'
 import { personOf, playFlag, playGuess, playMath, playPokeGuess, playWho, runningGame, stopGame } from './play.js'
 import { createPokeGuess, createPokeZoom } from './pokeguess.js'
-import { buildRecap, isRecapTime } from './recap.js'
 import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
 import { createSeen } from './seen.js'
@@ -149,7 +148,6 @@ const portrait = createPortraits(), claimLimit = createLimit()
 const found = new Map()
 const stones = createStones({
   store: openStore(path.join(DATA_DIR, 'stones.json')), today: () => dayOf(Date.now()),
-  won: (...about) => activity.won(...about),
   lookUp(ids) {
     const own = cards.everywhere(ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
     return {
@@ -384,7 +382,6 @@ async function photoOf(id, { isBig = false } = {}) {
 async function draw({ kind, ids, names, ...data }) {
   const face = id => id ? photoOf(id, { isBig: true }) : null
   if (kind === 'bday') return renderBirthday({ name: names[0], avatar: await face(ids[0]) })
-  if (kind === 'paper') return renderPaper({ ...data, avatar: data.photo ? null : await face(ids[0]) })
   if (kind === 'wanted') return renderWanted({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'sheet') return renderSheet({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'shame') return renderShame({ ...data, name: names[0], avatar: await face(ids[0]) })
@@ -420,34 +417,22 @@ async function sendBackup(jid = owner[0]) {
   await tell(jid, { document: Buffer.from(content), fileName: name, mimetype: 'application/json', caption: LINES.backupCaption })
 }
 
-/** Things that happen by the clock: a backup every day, and on Sunday evening the recap in each group and the backup in the owner's chat. */
+/** Things that happen by the clock: a backup every day, and on Sunday evening a copy of it in the owner's chat. */
 let working = false
 async function routine() {
   if (!online || working) return
   working = true
   try {
     if (backup.isDue()) backup.make()
-    if (!isRecapTime(Date.now())) return
+    if (!isWeeklyTime(Date.now())) return
     const today = dayOf(Date.now())
     if (owner.length && state.recapOf('owner').last !== today) {
       state.setRecap('owner', { last: today })
       await sendBackup()
     }
-    for (const { jid } of state.groups()) {
-      const { off, last } = state.recapOf(jid)
-      if (off || last === today) continue
-      // One group that can't be read, maybe because the bot was removed, shouldn't cost the others theirs.
-      const info = await groupInfo(jid).catch(() => null)
-      if (!info) continue
-      const recap = buildRecap({ chat: jid, people: info.people, activity, coins })
-      state.setRecap(jid, { last: today })
-      if (!recap) continue
-      await tell(jid, recap)
-      await new Promise(resolve => setTimeout(resolve, 5000))
-    }
   } catch (error) {
     console.error('Routine failed:', error.message)
-    trouble.failed(isOffline(error) ? 'internet' : 'backup or recap', error, { needs: isOffline(error) ? Infinity : 1 })
+    trouble.failed(isOffline(error) ? 'internet' : 'backup', error, { needs: isOffline(error) ? Infinity : 1 })
   } finally {
     working = false
   }
@@ -495,7 +480,7 @@ function celebrate() {
   if (!moment) return
   const { key, year } = moment, what = `${year} ${key}`
   for (const { jid } of state.groups()) {
-    // Groups that don't want the weekly recap don't want this either.
+    // Not where the owner turned it off with /group.
     if (state.hadNewYear(jid, what) || state.recapOf(jid).off) continue
     state.setNewYear(jid, what)
     // The countdown is for people who are there. Midnight is for everyone.

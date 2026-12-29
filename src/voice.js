@@ -130,8 +130,6 @@ anime stickers, in weeb mode:
 \`/profile\` your card, same in every group
 \`/xp\` your rank, and what earned it
 \`/week\` the week here, as a card
-\`/recap\` weekly summary, sundays 8 pm
-\`/paper\` today as a newspaper
 \`/snipe\` the last deleted message
 \`/afk sleeping\` i tell anyone who tags you
 \`/bday 14 march\` i wish you on the day
@@ -179,7 +177,6 @@ anime stickers, in weeb mode:
 \`/claim spiderman\` name the drop to win it
 \`/stones\` the stones you've earned
 \`/stones list\` how to get each one
-\`/stones top\` who has the most
 > trades, fights and the market: \`/card help\``,
 
   poke: `*⚡ POKE*
@@ -213,12 +210,8 @@ anime stickers, in weeb mode:
 \`/rename name\` reply to a pdf to rename it
 \`/image\` turns a sticker back into a photo
 \`/shame @someone\` a wall of shame card
-\`/top\` who talks the most this week
-\`/rich\` the richest in this group
-\`/wins\` the best players in this group
 \`/info\` my settings in this chat
-\`/globalstat\` how much i get used
-\`/ping\` checks if i'm awake`
+\`/globalstat\` how much i get used`
 }
 
 const OWNER_HELP = `*👑 OWNER SETUP (only you)*
@@ -231,7 +224,6 @@ const OWNER_HELP = `*👑 OWNER SETUP (only you)*
 \`/unregister\` turns me off here
 \`/unregister weebmode\` or \`hinglish\` only
 \`/registered\` who and where i work
-\`/recap off\` no recaps or new year here
 in a dm:
 \`/groups\` every group with its code
 \`/group g1\` that group's info and modes
@@ -241,7 +233,7 @@ in a dm:
 \`/backup\` saves coins, settings and lore
 \`/health\` checks that everything works
 > /group also takes language, weeb, cards,
-> everyone, welcome and recap
+> everyone, welcome and newyear
 > tag me: everyone on/off, forget`
 
 /** "/help zoom" and the like: how one game is played. */
@@ -392,11 +384,11 @@ const HELP_ALIASES = {
   full: 'all'
 }
 /** Short and other names for a command, so "/help s" finds /sticker. */
-const COMMAND_ALIASES = { rank: 'xp', exp: 'xp', level: 'xp', s: 'sticker', m: 'song', d: 'download', p: 'profile', tts: 'say', dl: 'download', music: 'song', summary: 'tldr', summarize: 'tldr', del: 'delete', lang: 'language', missed: 'catchup', football: 'score', photobooth: 'strip', news: 'paper', newspaper: 'paper' }
+const COMMAND_ALIASES = { rank: 'xp', exp: 'xp', level: 'xp', s: 'sticker', m: 'song', d: 'download', p: 'profile', tts: 'say', dl: 'download', music: 'song', summary: 'tldr', summarize: 'tldr', del: 'delete', lang: 'language', missed: 'catchup', football: 'score', photobooth: 'strip', ping: 'info', top: 'lb', rich: 'lb', wins: 'lb', recap: 'week' }
 /** What people usually want, until the bot has counted what they really use. */
 const USUAL = ['sticker', 'song', 'download', 'flag', 'daily', 'profile']
 /** Not worth a spot among the most used: they are about the bot, not for fun. */
-const NOT_POPULAR = new Set(['help', 'update', 'backup', 'health', 'groups', 'ai', 'globalstat', 'ping', 'info', 'cancel', 'divorce', 'language', 'welcome', 'delete'])
+const NOT_POPULAR = new Set(['help', 'update', 'backup', 'health', 'groups', 'ai', 'globalstat', 'info', 'cancel', 'divorce', 'language', 'welcome', 'delete'])
 
 const pagesFor = isOwner => ({ ...HELP_PAGES, ...(isOwner ? { owner: OWNER_HELP } : {}) })
 /** Every line of help that shows a command, with its page and the command's name. */
@@ -563,13 +555,6 @@ export const LINES = {
   topTitle: since => `*📊 BIGGEST YAPPERS ${since ? `SINCE ${since}` : 'THIS WEEK'}*`,
   topEmpty: "not enough gossip yet. i only just started counting, ask later",
   ghost: (who, count) => `👻 biggest ghost: ${who}, ${count === 1 ? '1 message' : `${count} messages`}`,
-  recapTitle: since => `*📊 ${since ? `SINCE ${since}` : 'THIS WEEK'} IN HERE*`,
-  recapTop: (who, count) => `🗣️ wouldn't shut up: ${who}, ${count} messages`,
-  recapRich: (who, has) => `🪙 richest: ${who}, ${has}`,
-  recapGhost: (who, count) => `👻 barely alive: ${who}, ${count === 1 ? '1 message' : `${count} messages`}`,
-  recapTotal: total => `${total} messages in total. imagine if you studied`,
-  recapOff: 'ok, no sunday recap here',
-  recapOn: 'recap is back, sundays at 8 pm',
   ownerOnly: 'only my boss can do that',
   helpNothing: word => `no command for "${word}". \`/help\` shows them all, or just ask me`,
   didYouMean: lines => lines.length ? `did you mean ${lines.map(line => `\`${line}\``).join(' or ')}?` : 'never heard of that one. did you mean `/help`?',
@@ -1235,16 +1220,6 @@ export const LINES = {
   bdayTitle: '*🎂 COMING UP*',
   bdayIn: days => days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`,
   bdayWish: who => `🎂 happy birthday ${who}. one year older, same decisions`,
-  paperTitle: '*📰 THE GROUP TIMES*',
-  paperEmpty: "nothing to print, nobody's said a word today",
-  paperHeadlines: [
-    who => `${who} would not stop typing`,
-    who => `${who} takes over the chat`,
-    who => `locals beg ${who} to rest`,
-    who => `${who} has no other plans`,
-    who => `breaking: ${who} still online`,
-    who => `experts baffled by ${who}`
-  ],
   /** The six most impressive ones first, because only those fit on the picture. Nothing that is still zero. */
   globalRows: ({ users, groups, commands, coins, sent, chats, stickers, songs, claims, today }) => [
     ['👥', 'people used me', users], ['🏠', 'groups', groups], ['⚡', 'commands run', commands], ['🎮', 'games to play', GAME_COUNT], ['🪙', 'coins going around', coins],
@@ -1358,7 +1333,6 @@ export const LINES = {
   demoted: who => `${who} is a peasant again`,
   muted: 'shhh. only admins can text now',
   unmuted: 'ok you can all yap again',
-  ping: 'alive. unfortunately for you',
   noPicture: 'send a pic, gif or video first',
   tooBig: "that file's over 16 mb. send a smaller one",
   nobody: 'nobody yet',
@@ -1371,20 +1345,20 @@ export const LINES = {
   weebOff: 'weeb mode off. touching grass now',
   groupsNone: "i'm not on in any group. send `/register` in one",
   groupList: groups => `*👥 ON IN ${groups.length} GROUP${groups.length === 1 ? '' : 'S'}*\n\n${groups.map(({ code, name, language, ai, weeb, cards, everyone }) => `*g${code}* ${name}\n> ${[language, `ai ${ai ? 'on' : 'off'}`, ...(weeb ? ['weeb'] : []), ...(cards ? ['cards'] : []), everyone ? 'everyone' : 'registered only'].join(', ')}`).join('\n')}\n\n\`/group g${groups[0].code}\` shows everything about one`,
-  groupInfo: ({ code, name, people, isAdmin, messages, game, language, ai, weeb, cards, everyone, welcome, recap }) => {
+  groupInfo: ({ code, name, people, isAdmin, messages, game, language, ai, weeb, cards, everyone, welcome, newyear }) => {
     const is = on => `*${on ? 'on' : 'off'}*`
     return [
       `*g${code}* ${name}`,
       people ? `${people} people, i'm ${isAdmin ? 'an admin' : 'not an admin'}\n${messages} messages in the last 7 days${game ? `\nplaying /${game} right now` : ''}` : "couldn't look inside. maybe i'm not in there anymore",
       '',
-      `language: *${language}*`, `ai: ${is(ai)}`, `weeb: ${is(weeb)}`, `cards: ${is(cards)}`, `everyone can use me: ${is(everyone)}`, `welcome: ${is(welcome)}`, `recap: ${is(recap)}`,
+      `language: *${language}*`, `ai: ${is(ai)}`, `weeb: ${is(weeb)}`, `cards: ${is(cards)}`, `everyone can use me: ${is(everyone)}`, `welcome: ${is(welcome)}`, `new year wishes: ${is(newyear)}`,
       '',
       `change one like \`/group g${code} ai ${ai ? 'off' : 'on'}\``
     ].join('\n')
   },
   groupChanged: ({ code, name, changes }) => `*g${code}* ${name}\n${changes.map(([what, value]) => `${what === 'everyone' ? 'everyone can use me' : what}: *${value}*`).join('\n')}`,
   groupUnknown: code => `no group with the code g${code}. \`/groups\` lists them`,
-  groupHow: code => `like this:\n\`/group g${code}\` info\n\`/group g${code} ai off\`\n\`/group g${code} weeb on\`\n\`/group g${code} cards on\`\n\`/group g${code} everyone on\`\n\`/group g${code} welcome on\`\n\`/group g${code} recap off\`\n\`/group g${code} hinglish\`\n\`/group g${code} unregister\``,
+  groupHow: code => `like this:\n\`/group g${code}\` info\n\`/group g${code} ai off\`\n\`/group g${code} weeb on\`\n\`/group g${code} cards on\`\n\`/group g${code} everyone on\`\n\`/group g${code} welcome on\`\n\`/group g${code} newyear off\`\n\`/group g${code} hinglish\`\n\`/group g${code} unregister\``,
   groupLeave: code => `to turn me off there, send \`/group g${code} unregister\``,
   noGroups: 'none. send `/register` in one',
   groupOn: language => language === 'hinglish' ? "theek hai, main yahan hoon. tag karo" : "ok i'm in. tag me",

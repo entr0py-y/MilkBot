@@ -31,7 +31,7 @@ import { createCoins, GAME_LIMIT } from '../src/coins.js'
 import { createLimit } from '../src/limit.js'
 import { createPhotos } from '../src/photos.js'
 import { createBackup, restoreBackup } from '../src/backup.js'
-import { buildRecap, isRecapTime } from '../src/recap.js'
+import { isWeeklyTime } from '../src/backup.js'
 import { damaged, openStore } from '../src/store.js'
 import { createUpdate } from '../src/update.js'
 import { createEmoji, isEmoji } from '../src/emoji.js'
@@ -1517,14 +1517,14 @@ test('too many commands in a row are ignored, with one warning', async () => {
   let time = 0
   const limit = createLimit({ now: () => time }), sent = []
   const handle = createBot({ gemini: createGemini({}), state: { isOpen: () => false }, limit, adminLimit: createLimit({ max: 12, now: () => time }) })
-  const ping = async (over = {}) => { const before = sent.length; await handle({ chatId: 'g', chat: { isGroup: true }, request: { prompt: '/ping', command: readCommand('/ping'), isOwner: false, sender: ['a@lid'], quotedText: '', attachments: [], ...over }, send: async ({ text }) => { sent.push(text) }, download: async () => {} }); return sent.slice(before).join() }
-  for (let i = 0; i < 5; i++) assert.equal(await ping(), LINES.ping)
+  const ping = async (over = {}) => { const before = sent.length; await handle({ chatId: 'g', chat: { isGroup: true, group: async () => ({}) }, request: { prompt: '/ping', command: readCommand('/ping'), isOwner: false, sender: ['a@lid'], quotedText: '', attachments: [], ...over }, send: async ({ text }) => { sent.push(text) }, download: async () => {} }); return sent.slice(before).join() }
+  for (let i = 0; i < 5; i++) assert.match(await ping(), /THIS GROUP/)
   assert.deepEqual([await ping(), await ping(), await ping()], [LINES.slowDown, '', ''])
   // Everyone else, and the owner, are not affected.
-  assert.equal(await ping({ sender: ['b@lid'] }), LINES.ping)
-  for (let i = 0; i < 20; i++) assert.equal(await ping({ isOwner: true }), LINES.ping)
+  assert.match(await ping({ sender: ['b@lid'] }), /THIS GROUP/)
+  for (let i = 0; i < 20; i++) assert.match(await ping({ isOwner: true }), /THIS GROUP/)
   time += 30_000
-  assert.equal(await ping(), LINES.ping)
+  assert.match(await ping(), /THIS GROUP/)
 })
 test('the rules fit a phone and match what the games really do', () => {
   for (const line of LINES.rules.split('\n')) assert.ok(line.length <= 60, line)
@@ -1594,23 +1594,8 @@ test('a damaged file is kept aside, and the last daily copy takes its place', ()
   // A file that was never there isn't damaged.
   assert.deepEqual([createState(file('new.json')).groups(), damaged.length], [[], before + 5])
 })
-test('the recap comes on Sunday evening, and only when there was something to tell', async () => {
-  assert.deepEqual(['2026-12-27T19:59', '2026-12-27T20:00', '2026-12-27T22:59', '2026-12-27T23:00', '2026-12-26T20:30'].map(time => isRecapTime(new Date(time).getTime())), [false, true, true, false, false])
-  const { run, activity, people, state } = funSetup(), coins = createCoins(path.join(dir, 'recap.coins'))
-  const recap = () => buildRecap({ chat: '1@g.us', people, activity, coins })
-  assert.equal(recap(), null)
-  const say = (index, times) => { for (let i = 0; i < times; i++) activity.count('1@g.us', people[index], 'x') }
-  say(0, 25); say(1, 10)
-  // Two people talking is not a group's week.
-  assert.equal(recap(), null)
-  say(2, 5); say(3, 2)
-  assert.match(recap().text, /@a, 25 messages\n👻 barely alive: @e, 0 messages\n\n42 messages/)
-  coins.add('1@g.us', people[1], 1)
-  assert.match(recap().text, /richest: @b, 101/)
-  assert.deepEqual(recap().mentions, ['a@lid', 'b@lid', 'e@lid'])
-  assert.match((await run('/recap')).text, /42 messages/)
-  assert.equal((await run('/recap off', { isOwner: true })).text, LINES.recapOff)
-  assert.equal(state.recapOf('1@g.us').off, true)
+test('the weekly backup goes out on Sunday evening', () => {
+  assert.deepEqual(['2026-12-27T19:59', '2026-12-27T20:00', '2026-12-27T22:59', '2026-12-27T23:00', '2026-12-26T20:30'].map(time => isWeeklyTime(new Date(time).getTime())), [false, true, true, false, false])
 })
 test('update and backup are only for the owner, in private', async () => {
   const sent = [], done = []

@@ -51,7 +51,7 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
       delete data.afk[jid]
       save()
     },
-    /** The weekly recap of a group, as { off, last }, where `last` is the day of the last one. */
+    /** { off } for a group that gets no New Year greetings. For 'owner', { last } is the day the weekly backup went out. */
     recapOf: jid => data.recaps[jid] ?? {},
     setRecap(jid, change) {
       data.recaps[jid] = { ...data.recaps[jid], ...change }

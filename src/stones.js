@@ -89,9 +89,9 @@ export const WINS = {
 
 /**
  * Who has which stone, the same in every group. `lookUp(ids)` returns what someone has right now, and `earned(chat, name, stones)` is told
- * about new ones, all of them at once, with the group it happened in. `won` hears about every game someone wins.
+ * about new ones, all of them at once, with the group it happened in.
  */
-export function createStones({ store, lookUp = () => ({}), earned = () => {}, won = () => {}, today = () => '' }) {
+export function createStones({ store, lookUp = () => ({}), earned = () => {}, today = () => '' }) {
   const players = openForEveryone(store)
   let changed = false
 
@@ -141,7 +141,6 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, wo
     /** Counts something that just happened. */
     mark(chat, ids, name, what, amount = 1) {
       if (!ids?.length) return []
-      if (WINS[what]) won(chat, ids, name, WINS[what])
       const player = open(ids, name), before = player.counts[what] ?? 0, after = before + amount
       player.counts[what] = after
       if (!FREQUENT.has(what)) { store.save(); return check(chat, ids, name) }

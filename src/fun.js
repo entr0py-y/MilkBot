@@ -2,7 +2,6 @@ import { pictured } from './board.js'
 import { createHash, randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
 import { duration } from './afk.js'
-import { buildRecap, shortDate } from './recap.js'
 import { isQuotable, quotePicture } from './quote.js'
 import { stonePicture } from './stoneart.js'
 import { findStone } from './stones.js'
@@ -10,6 +9,7 @@ import { LINES } from './voice.js'
 
 const MAX_REASON = 80
 const LISTED = 5
+const shortDate = day => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase()
 
 export const oneOf = list => list[randomInt(list.length)]
 export const pickRandom = (list, count) => {
@@ -122,19 +122,6 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       ].filter(Boolean).map(row => ({ ...row, name: nameOf(row.ids) || row.name }))
       const lines = rows.map(({ title, ids, name: who, value }) => `${title}: ${who || (mentions.push(ids[0]), tag(ids[0]))} *${value}*`)
       await send(await pictured({ text: [LINES.weekTitle, ...lines].join('\n'), mentions: [...new Set(mentions)] }, chat.draw, { kind: 'week', ids: active[0].ids, rows }))
-    },
-
-    async recap() {
-      if (!chat.isGroup) return say(LINES.groupsOnly)
-      const group = await chat.group()
-      if (/^(?:on|off)$/i.test(args)) {
-        if (!request.isOwner && !group.isAdmin(sender)) return say(LINES.adminsOnly)
-        const off = /^off$/i.test(args)
-        state.setRecap(chatId, { off })
-        return say(off ? LINES.recapOff : LINES.recapOn)
-      }
-      const recap = buildRecap({ chat: chatId, people: group.people, activity, coins })
-      await (recap ? send(recap) : say(LINES.topEmpty))
     },
 
     /** Who has the most stones here. */

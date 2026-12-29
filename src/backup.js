@@ -4,6 +4,12 @@ import { dayOf } from './activity.js'
 import { DATA_DIR } from './config.js'
 
 const KEEP = 7
+
+/** Sunday evening on this device's clock. Late enough for a bot that was off at 8 to still make it. */
+export function isWeeklyTime(time) {
+  const date = new Date(time)
+  return date.getDay() === 0 && date.getHours() >= 20 && date.getHours() < 23
+}
 // Never the WhatsApp login, the keys or what people said, apart from the lines they saved with /lore. The rest can be set up again, and shouldn't travel.
 const PARTS = { state: 'state.json', coins: 'coins.json', poke: 'poke.json', cards: 'cards.json', stones: 'stones.json', lore: 'lore.json', people: 'people.json', usage: 'usage.json' }
 

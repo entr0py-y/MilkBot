@@ -2,7 +2,7 @@ import { LINES } from './voice.js'
 
 const LANGUAGES = ['english', 'hinglish']
 /** What can be switched, by every name people may type for it. */
-const NAMES = { language: 'language', lang: 'language', ai: 'ai', weeb: 'weeb', weebmode: 'weeb', card: 'cards', cards: 'cards', everyone: 'everyone', all: 'everyone', welcome: 'welcome', recap: 'recap' }
+const NAMES = { language: 'language', lang: 'language', ai: 'ai', weeb: 'weeb', weebmode: 'weeb', card: 'cards', cards: 'cards', everyone: 'everyone', all: 'everyone', welcome: 'welcome', newyear: 'newyear' }
 
 /** Reads "ai off weebmode=on hinglish" into [{ name, value }], or null when something in it makes no sense. */
 export function readSettings(text) {
@@ -27,7 +27,7 @@ export async function runGroups({ args, raw = '', state, cards, activity, chat, 
   const groups = state.coded()
   const modesOf = jid => ({
     language: state.languageOf(jid), ai: state.isAiOn(jid), weeb: state.isWeeb(jid), cards: Boolean(cards?.isOn(jid)),
-    everyone: state.isOpen(jid), welcome: Boolean(state.welcomeOf(jid).on), recap: !state.recapOf(jid).off
+    everyone: state.isOpen(jid), welcome: Boolean(state.welcomeOf(jid).on), newyear: !state.recapOf(jid).off
   })
   const wanted = args.trim()
   if (!groups.length) return say(LINES.groupsNone)

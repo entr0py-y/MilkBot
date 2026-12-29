@@ -126,61 +126,6 @@ ${tape(540, 90, '#ff9cc4', 1.2)}
 </g>`)
 }
 
-/** Words broken into as many lines as fit the width, at most `most` of them. */
-function wrap(words, font, size, width, most) {
-  const lines = []
-  for (const word of words.split(' ')) {
-    const longer = lines.length ? `${lines.at(-1)} ${word}` : word
-    if (lines.length && widthOf(shapeAll(longer, font) ?? [], size) <= width) lines[lines.length - 1] = longer
-    else lines.push(word)
-  }
-  return lines.slice(0, most)
-}
-
-/**
- * The group's day as a newspaper front page. `talkers` are { name, value } and `wins` { name, value }, best first,
- * `photo` is the latest one sent today and `avatar` the headline person's, used when there's none.
- */
-export async function renderPaper({ date, headline, talkers, wins, total, photo = null, avatar = null }) {
-  const { bold: [bold], text } = loadFonts()
-  const middle = (words, y, size, colour) => paths(words, 540 - widthOf(words, size) / 2, y, size, colour)
-  const rule = (y, height = 3) => `<rect x="116" y="${y}" width="848" height="${height}" fill="${INK}"/>`
-  const shot = photo ?? avatar
-  const picture_ = shot && await sharp(shot).rotate().resize(848, 500, { fit: 'cover', position: 'attention' }).flatten({ background: '#fff' }).grayscale().jpeg({ quality: 88 }).toBuffer().catch(() => null)
-  const title = [shape('THE GROUP TIMES', bold)]
-  // Names the headline font can't draw would leave a hole, so they're swapped for "someone".
-  const words = shapeAll(headline, bold) ? headline : 'someone would not stop typing'
-  const size = 76, lines = wrap(words, bold, size, 848, 2)
-  const big = lines.map((line, at) => {
-    const shaped = shapeAll(line, bold) ?? shapeAll('news', bold)
-    return middle(shaped, 356 + at * 88, Math.min(size, size * 848 / widthOf(shaped, size)), INK)
-  }).join('')
-  const top = lines.length > 1 ? 480 : 400, under = picture_ ? top + 500 + 46 : top
-  const column = (heading, rows, x, empty) => {
-    const head = paths(shapeAll(heading, bold), x, under + 60, 36, INK)
-    if (!rows.length) return head + paths(shapeAll(empty, text), x, under + 122, 30, SOFT)
-    return head + rows.slice(0, 4).map(({ name, value }, at) => {
-      const y = under + 122 + at * 62, aside = shapeAll(String(value), text), asideAt = x + 400 - widthOf(aside, 28)
-      return paths(inOneLine(written(name), 34, asideAt - x - 16) ?? inAnyFont('someone'), x, y, 34, INK) + paths(aside, asideAt, y, 28, SOFT)
-    }).join('')
-  }
-  const foot = shapeAll(`${total} messages today. price: one coin, not that you'd pay`, text)
-  return picture(`<g transform="rotate(-1 540 725)">
-<rect x="80" y="82" width="936" height="1316" fill="${INK}" fill-opacity="0.4" filter="url(#soft)"/>
-<rect x="72" y="60" width="936" height="1316" rx="3" fill="#f7f2e4"/>
-${middle(title, 172, Math.min(100, 848 / widthOf(title, 1)), INK)}
-${rule(200, 6)}${middle(shapeAll(date, text), 248, 30, SOFT)}${rule(268)}
-${big}
-${picture_ ? `<image x="116" y="${top}" width="848" height="500" xlink:href="data:image/jpeg;base64,${picture_.toString('base64')}"/>` : ''}
-${rule(under, 3)}
-${column('top yappers', talkers, 116, 'nobody. dead group.')}
-${column('results', wins, 564, 'no games won today')}
-<rect x="539" y="${under + 28}" width="2" height="300" fill="${INK}" fill-opacity="0.3"/>
-${middle(foot, 1350, Math.min(28, 28 * 848 / widthOf(foot, 28)), SOFT)}
-${tape(540, 60, '#ffe36b', 1.2)}
-</g>`)
-}
-
 /** One person's numbers: their photo, a heading, and `rows` of { label, value, emoji }, where the emoji goes on the left. */
 export async function renderSheet({ title, name, rows, avatar = null, getEmoji = drawEmoji }) {
   const { bold: [bold], text } = loadFonts(), who = written(name)
