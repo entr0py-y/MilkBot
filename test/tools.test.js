@@ -1136,7 +1136,8 @@ test('/strip turns the last photos into one picture, and leaves them for a /pdf'
 test('/give moves only spare coins, /stats counts from now on, and /shame only boos', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'wa-gv-'))
   try {
-    const coins = createCoins(path.join(dir, 'coins.json')), stones = createStones({ store: openStore(path.join(dir, 'stones.json')) })
+    let time = Date.now() - 24 * 3_600_000
+    const coins = createCoins(path.join(dir, 'coins.json'), { now: () => time }), stones = createStones({ store: openStore(path.join(dir, 'stones.json')) })
     const sent = [], people = [['a@lid'], ['b@lid']]
     const command = (args = '', targets = []) => playCommands({
       request: { sender: ['a@lid'], targets, name: 'Asha' }, args, chatId: 'g', say: async text => { sent.push(text) }, send: async ({ text }) => { sent.push(text) },
@@ -1147,6 +1148,10 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
     await command('@b 1', ['b@lid']).give()
     assert.equal(sent.at(-1), LINES.givePoor(0, 100))
     coins.add('g', ['a@lid'], 900)
+    time += 23 * 3_600_000
+    await command('@b 300', ['b@lid']).give()
+    assert.deepEqual([sent.at(-1), coins.balance('g', ['a@lid'])], [LINES.giveNew('1h 0m'), 1000])
+    time += 3_600_000
     await command('@b 300', ['b@lid']).give()
     assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [700, 400])
     await command('@b 201', ['b@lid']).give()

@@ -92,7 +92,7 @@ Send `/help` in WhatsApp for the menu: the categories, each with its emoji. `/he
 - `/help cards` — `/card`, `/deck`, `/pack`, `/claim`, `/stones`
 - `/help poke` — `/poke` (in the bot's DM; in a group it links there), `/poke team`, `/poke battle`, `/poke trade` (in a group)
 - `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime sticker, `/remove` takes someone out of the group)
-- `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/health` *(owner only)*
+- `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/mod` (link to the mod page), `/health` *(owner only)*
 - `/help more` — `/pdf3`, `/rename`, `/image`, `/shame`, `/info` (also `/ping`), `/globalstat` (users, groups, commands and more across the whole bot, without names)
 - `/help all` — prints every public category at once
 
@@ -101,7 +101,7 @@ Mistyped commands get a closest-match suggestion automatically.
 ## Updates, Backups & Monitoring
 
 - **`/update`** (owner DM): downloads the latest commit from `package.json`'s `repository` (`entr0py-y/MilkBot`), verifies syntax and module loading, swaps code in place, and restarts. Chats only see that it's updating and then that it's back; a short *what's new* changelog from the commit message goes to the owner's DM. Under `phone/bot`, a version that crashes before connecting rolls back automatically. Dependency changes require a manual install.
-- **`/backup`** (owner DM): coins, settings, and `/lore` are backed up daily to `data/backups/` (kept 7 days) and sent on Sunday evenings. Backups never include the WhatsApp login, API keys, or other messages. Restore with `sh phone/bot restore <file>`.
+- **`/backup`** (owner DM): coins, the lottery, settings, and `/lore` are backed up daily to `data/backups/` (kept 7 days) and sent on Sunday evenings. Backups never include the WhatsApp login, API keys, or other messages. Restore with `sh phone/bot restore <file>`.
 - **`/health`** (owner DM): checks WhatsApp connection, AI models, `yt-dlp`, `ffmpeg`, disk space, backups, updates, send volume, and recent errors. Errors and crashes trigger rate-limited owner DMs (max once per 6 hours per issue).
 
 ## Environment Variables
@@ -130,6 +130,7 @@ See [.env.example](.env.example) for the full list:
 - **Third-party APIs:** `/quote` uses Twemoji (CC-BY 4.0) and fonts in `fonts/` (SIL OFL). `/poke` and `/card` fetch metadata from PokéAPI and akabab's superhero-api for private fan use.
 - **Copify:** reply to any message with `/copify` and it goes to [copify.sylk.monster](https://copify.sylk.monster) (text, photos, videos, stickers, audio and files up to 50 MB; never view-once). The bot answers with the code and a QR code. A code works once, for 10 minutes, and isn't encrypted, so anyone who types it in first gets the content.
 - **Voice and scores:** `/say` uses Gemini's voice models with the same API key. `/score` reads ESPN's public scoreboard, which needs no key, for one team, one league or whatever is on now. `/roast` gives the AI a message count and rank, a coin balance and whatever was typed or replied to, but no name or number of its own.
+- **Links:** `/download` and `/audio` only open known sites (Instagram, YouTube, TikTok, X, Facebook, Reddit, Pinterest, Snapchat, Vimeo, Dailymotion, Twitch, Streamable, Bluesky, Tumblr and LinkedIn), so nobody can use a link of their own to see the phone's address.
 - **Waiting:** `/song`, `/flac`, `/download` and `/audio` with a link say how long they usually take, averaged over the last 10 that worked. In one chat they queue among themselves, so the other commands don't wait behind a download.
 - **Songs:** `/song` reads the song from a YouTube Music search (the right recording, not a cover or lofi edit), then gets the full track — NetEase's own 320 kbps MP3 when it has that very recording, otherwise with `yt-dlp`. `/flac` sends NetEase's own FLAC, tags kept. NetEase is asked through the public website `ncm.squid.wtf`, which needs no key; a result only counts when its name, singer and length match and it isn't a cover or remix, so a doubtful one becomes an MP3 and not a wrong song. NetEase is slow on a single connection, so its files are downloaded in four parts at once. Whenever there is no FLAC to send, `/flac` says why and sends YouTube's MP3, marked as not lossless. The last lossless file is kept in the temp folder for 15 minutes, so asking for it again skips the download. YouTube cuts off about a third of the links `yt-dlp` gets on its own after the first megabyte, so a refused download goes again with Node, which gets whole ones (the script for that comes from yt-dlp's GitHub, once). `yt-dlp` still gets blocked on some networks and needs keeping up to date (`pip install -U yt-dlp`).
 - **Rate limiting:** Baileys is an unofficial WhatsApp Web client. To reduce restriction risk, `src/pace.js` paces outbound messages (~1.5s apart after short bursts, ~720/hour cap) and pauses cold DMs if WhatsApp warns the number.
@@ -146,6 +147,8 @@ Pressing the M in the corner five times opens a page for the owner: change each 
 
 The site can't reach a phone, so it only passes things on. The page puts what's asked in a list in Redis, the bot fetches it from `/api/inbox` (every 20 seconds, or every 1 to 3 seconds while someone is signed in), does it, and hands back the answer, which is kept for a minute at most. Codes and sign-ins are made and checked in the bot (`src/portal.js`), and are signed with `LIVE_TOKEN` so the site turns away anything made up.
 
-- A code works once, for 5 minutes and 5 tries, only in the browser that asked. At most 5 an hour per visitor and 20 a day.
+- A code works once, for 5 minutes and 5 tries, only in the browser that asked. At most 3 an hour per visitor and 6 a day.
+- `/mod` in the owner's DM answers with a link that signs in without a code. It works once, for 10 minutes, and doesn't count toward those limits, so strangers asking for codes can't lock the owner out.
+- The site turns away floods from its own memory (`site/api/_limit.js`) and reuses the last database answer for 3 seconds, so spam costs almost no Redis requests.
 - A sign-in ends after an hour without doing anything, after 12 hours, when the tab is closed, or when the bot restarts.
 - The bot joins at most 5 groups an hour with links, because WhatsApp bans numbers that join too many.

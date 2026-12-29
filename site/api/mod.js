@@ -1,7 +1,10 @@
+import { tooMany } from './_limit.js'
 import { ASKS, KEEP_S, replyKey, seal, unseal, visitor } from './_mod.js'
 import { redis, redisAll } from './_store.js'
 
-const HOUR_S = 3600, CODES_AN_HOUR = 5, CODES_A_DAY = 20
+const HOUR_S = 3600, CODES_AN_HOUR = 3, CODES_A_DAY = 6
+const MINUTE = 60_000
+const USE_MOD = 'Send /mod to the bot for a link instead.'
 /** What a signed-in browser may ask for, and what goes along. Everything else is left out. */
 const ASKABLE = { list: [], mode: ['jid', 'name', 'value'], on: ['jid', 'hello'], off: ['jid'], join: ['link', 'hello'], addPerson: ['number'], removePerson: ['key'], logout: [] }
 const isShort = value => typeof value === 'boolean' || (typeof value === 'string' && value.length <= 300)
@@ -25,19 +28,26 @@ export default async function handler(request, response) {
   if (!/^application\/json\b/i.test(request.headers['content-type'] ?? '')) return say(415, { error: 'JSON only' })
   const body = request.body
   if (!process.env.LIVE_TOKEN || !body || typeof body !== 'object' || Array.isArray(body)) return say(400, { error: "That didn't work. Try again." })
+  const who = visitor(request)
+  // Before the database hears of it. The page itself asks once a second while it waits.
+  if (tooMany(`any ${who}`, 150, MINUTE)) return say(429, { error: 'That was a lot at once. Wait a minute.' })
   try {
     if (body.do === 'reply') {
       const id = unseal('reply', body.id)
       if (!id) return say(400, { error: "That didn't work. Try again." })
+      // One answer is only waited for by one browser, for a minute.
+      if (tooMany(`reply ${id}`, 100, 3 * MINUTE)) return say(429, { error: "That didn't work. Try again." })
       const raw = await redis('GETDEL', replyKey(id))
       return say(200, raw ? { reply: JSON.parse(raw) } : { waiting: true })
     }
     if (body.do === 'code') {
-      const mine = `milkbot:mod:codes:${visitor(request)}`, all = 'milkbot:mod:codes'
+      const many = { error: `Too many codes. ${USE_MOD}` }
+      if (tooMany(`codes ${who}`, CODES_AN_HOUR, 60 * MINUTE) || tooMany('codes', 3 * CODES_A_DAY, 60 * MINUTE)) return say(429, many)
+      const mine = `milkbot:mod:codes:${who}`, all = 'milkbot:mod:codes'
       const [count] = await redisAll([['INCR', mine], ['EXPIRE', mine, String(HOUR_S), 'NX']])
-      if (count > CODES_AN_HOUR) return say(429, { error: 'Too many codes from here. Try again in an hour.' })
+      if (count > CODES_AN_HOUR) return say(429, many)
       const [total] = await redisAll([['INCR', all], ['EXPIRE', all, String(24 * HOUR_S), 'NX']])
-      if (total > CODES_A_DAY) return say(429, { error: 'Too many codes today. Try again tomorrow.' })
+      if (total > CODES_A_DAY) return say(429, many)
       const ticket = seal('ticket', 10 * 60_000)
       return say(200, { id: await hand({ do: 'code', cid: unseal('ticket', ticket) }), ticket })
     }
@@ -46,6 +56,11 @@ export default async function handler(request, response) {
       if (!cid) return say(401, { error: 'That code ran out. Ask for a new one.' })
       if (!/^\d{6}$/.test(body.code)) return say(400, { error: 'The code has 6 digits.' })
       return say(200, { id: await hand({ do: 'login', cid, code: body.code }) })
+    }
+    if (body.do === 'link') {
+      const lid = unseal('link', body.link)
+      if (!lid) return say(401, { error: 'That link was used already or ran out. Send /mod to the bot for a new one.' })
+      return say(200, { id: await hand({ do: 'link', lid }) })
     }
     const sid = unseal('session', body.session)
     if (!sid) return say(401, { signedOut: true, error: 'You were signed out. Ask for a new code.' })

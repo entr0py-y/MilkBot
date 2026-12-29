@@ -14,7 +14,8 @@ const PARTS = 4
 const SPLIT_FROM = 2_000_000
 /** In seconds. The same recording is listed a little differently from place to place, and another version rarely comes this close. */
 const DRIFT = 3
-const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal)$|^(127|10|0)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^\[?::1\]?$|^\[?f[cd]/i
+/** Also any address in brackets, because a private one can be written in many ways there. */
+const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal)\.?$|^(127|10|0)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^\[/i
 /** Chinese and Japanese words for a cover, an instrumental and other versions. */
 const OTHER_VERSION = /伴奏|翻唱|翻自|翻奏|原唱|纯音乐|钢琴版|吉他版|女声版|男声版|加速|慢速|片段|剪辑|铃声|DJ版|カラオケ|off ?vocal|\binst\./i
 const LATIN = /[a-z]/i

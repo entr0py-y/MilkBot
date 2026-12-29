@@ -9,8 +9,12 @@ import { save } from './ytdlp.js'
 const run = promisify(execFile)
 const MAX_BYTES = 60_000_000
 const MAX_SECONDS = 120
-const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal)$|^(127|10|0)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^\[?::1\]?$|^\[?f[cd]/i
-const INSTAGRAM = /(^|\.)instagram\.com$/
+/** Only sites people really share from. A link to someone's own server would show them where this phone is. */
+const SITES = /(^|\.)(?:instagram\.com|youtube\.com|youtu\.be|tiktok\.com|x\.com|twitter\.com|facebook\.com|fb\.com|fb\.watch|reddit\.com|redd\.it|pinterest\.(?:com|[a-z]{2}|com?\.[a-z]{2})|pin\.it|snapchat\.com|vimeo\.com|dailymotion\.com|dai\.ly|twitch\.tv|streamable\.com|bsky\.app|tumblr\.com|linkedin\.com)$/
+/** Links that only lead on to the real post. */
+const SHORT = /^(?:pin\.it|fb\.watch|redd\.it|v\.redd\.it)\/|^api\.pinterest\.com\/url_shortener\/|^(?:[a-z]+\.)?instagram\.com\/share\/|^(?:[a-z]+\.)?reddit\.com\/r\/[^/]+\/s\//
+/** yt-dlp may only read these sites themselves, and never opens an address one of them sends it on to. Facebook's own share links need it to look. */
+const ONLY_KNOWN = url => /(^|\.)facebook\.com$/.test(new URL(url).hostname) && new URL(url).pathname.startsWith('/share/') ? [] : ['--use-extractors', 'default,-generic']
 const X = /(^|\.)(?:x|twitter)\.com$/
 /** Sites where a post without a video is a photo. Elsewhere a picture would only be a video's cover. */
 const HAS_PHOTOS = /(^|\.)(?:instagram\.com|x\.com|twitter\.com|pinterest\.[a-z.]+|pin\.it)$/
@@ -19,23 +23,26 @@ const MAX_PHOTO_BYTES = 12_000_000
 const MAX_PHOTOS = 10
 const MAX_VIDEOS = 3
 
-/** A public web link to a video, or an error. Only plain https links; local and private addresses are refused. */
+/** A public link to a post on one of the known sites, or an error. Only plain https links. */
 export function videoUrl(link) {
   const url = URL.canParse(link) ? new URL(link) : null
-  if (!url || url.protocol !== 'https:' || url.username || url.password || PRIVATE_HOST.test(url.hostname)) {
-    throw new Error('That is not a public video link.')
-  }
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) throw new Error('That is not a public video link.')
+  if (!SITES.test(url.hostname)) throw new Error('I only download from known sites, like Instagram, YouTube, TikTok, X, Facebook, Reddit and Pinterest.')
   return url.href
 }
 
-/** Instagram share links only redirect to the real post, so follow that one redirect. */
-async function resolveShare(url) {
-  const { hostname, pathname } = new URL(url)
-  if (!INSTAGRAM.test(hostname) || !pathname.startsWith('/share/')) return url
-  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) })
-  const target = response.headers.get('location')
-  if (!target) throw new Error('That share link could not be opened. Ask for the normal link.')
-  return videoUrl(new URL(target, url).href)
+/** Follows a short link to the real post, one step at a time and never off the known sites. */
+export async function resolveShort(link, { fetchImpl = fetch } = {}) {
+  let url = videoUrl(link)
+  for (let step = 0; step < 4; step++) {
+    const { hostname, pathname } = new URL(url)
+    if (!SHORT.test(hostname + pathname)) return url
+    const response = await fetchImpl(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) })
+    const target = response.headers.get('location')
+    if (!target) break
+    url = videoUrl(new URL(target, url).href)
+  }
+  throw new Error('That short link could not be opened. Ask for the normal link.')
 }
 
 /** The short reason that may be passed on. The raw error holds local paths. */
@@ -52,7 +59,7 @@ function explain(error) {
 
 /** What a link leads to: a list of videos and photos, without downloading them yet. */
 async function lookUp(url) {
-  const { stdout } = await run('yt-dlp', ['--ignore-config', '--no-warnings', '--quiet', '--ignore-no-formats-error', '--playlist-items', '1:15', '--dump-single-json', '--', url], { timeout: 60_000, maxBuffer: 60_000_000 })
+  const { stdout } = await run('yt-dlp', ['--ignore-config', ...ONLY_KNOWN(url), '--no-warnings', '--quiet', '--ignore-no-formats-error', '--playlist-items', '1:15', '--dump-single-json', '--', url], { timeout: 60_000, maxBuffer: 60_000_000 })
   const info = JSON.parse(stdout)
   const photos = HAS_PHOTOS.test(new URL(url).hostname)
   return (info?.entries ?? [info]).flatMap((entry, index) => {
@@ -96,6 +103,7 @@ async function fetchVideo({ url, position, seconds }) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-post-'))
   try {
     await save(dir, [
+      ...ONLY_KNOWN(url),
       ...(position ? ['--playlist-items', String(position)] : ['--no-playlist']),
       '--max-filesize', String(MAX_BYTES),
       // H.264 plays everywhere. 720p keeps the file small enough to send quickly.
@@ -121,7 +129,7 @@ async function fetchVideo({ url, position, seconds }) {
  * With several items, one that fails doesn't cost the others.
  */
 export async function downloadPost(link) {
-  const url = await resolveShare(videoUrl(link))
+  const url = await resolveShort(link)
   try {
     let found = X.test(new URL(url).hostname) ? await photosOnX(url) : []
     if (!found.length) found = await lookUp(url)

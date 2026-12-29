@@ -22,6 +22,8 @@ const MINUTE = 60_000, A = ['a@lid', '91@s.whatsapp.net'], B = ['b@lid'], C = ['
 
 function setup() {
   const file = path.join(dir, `${Math.random()}.json`), world = { time: 1e9 }, timers = [], said = [], coins = createCoins(`${file}.coins`)
+  // Wallets from before wallets had an age.
+  for (const ids of [A, B, C]) coins.set('g', ids, { since: undefined })
   const make = () => createCards({ store: openStore(file), coins, now: () => world.time, today: () => 'today', later: act => { timers.push(act); return {} }, announce: (_, text) => said.push(text) })
   const cards = make()
   cards.turnOn('g')
@@ -338,6 +340,21 @@ test('yes is about what someone was asked last, and an older offer waits its tur
   await run('battle @b', { who: C, targets: B })
   assert.equal(await run('decline', { who: B }), LINES.cardNo)
   assert.equal(await run('accept', { who: B }), LINES.cardNoOffer)
+})
+test('buying from others counts as giving, and waits a day with a new wallet', async () => {
+  const { coins, give, run } = setup(), D = ['d@lid']
+  give(A, 'Asha', 'Blob', 'Batman', 'Thor')
+  coins.add('g', B, 900)
+  assert.equal(await run('market blob 501'), LINES.cardMarketHow)
+  await run('market blob 400'); await run('market batman 150')
+  assert.equal(await run('buy 1', { who: B }), LINES.cardBought('Blob', 400, 'Asha'))
+  assert.equal(await run('buy 2', { who: B }), LINES.cardBuyLimit(150, 100))
+  assert.deepEqual([coins.balance('g', A), coins.balance('g', B)], [500, 600])
+  await run('market thor 50')
+  assert.equal(await run('buy 3', { who: D }), LINES.cardBuyNew('1d 0h'))
+  // The try itself starts the day.
+  assert.ok(coins.get('g', D, 'since') > 0)
+  assert.equal(coins.balance('g', D), 100)
 })
 test('what goes on the market comes back the way it was, and to someone else as a new one', async () => {
   const { cards, coins, give, run } = setup(), blob = n('Blob')

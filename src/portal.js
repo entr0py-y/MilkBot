@@ -7,7 +7,9 @@ import { LINES } from './voice.js'
 
 const CODE_MS = 5 * 60_000, MAX_TRIES = 5
 /** Someone else pressing the button shouldn't fill the owner's chat. */
-const CODE_GAP_MS = 30_000, CODES_A_DAY = 20, DAY_MS = 86_400_000
+const CODE_GAP_MS = 30_000, CODES_A_DAY = 6, DAY_MS = 86_400_000
+/** How long a link from /mod works. */
+const LINK_MS = 10 * 60_000
 /** A sign-in ends after this long without doing anything, or after this long at all. */
 const IDLE_MS = 60 * 60_000, SESSION_MS = 12 * 60 * 60_000
 /** WhatsApp bans numbers that join one group after another. */
@@ -68,6 +70,8 @@ export function createPortal({ url = '', token = '', state, cards, nameOf = () =
   const isOn = Boolean(url && token), inbox = isOn ? new URL('/api/inbox', url).href : ''
   /** One per browser that asked, so nobody can make someone else's stop working. */
   const codes = new Map()
+  /** The newest link from /mod, until it's used. */
+  let way = null
   let sentCodes = [], joins = [], busyUntil = 0, listed = null
   const sessions = new Map()
   const sessionOf = sid => {
@@ -157,7 +161,7 @@ export function createPortal({ url = '', token = '', state, cards, nameOf = () =
   async function sendCode(cid) {
     sentCodes = sentCodes.filter(at => now() - at < DAY_MS)
     if (now() - (sentCodes.at(-1) ?? -Infinity) < CODE_GAP_MS) refuse('A code was just sent. Wait half a minute before asking for another.')
-    if (sentCodes.length >= CODES_A_DAY) refuse('Too many codes today. Try again tomorrow.')
+    if (sentCodes.length >= CODES_A_DAY) refuse('Too many codes today. Send /mod to the bot for a link instead.')
     const digits = String(random(1_000_000)).padStart(6, '0')
     sentCodes.push(now())
     for (const [other, { until }] of codes) if (now() > until) codes.delete(other)
@@ -174,6 +178,14 @@ export function createPortal({ url = '', token = '', state, cards, nameOf = () =
       refuse('Too many wrong codes. Ask for a new one.')
     }
     codes.delete(cid)
+    return begin()
+  }
+  function useLink(lid) {
+    if (!way || way.lid !== lid || now() > way.until) refuse('That link was used already or ran out. Send /mod to the bot for a new one.')
+    way = null
+    return begin()
+  }
+  function begin() {
     const sid = randomBytes(24).toString('base64url'), until = now() + SESSION_MS, ticket = `${sid}.${until}`
     sessions.set(sid, { until, usedAt: now() })
     // Signed, so the site can turn away anything made up without asking anyone.
@@ -181,10 +193,11 @@ export function createPortal({ url = '', token = '', state, cards, nameOf = () =
   }
 
   /** Does one thing that was asked for, and returns the answer. */
-  async function answer({ do: what, cid, sid, code: digits, ...about }) {
+  async function answer({ do: what, cid, lid, sid, code: digits, ...about }) {
     try {
       if (what === 'code') return { ok: true, ...await sendCode(String(cid)) }
       if (what === 'login') return { ok: true, ...signIn(String(cid), String(digits)) }
+      if (what === 'link') return { ok: true, ...useLink(String(lid)) }
       const session = sessionOf(sid)
       if (!session) return { ok: false, signedOut: true, error: 'You were signed out. Ask for a new code.' }
       session.usedAt = now()
@@ -212,6 +225,14 @@ export function createPortal({ url = '', token = '', state, cards, nameOf = () =
 
   return {
     isOn, answer, tick, pause,
+    /** A link that signs in whoever opens it, once. It's for the owner's chat only, and works however many codes strangers asked for. */
+    link() {
+      if (!isOn) return null
+      const lid = randomBytes(24).toString('base64url'), until = now() + LINK_MS, ticket = `${lid}.${until}`
+      way = { lid, until }
+      // Behind a #, so it's never sent to the server with the page, and never in its logs.
+      return `${new URL('/', url).href}#mod=${ticket}.${sign(token, `link ${ticket}`)}`
+    },
     start() {
       if (!isOn) return
       let failed = 0

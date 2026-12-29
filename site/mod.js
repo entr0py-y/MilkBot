@@ -249,5 +249,21 @@ async function desk() {
   drawGroups(); drawPeople()
 }
 
-/** Straight in while signed in, otherwise with a code first. */
-export function open() { return session ? desk() : signIn() }
+/** With a link from /mod there's no code to type. */
+async function follow(link) {
+  const own = ++run, said = line()
+  show(bar(button('Leaderboards', 'quiet', close)), title('Moderators', 'only'), said)
+  said.say('Signing you in. This can take up to 20 seconds.')
+  try {
+    const reply = await ask('link', { link })
+    if (own !== run) return
+    session = reply.session; kept.set(session)
+    await desk()
+  } catch (error) {
+    if (own !== run) return
+    said.say(error.message, true)
+    root.append(button('Use a code instead', 'quiet', () => signIn()))
+  }
+}
+/** Straight in while signed in, otherwise with the link or a code first. */
+export function open(link = '') { return session ? desk() : link ? follow(link) : signIn() }

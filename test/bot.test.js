@@ -12,7 +12,7 @@ import { createBot } from '../src/bot.js'
 import { labelSticker } from '../src/label.js'
 import { createWeebStickers } from '../src/weeb.js'
 import { createGemini, readQuoteWords } from '../src/gemini.js'
-import { videoUrl } from '../src/posts.js'
+import { resolveShort, videoUrl } from '../src/posts.js'
 import { isVariant } from '../src/songs.js'
 import { downloadSound, searchSounds } from '../src/sounds.js'
 import { config } from '../src/config.js'
@@ -208,8 +208,21 @@ test('only public https video links are accepted', () => {
   assert.equal(videoUrl('https://www.instagram.com/reel/Chunk8-jurw/'), 'https://www.instagram.com/reel/Chunk8-jurw/')
   assert.equal(videoUrl('https://youtube.com/shorts/abc123'), 'https://youtube.com/shorts/abc123')
   for (const bad of ['http://youtube.com/shorts/a', 'https://localhost:8080/x', 'https://192.168.1.5/x', 'https://127.0.0.1/x', 'https://user:pw@youtube.com/x', 'file:///etc/passwd', 'ftp://a.com/x', 'not a link', undefined]) {
-    assert.throws(() => videoUrl(bad), /not a public video link/, String(bad))
+    assert.throws(() => videoUrl(bad), /not a public video link|only download from known sites/, String(bad))
   }
+})
+test('links only open known sites, also after a short one', async () => {
+  for (const good of ['https://vm.tiktok.com/ZM1/', 'https://pin.it/abc', 'https://in.pinterest.com/pin/1/', 'https://old.reddit.com/r/a/comments/b/', 'https://m.facebook.com/reel/1', 'https://x.com/a/status/1']) assert.equal(videoUrl(good), good)
+  for (const bad of ['https://evil.example/v.mp4', 'https://instagram.com.evil.example/reel/a', 'https://notinstagram.com/reel/a', 'https://pinterest.evil.com/pin/1', 'https://[::ffff:127.0.0.1]/a', 'https://youtube.com:8443/shorts/a', 'https://localhost./a']) assert.throws(() => videoUrl(bad), /known sites|not a public/, bad)
+  const asked = [], leads = to => ({ fetchImpl: async url => { asked.push(url); return new Response(null, { status: 302, headers: to[url] ? { location: to[url] } : {} }) } })
+  assert.equal(await resolveShort('https://pin.it/abc', leads({ 'https://pin.it/abc': 'https://api.pinterest.com/url_shortener/abc/redirect/', 'https://api.pinterest.com/url_shortener/abc/redirect/': 'https://www.pinterest.com/pin/1/' })), 'https://www.pinterest.com/pin/1/')
+  assert.equal(asked.length, 2)
+  // A normal link isn't opened at all, and nothing off the list ever is.
+  assert.equal(await resolveShort('https://www.instagram.com/reel/a/', leads({})), 'https://www.instagram.com/reel/a/')
+  await assert.rejects(resolveShort('https://redd.it/abc', leads({ 'https://redd.it/abc': 'https://evil.example/' })), /known sites/)
+  await assert.rejects(resolveShort('https://fb.watch/abc/', leads({ 'https://fb.watch/abc/': 'https://fb.watch/abc/' })), /could not be opened/)
+  await assert.rejects(resolveShort('https://fb.watch/x/', leads({})), /could not be opened/)
+  assert.deepEqual(asked.filter(url => !/pin\.it|pinterest|redd\.it|fb\.watch/.test(url)), [])
 })
 test('a group keeps its language, and old groups default to english', async () => {
   const state = createState(path.join(dir, 'lang.json'))
@@ -1569,6 +1582,7 @@ test('backups hold coins and settings, never the login or messages, and can be p
   const backup = createBackup({ data, now: () => time })
   createState(path.join(data, 'state.json')).addGroup('1@g.us', 'G', 'hinglish')
   createCoins(path.join(data, 'coins.json')).add('1@g.us', ['a@lid'], 50)
+  writeFileSync(path.join(data, 'lottery.json'), '{"1@g.us":{"pot":340,"tickets":[]}}')
   for (const name of ['memory.json', 'activity.json', 'session.db']) writeFileSync(path.join(data, name), '"private"')
   assert.equal(backup.isDue(), true)
   const { name, content } = backup.make()
@@ -1581,6 +1595,7 @@ test('backups hold coins and settings, never the login or messages, and can be p
   restoreBackup(path.join(data, 'backups', 'backup-2026-12-29.json'), data)
   assert.equal(createCoins(path.join(data, 'coins.json')).balance('1@g.us', ['a@lid']), 150)
   assert.equal(createState(path.join(data, 'state.json')).languageOf('1@g.us'), 'hinglish')
+  assert.equal(JSON.parse(readFileSync(path.join(data, 'lottery.json')))['1@g.us'].pot, 340)
   assert.ok(existsSync(path.join(data, 'coins.json.before-restore')))
 })
 test('a damaged file is kept aside, and the last daily copy takes its place', () => {

@@ -347,19 +347,31 @@ async function refresh() {
 
 // Five presses on the mark open the owner's page. It asks for a code from WhatsApp, so finding it is not enough.
 let presses = []
-$('mark').addEventListener('click', async () => {
+$('mark').addEventListener('click', () => {
   presses = [...presses.filter(at => Date.now() - at < 3000), Date.now()]
   if (presses.length < 5) return
   presses = []
+  openMod()
+})
+async function openMod(link) {
   try {
     if (!$('mod-style')) await new Promise((resolve, reject) => { document.head.append(el('link', { id: 'mod-style', rel: 'stylesheet', href: '/mod.css', onload: resolve, onerror: reject })) })
     const { open } = await import('/mod.js')
-    open()
+    open(link)
   } catch (error) { console.error(error); $('mod-style')?.remove() }
-})
+}
+/** The bot's /mod sends a link that goes straight there. It works once, so it doesn't stay in the address. */
+function followLink() {
+  const link = /^#mod=([\w.-]{20,200})$/.exec(location.hash)?.[1]
+  if (!link) return false
+  history.replaceState(null, '', location.pathname + location.search)
+  openMod(link)
+  return true
+}
+followLink()
 $('tabs').addEventListener('scroll', fade, { passive: true })
 window.addEventListener('resize', fade)
-window.addEventListener('hashchange', () => { const key = location.hash.slice(1) || 'xp'; if (data && Object.hasOwn(BOARDS, key)) choose(key) })
+window.addEventListener('hashchange', () => { if (followLink()) return; const key = location.hash.slice(1) || 'xp'; if (data && Object.hasOwn(BOARDS, key)) choose(key) })
 ladder($('ranks'))
 refresh()
 // Every few seconds while someone is looking. A tab left open and untouched asks less often, to stay within the free limits.

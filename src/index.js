@@ -600,6 +600,7 @@ async function respond(message, request) {
     /** For the owner, who looks after the groups from the private chat. */
     lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb }, jid) } },
     leaveBehind,
+    modLink: () => portal.link(),
     /** It copies the language of its own last messages, so after a switch those have to go. */
     forgetTalk: jid => gemini.forget(jid, { keepNotes: true })
   }
@@ -770,7 +771,7 @@ const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: live
 live.start()
 
 /** The owner's hidden page on the live site. */
-createPortal({
+const portal = createPortal({
   ...config.live, state, cards, nameOf: ids => stones.nameOf(ids) || people.nameOf(ids) || ids.map(id => names.get(id)).find(Boolean) || '',
   whatsapp: {
     sendCode: async text => Boolean(online && owner.length && await inTime(tell(owner[0], { text }, {}, { isUrgent: true }), 15_000).catch(() => null)),
@@ -782,7 +783,8 @@ createPortal({
     findNumber, allIds, leaveBehind,
     forgetTalk: jid => gemini.forget(jid, { keepNotes: true })
   }
-}).start()
+})
+portal.start()
 
 async function goodbye(code = 143) {
   // The page says it stopped on purpose, instead of waiting to notice it's gone. Sent while everything else is saved.

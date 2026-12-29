@@ -14,7 +14,7 @@ const BETTER = {
   mp3: 'audio', missed: 'catchup', catch: 'catchup', tts: 'say', scores: 'score', football: 'score', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
   del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', group: 'groups', nearest: 'closest', maths: 'math', matches: 'match', matchbet: 'match', matchbets: 'match', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', propose: 'marry', store: 'shop'
 }
-const FOR_OWNER = new Set(['update', 'backup', 'health', 'register', 'unregister', 'groups', 'group'])
+const FOR_OWNER = new Set(['update', 'backup', 'health', 'register', 'unregister', 'groups', 'group', 'mod', 'portal'])
 
 /** How many letters have to be typed, removed, changed or swapped with the next one to turn one word into the other. */
 function distance(a, b) {

@@ -11,6 +11,7 @@ import { LINES } from '../src/voice.js'
 const dir = mkdtempSync(path.join(tmpdir(), 'portal-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 Object.assign(process.env, { LIVE_TOKEN: 'only-for-tests', KV_REST_API_URL: 'https://redis.test', KV_REST_API_TOKEN: 'x' })
+const { forgetAll } = await import('../site/api/_limit.js'), { default: stats } = await import('../site/api/stats.js')
 const { default: mod } = await import('../site/api/mod.js'), { default: inbox } = await import('../site/api/inbox.js')
 const LINK = 'https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv'
 
@@ -31,6 +32,7 @@ function fakeRedis() {
 
 /** The page's server, a bot, and a browser, as far as they matter here. */
 function setup(t, { inside = [{ jid: '1@g.us', name: 'Core', people: 5 }, { jid: '2@g.us', name: 'Other', people: 9 }], whatsapp = {} } = {}) {
+  forgetAll()
   const redis = fakeRedis(), clock = { time: Date.now() }, texts = [], said = [], left = []
   t.mock.method(globalThis, 'fetch', redis.fetch)
   const call = async (handler, body, headers = {}) => {
@@ -79,7 +81,7 @@ test('a code goes to the owner, and works once, in the browser that asked', asyn
 })
 
 test('guessing, waiting too long and asking too often get nowhere', async t => {
-  const { ask, codeIn, clock, texts } = setup(t)
+  const { ask, codeIn, clock, texts, redis } = setup(t)
   const { ticket } = await ask({ do: 'code' }), code = codeIn(), wrong = code === '000000' ? '111111' : '000000'
   for (let i = 0; i < 4; i++) assert.match((await ask({ do: 'login', ticket, code: wrong })).error, /Wrong code/)
   assert.match((await ask({ do: 'login', ticket, code: wrong })).error, /Too many wrong/)
@@ -90,13 +92,57 @@ test('guessing, waiting too long and asking too often get nowhere', async t => {
   const late = await ask({ do: 'code' })
   clock.time += 5 * 60_000 + 1
   assert.match((await ask({ do: 'login', ticket: late.ticket, code: codeIn() })).error, /ran out/)
-  for (let i = 0; i < 2; i++) await ask({ do: 'code' })
-  assert.equal((await ask({ do: 'code' })).code, 429)
+  await ask({ do: 'code' })
+  const refused = await ask({ do: 'code' })
+  assert.deepEqual([refused.code, /\/mod/.test(refused.error)], [429, true])
   // From many places at once there is still only so much in a day.
   let last
   for (let i = 0; i < 20; i++) last = await ask({ do: 'code' }, { 'x-real-ip': `3.3.3.${i}` })
   assert.equal(last.code, 429)
   assert.ok(texts.length <= 3)
+  assert.ok(redis.data.get('milkbot:mod:codes') <= 20)
+})
+
+test('the link from /mod signs in once, however many codes strangers used up', async t => {
+  const { ask, portal, clock, texts } = setup(t), tokenIn = link => /^https:\/\/page\.test\/#mod=([\w.-]+)$/.exec(link)[1]
+  for (let i = 0; i < 30; i++) { clock.time += 31_000; await ask({ do: 'code' }, { 'x-real-ip': `4.4.4.${i}` }) }
+  assert.ok(texts.length <= 6)
+  const link = tokenIn(portal.link()), { session } = await ask({ do: 'link', link })
+  assert.equal((await ask({ do: 'list', session })).groups.length, 1)
+  assert.match((await ask({ do: 'link', link })).error, /used already/)
+  // Only the newest one works, not a made up one, and not for long. A link isn't a session either.
+  const old = tokenIn(portal.link()), fresh = tokenIn(portal.link())
+  assert.equal((await ask({ do: 'link', link: old })).ok, false)
+  for (const bad of [undefined, 'x', `${fresh.slice(0, -4)}AAAA`]) assert.equal((await ask({ do: 'link', link: bad })).code, 401)
+  assert.equal((await ask({ do: 'list', session: fresh })).signedOut, true)
+  clock.time += 10 * 60_000 + 1
+  assert.match((await ask({ do: 'link', link: fresh })).error, /ran out/)
+})
+
+test('a flood is turned away before the database hears of it', async t => {
+  const { call, redis } = setup(t)
+  let asked = 0
+  t.mock.method(globalThis, 'fetch', async (...about) => { asked++; return redis.fetch(...about) })
+  const { body: { id } } = await call(mod, { do: 'code' })
+  asked = 0
+  let last
+  for (let i = 0; i < 300; i++) last = await call(mod, { do: 'reply', id }, { 'x-real-ip': `5.5.${i}.1` })
+  assert.deepEqual([last.code, asked], [429, 100])
+  asked = 0
+  for (let i = 0; i < 300; i++) last = await call(mod, { do: 'code' }, { 'x-real-ip': `6.6.${i}.1` })
+  assert.equal(last.code, 429)
+  assert.ok(asked <= 60, `${asked}`)
+  asked = 0
+  for (let i = 0; i < 300; i++) last = await call(mod, { do: 'nothing' }, { 'x-real-ip': '7.7.7.7' })
+  assert.deepEqual([last.code, asked], [429, 0])
+  // The public page: one lookup for everyone, and none for made up addresses.
+  redis.data.set('milkbot:live', '{"boards":{},"players":{"a":1}}')
+  const see = async query => { const out = {}; await stats({ query }, { setHeader() {}, status(code) { out.code = code; return this }, json(json) { out.body = json; return this } }); return out }
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => { asked++; return Response.json({ result: JSON.parse(body)[0] === 'GET' ? redis.data.get('milkbot:live') : null }) })
+  for (let i = 0; i < 50; i++) assert.deepEqual((await see({})).body, { boards: {} })
+  assert.equal(asked, 1)
+  assert.equal((await see({ a: '1' })).code, 404)
+  assert.equal(asked, 1)
 })
 
 test('without a sign-in from the bot nothing is even passed on', async t => {

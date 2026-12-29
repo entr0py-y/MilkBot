@@ -229,6 +229,7 @@ in a dm:
 \`/group g1 unregister\` turns me off there
 \`/update\` updates me from github
 \`/backup\` saves coins, settings and lore
+\`/mod\` link to the mod page
 \`/health\` checks that everything works
 > /group also takes language, weeb, cards,
 > everyone, welcome and newyear
@@ -868,10 +869,12 @@ export const LINES = {
   cardMarket: '*🃏 MARKET*',
   cardBuyHow: '`/card buy` and the number. your own comes back to you',
   cardMarketEmpty: 'nothing for sale. `/card market 12 200` sells your #12 for 200 🪙',
-  cardMarketHow: 'like `/card market 12 200`. that sells your #12 for 200 🪙',
+  cardMarketHow: 'like `/card market 12 200`. that sells your #12 for 200 🪙. 500 is the most',
   cardMarketFull: '5 things for sale at once is enough. `/card buy` takes one back',
   cardListed: (name, price, id) => `*${name}* is on the market for ${price} 🪙. \`/card buy ${id}\` gets it`,
   cardBuyGone: "that number isn't on the market. `/card market` shows what is",
+  cardBuyNew: wait => `your wallet is brand new. you can buy from others in ${wait}`,
+  cardBuyLimit: (price, left) => `that's ${price} 🪙, and you can only hand over ${left} more today. \`/give\` counts too`,
   cardBuyPoor: (price, have) => `that's ${price} 🪙, you have *${have}*`,
   cardBought: (name, price, seller) => `*${name}* is yours, ${price} 🪙 went to ${seller}`,
   cardTookBack: name => `took *${name}* off the market`,
@@ -1061,6 +1064,8 @@ export const LINES = {
 > /ticket 20 each, 5 a day, drawn sundays 10 pm
 > /beg 25 when you're broke, once a day
 > /give up to 500 a day, you keep your first 100
+> buying cards from others counts as giving
+> a new wallet can't give for 24 hours
 
 *🥷 ROB*
 > works 40% of the time, or you pay them
@@ -1216,7 +1221,8 @@ export const LINES = {
   giveHow: 'give who. like `/give @someone 50`',
   giveSelf: 'moving coins from one pocket to the other. impressive',
   givePoor: (spare, kept) => `you can give ${spare} 🪙 right now. the first ${kept} stay with you`,
-  giveMax: (most, left) => `${most} 🪙 a day is the limit. ${left} left today`,
+  giveMax: (most, left) => `${most} 🪙 a day is the limit, card market included. ${left} left today`,
+  giveNew: wait => `your wallet is brand new. you can give coins in ${wait}`,
   gave: (who, amount) => `🎁 ${who} got ${amount} 🪙. someone's generous`,
   sheetEmpty: who => `nothing on ${who} yet. i only started counting just now`,
   shameMe: 'you throw tomatoes at me? i run this place',
@@ -1313,6 +1319,9 @@ export const LINES = {
   weebOn: 'weeb mode on. we listen and we dont judge',
   weebOff: 'weeb mode off. touching grass now',
   /** For signing in to the hidden page on the live site. */
+  /** Skips the code. Only for whoever asked in the owner's chat. */
+  portalLink: link => `your way into the mod page:\n${link}\n\n> works once, for 10 minutes. don't send it to anyone`,
+  portalOff: "there's no page connected. it needs `LIVE_URL` and `LIVE_TOKEN` in `.env`",
   portalCode: code => `*${code}* is your code for the mod page. it works for 5 minutes, and only in the browser that asked for it\n\n> wasn't you? ignore this, and don't send it to anyone`,
   groupsNone: "i'm not on in any group. send `/register` in one",
   groupList: groups => `*👥 ON IN ${groups.length} GROUP${groups.length === 1 ? '' : 'S'}*\n\n${groups.map(({ code, name, language, ai, weeb, cards, everyone }) => `*g${code}* ${name}\n> ${[language, `ai ${ai ? 'on' : 'off'}`, ...(weeb ? ['weeb'] : []), ...(cards ? ['cards'] : []), everyone ? 'everyone' : 'registered only'].join(', ')}`).join('\n')}\n\n\`/group g${groups[0].code}\` shows everything about one`,

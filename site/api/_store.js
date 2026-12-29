@@ -13,4 +13,15 @@ export const redis = async (...command) => (await ask('', command)).result
 export const redisAll = async commands => (await ask('/pipeline', commands)).map(({ result, error }) => { if (error) throw new Error(error); return result })
 
 export const save = value => redis('SET', KEY, JSON.stringify(value))
-export const load = async () => { const raw = await redis('GET', KEY); return raw ? JSON.parse(raw) : null }
+
+/** How long an answer is used again. Asking the page in ever new ways then still costs one lookup. */
+const AGAIN_MS = 3000
+let last = null
+export function load(now = Date.now()) {
+  if (last && now - last.at < AGAIN_MS) return last.value
+  const value = redis('GET', KEY).then(raw => raw ? JSON.parse(raw) : null)
+  // A failure is kept as well: a database that's down or out of requests isn't asked harder.
+  value.catch(() => {})
+  last = { at: now, value }
+  return value
+}

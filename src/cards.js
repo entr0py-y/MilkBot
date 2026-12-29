@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { GIVE_A_DAY } from './coins.js'
 import { HEROES } from './heroes.js'
 import { personOf } from './play.js'
 
@@ -17,7 +18,9 @@ const MAX_WRONG = 5
 export const DECK = 6
 /** A pack costs more than its cards bring, so nobody gets rich by opening them. */
 export const PACK = { cards: 3, price: 200, perDay: 3, sure: 3 }
-const SQUAD = 3, MAX_WISHES = 3, MAX_LISTINGS = 5, MAX_PRICE = 100_000
+const SQUAD = 3, MAX_WISHES = 3, MAX_LISTINGS = 5
+/** Nobody could pay more in a day. */
+const MAX_PRICE = GIVE_A_DAY
 
 /** What the stars mean. `chance` is out of 1000 per card, `price` what the bot pays for a copy. The more famous, the rarer. */
 export const TIERS = {
@@ -339,8 +342,12 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       const own = ids.includes(listing.seller) || playerOf(chat, ids)?.ids.includes(listing.seller)
       if (!own && coins.balance(chat, ids) < listing.price) return { error: 'coins', price: listing.price }
       if (!own) {
-        coins.add(chat, ids, -listing.price)
-        coins.add(chat, allOf(chat, [listing.seller]), listing.price)
+        // Otherwise a cheap card for a lot of coins would be a way around the limit on /give.
+        const { wait, left } = coins.handing(chat, ids, today())
+        // Their day starts now, also when they never used a coin before.
+        if (wait) { coins.set(chat, ids, {}); return { error: 'new', wait } }
+        if (listing.price > left) return { error: 'limit', price: listing.price, left }
+        coins.pass(chat, ids, allOf(chat, [listing.seller]), listing.price, today())
       }
       here.market = here.market.filter(each => each !== listing)
       const card = give(open(chat, ids, name), listing.n)

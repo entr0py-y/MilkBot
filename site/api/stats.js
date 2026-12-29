@@ -2,6 +2,8 @@ import { load } from './_store.js'
 
 /** The latest snapshot. The CDN keeps it a moment, so many visitors at once cost one lookup. */
 export default async function handler(request, response) {
+  // Asked in ever new ways, the CDN would have to pass every one of them on.
+  if (Object.keys(request.query ?? {}).length) return response.status(404).json({ error: 'no such page' })
   try {
     const snapshot = await load()
     response.setHeader('cache-control', 'public, s-maxage=3')

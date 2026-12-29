@@ -18,7 +18,7 @@
 .mod .code { max-width: 360px; }
 .mod .code input { font-size: 24px; font-weight: 500; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; min-height: 52px; }
 .mod .code .loud { min-height: 52px; }
-.mod .code .quiet { margin-left: -12px; }
+.mod .code .quiet, .mod > .quiet { margin-left: -12px; }
 .mod input[type="search"] { margin-top: 12px; }
 .mod .said { color: var(--muted); padding: 10px 0; overflow-wrap: anywhere; }
 .mod .said:empty { display: none; }

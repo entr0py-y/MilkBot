@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
 import { pictured } from './board.js'
 import { duration } from './afk.js'
+import { GIVE_A_DAY } from './coins.js'
 import { kickoff, teamsNamed } from './football.js'
 import { paysOf } from './matchbets.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
@@ -22,7 +23,6 @@ const ROB_MIN = 50
 /** What /shame can throw, by the sign in front of its line. */
 const THROWN = [['tomatoes', '🍅'], ['eggs', '🥚'], ['slippers', '🩴'], ['cake', '🎂']]
 const BET_MAX = 500
-const GIVE_A_DAY = 500
 /** What everyone starts with can't be given away, or new people would be free money. */
 const KEPT = 100
 const BET_EVERY = 10_000
@@ -406,11 +406,10 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (them.some(id => me.includes(id))) return say(LINES.giveSelf)
       const spare = balance(me) - KEPT
       if (amount > spare) return say(LINES.givePoor(Math.max(0, spare), KEPT))
-      const today = dayOf(now()), given = coins.get(chatId, me, 'givenOn') === today ? coins.get(chatId, me, 'given') ?? 0 : 0
-      if (given + amount > GIVE_A_DAY) return say(LINES.giveMax(GIVE_A_DAY, GIVE_A_DAY - given))
-      coins.set(chatId, me, { givenOn: today, given: given + amount })
-      coins.add(chatId, me, -amount)
-      coins.add(chatId, them, amount)
+      const { wait, left } = coins.handing(chatId, me, dayOf(now()))
+      if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
+      if (amount > left) return say(LINES.giveMax(GIVE_A_DAY, left))
+      coins.pass(chatId, me, them, amount, dayOf(now()))
       await send({ text: LINES.gave(tag(them[0]), amount), mentions: [them[0]] })
     }),
 
