@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MilkBot, live</title>
+<meta name="description" content="MilkBot's leaderboards and health, live from the phone it runs on.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c5 7 9 11.5 9 16.5a9 9 0 0 1-18 0C7 14.5 11 10 16 3z' fill='%23c2477a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fbf7f2; --surface: #ffffff; --ink: #1f1a1b; --muted: #6a605e; --line: #e9e1da; --accent: #b83f71; --accent-soft: #f6e3ea;
+    --ok: #2f7d4f; --warn: #a15c07; --off: #8a817e;
+    --radius: 14px; --radius-sm: 8px;
+    --display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151213; --surface: #1d191a; --ink: #f2ebe7; --muted: #a89d99; --line: #2e2829; --accent: #f08db3; --accent-soft: #3a2230; --ok: #6fcf97; --warn: #f2b45a; --off: #8f8582; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--display); font-optical-sizing: auto; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .mono { font-family: var(--mono); font-size: 13px; letter-spacing: 0; }
+  .muted { color: var(--muted); }
+
+  header.top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 40px; }
+  .brand { font-weight: 500; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+  .brand svg { width: 16px; height: 16px; }
+
+  /* The one loud thing: is it there. */
+  .hero h1 { margin: 0; font-weight: 500; font-size: clamp(40px, 8vw, 76px); line-height: 1.02; letter-spacing: -0.02em; }
+  .hero h1 .state { color: var(--accent); }
+  .hero h1 .state.off { color: var(--off); }
+  .hero h1 .state.warn { color: var(--warn); }
+  .dot { display: inline-block; width: 0.22em; height: 0.22em; border-radius: 50%; background: currentColor; vertical-align: 0.42em; margin-left: 0.12em; }
+  .dot.live { animation: pulse 2.4s var(--ease) infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
+  .hero p { margin: 14px 0 0; color: var(--muted); font-size: 17px; }
+
+  section { margin-top: 56px; }
+  h2 { font-size: 15px; font-weight: 500; margin: 0 0 14px; color: var(--muted); }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: 1px solid var(--line); }
+  .stat { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); }
+  .stat b { display: block; font-weight: 500; font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 15px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--accent-soft); border-radius: 12px; width: fit-content; max-width: 100%; }
+  .tabs button { font: 500 15px var(--display); color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-sm); min-height: 40px; padding: 0 14px; cursor: pointer; transition: background-color 180ms var(--ease), color 180ms var(--ease); }
+  .tabs button[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 2px rgb(60 20 35 / 0.08); }
+  .board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 8px; }
+  select { font: 400 15px var(--display); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); min-height: 44px; padding: 0 12px; }
+  ol.board { list-style: none; margin: 0; padding: 0; }
+  ol.board li { display: grid; grid-template-columns: 2.2em 1fr auto; align-items: baseline; gap: 8px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+  ol.board li .rank { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  ol.board li .who { overflow-wrap: anywhere; }
+  ol.board li .who small { display: block; color: var(--muted); font-size: 14px; }
+  ol.board li .count { font-variant-numeric: tabular-nums; font-weight: 500; text-align: right; white-space: nowrap; }
+  ol.board li .count small { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 4px; }
+  ol.board li:first-child .rank { color: var(--accent); }
+  .empty { color: var(--muted); padding: 18px 0; border-bottom: 1px solid var(--line); }
+
+  .cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 48px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; gap: 0; } }
+  .bars { list-style: none; margin: 0; padding: 0; }
+  .bars li { display: grid; grid-template-columns: 7.5em 1fr 3.5em; align-items: center; gap: 10px; padding: 7px 0; }
+  .bars .bar { height: 8px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; }
+  .bars .bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transform-origin: left; transition: transform 350ms var(--ease); }
+  .bars .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 15px; }
+
+  dl.facts { margin: 0; display: grid; grid-template-columns: auto 1fr; border-top: 1px solid var(--line); }
+  dl.facts dt, dl.facts dd { margin: 0; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  dl.facts dt { color: var(--muted); padding-right: 16px; }
+  dl.facts dd { text-align: right; font-variant-numeric: tabular-nums; }
+  .pot { font-size: 40px; font-weight: 500; line-height: 1.1; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); }
+
+  footer { margin-top: 64px; color: var(--muted); font-size: 15px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3c5 7 9 11.5 9 16.5a9 9 0 0 1-18 0C7 14.5 11 10 16 3z" fill="currentColor" style="color:var(--accent)"/></svg>MilkBot</div>
+    <span class="mono muted" id="fresh" aria-live="polite">pouring…</span>
+  </header>
+
+  <div class="hero">
+    <h1>MilkBot is <span class="state" id="state">checking</span></h1>
+    <p id="sub">Getting the latest from the phone.</p>
+  </div>
+
+  <div id="content" hidden>
+    <section aria-labelledby="h-totals">
+      <h2 id="h-totals">So far</h2>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section aria-labelledby="h-boards">
+      <div class="board-head">
+        <h2 id="h-boards" style="margin:0">Leaderboards, every group together</h2>
+        <label id="game-pick" hidden><span class="muted" style="margin-right:8px">Game</span><select id="game"></select></label>
+      </div>
+      <div class="tabs" role="tablist" aria-labelledby="h-boards" id="tabs"></div>
+      <div role="tabpanel" id="panel" style="margin-top:12px"><ol class="board" id="board"></ol></div>
+    </section>
+
+    <div class="cols">
+      <section aria-labelledby="h-commands">
+        <h2 id="h-commands">Most used commands</h2>
+        <ul class="bars" id="commands"></ul>
+      </section>
+      <div>
+        <section aria-labelledby="h-lottery">
+          <h2 id="h-lottery">Weekly lottery</h2>
+          <p class="pot" id="pot"></p>
+          <p class="muted" id="draw" style="margin:0"></p>
+        </section>
+        <section aria-labelledby="h-health">
+          <h2 id="h-health">Health</h2>
+          <dl class="facts" id="health"></dl>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Names only, never numbers. Sent by the bot every 30 seconds.</span>
+    <span>Best served fresh.</span>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id)
+const STALE_MS = 100_000
+const BOARDS = [
+  ['coins', 'Coins', 'coin'], ['stones', 'Stones', 'stone'], ['wins', 'Wins', 'win'], ['messages', 'Messages', 'message'], ['poke', 'Poke', 'badge'], ['games', 'Games', 'win']
+]
+let data = null, board = 'coins', game = '', failures = 0
+
+const n = value => Number(value ?? 0).toLocaleString('en-US')
+const plural = (count, unit) => `${unit}${count === 1 ? '' : 's'}`
+function span(ms) {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60); if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60); if (h < 48) return `${h} h ${m % 60} min`
+  return `${Math.floor(h / 24)} days`
+}
+const clock = at => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids.filter(kid => kid !== null && kid !== undefined)); return node }
+
+function renderState() {
+  const state = $('state'), sub = $('sub')
+  if (!data) return
+  const age = Date.now() - data.receivedAt, bot = data.bot ?? {}
+  state.className = 'state'
+  if (data.stopped && age < 30 * 60_000) {
+    state.textContent = 'restarting'; state.classList.add('warn')
+    sub.textContent = `It stopped on purpose at ${clock(data.receivedAt)}, usually for an update. Back in a minute.`
+  } else if (age > STALE_MS) {
+    state.textContent = 'offline'; state.classList.add('off')
+    sub.textContent = `Last heard from ${span(age)} ago, at ${clock(data.receivedAt)}. The phone may be off or without internet.`
+  } else if (!bot.online) {
+    state.textContent = 'reconnecting'; state.classList.add('warn')
+    sub.textContent = 'The phone is up, but WhatsApp is not connected right now.'
+  } else {
+    state.replaceChildren('online', el('span', { className: 'dot live', ariaHidden: 'true' }))
+    const parts = [`Up ${span(Date.now() - bot.since)}`]
+    if (bot.lastReplyAt) parts.push(`last answered ${span(Date.now() - bot.lastReplyAt)} ago`)
+    if (bot.limited) parts.push('WhatsApp is slowing it down for now')
+    sub.textContent = `${parts.join(' · ')}.`
+  }
+  $('fresh').textContent = `updated ${span(age)} ago`
+}
+
+function renderStats() {
+  const t = data.totals ?? {}
+  const rows = [[t.users, 'people used it'], [t.commands, 'commands run'], [t.today, 'commands today'], [t.sent, 'messages sent'], [t.coins, 'coins going around'], [t.songs, 'songs asked for']]
+  $('stats').replaceChildren(...rows.filter(([value]) => value !== undefined).map(([value, label]) => el('div', { className: 'stat' }, el('b', { textContent: n(value) }), el('span', { textContent: label }))))
+}
+
+function renderTabs() {
+  const tabs = $('tabs')
+  tabs.replaceChildren(...BOARDS.map(([key, label], index) => {
+    const button = el('button', { type: 'button', role: 'tab', id: `tab-${key}`, textContent: label, tabIndex: key === board ? 0 : -1 })
+    button.setAttribute('aria-selected', String(key === board))
+    button.setAttribute('aria-controls', 'panel')
+    button.onclick = () => choose(key)
+    button.onkeydown = event => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+      if (!step) return
+      const next = BOARDS[(index + step + BOARDS.length) % BOARDS.length][0]
+      choose(next); $(`tab-${next}`).focus()
+    }
+    return button
+  }))
+  $('panel').setAttribute('aria-labelledby', `tab-${board}`)
+}
+function choose(key) { board = key; renderTabs(); renderBoard() }
+
+function renderBoard() {
+  const games = data.boards?.games ?? {}
+  const pick = $('game-pick'), select = $('game')
+  pick.hidden = board !== 'games'
+  if (board === 'games') {
+    const keys = Object.keys(games)
+    if (!keys.includes(game)) game = keys[0] ?? ''
+    if (select.dataset.keys !== keys.join()) {
+      select.replaceChildren(...keys.map(key => el('option', { value: key, textContent: games[key].title })))
+      select.dataset.keys = keys.join()
+    }
+    select.value = game
+  }
+  const unit = BOARDS.find(([key]) => key === board)[2]
+  const rows = board === 'games' ? games[game]?.rows ?? [] : data.boards?.[board] ?? []
+  if (!rows.length) return $('board').replaceChildren(el('li', { className: 'empty', textContent: 'Nobody here yet. Play something.' }))
+  $('board').replaceChildren(...rows.map((row, index) => el('li', {},
+    el('span', { className: 'rank', textContent: String(index + 1).padStart(2, '0') }),
+    el('span', { className: 'who' }, row.name, board === 'poke' ? el('small', { textContent: `${n(row.caught)} caught · best lv ${row.level}` }) : null),
+    el('span', { className: 'count' }, n(row.count), el('small', { textContent: plural(row.count, unit) }))
+  )))
+}
+
+function renderCommands() {
+  const list = data.commands ?? [], top = list[0]?.count || 1
+  $('commands').replaceChildren(...list.map(({ name, count }) => el('li', {},
+    el('span', { className: 'mono', textContent: `/${name}` }),
+    el('span', { className: 'bar', ariaHidden: 'true' }, el('i', { style: `transform: scaleX(${count / top})` })),
+    el('span', { className: 'n', textContent: n(count) })
+  )))
+  if (!list.length) $('commands').replaceChildren(el('li', { className: 'muted', textContent: 'No commands yet.' }))
+}
+
+function renderLottery() {
+  const lottery = data.lottery ?? {}
+  $('pot').textContent = `${n(lottery.pot)} coins`
+  const left = lottery.drawAt - Date.now()
+  $('draw').textContent = `${n(lottery.tickets)} ${plural(lottery.tickets, 'ticket')} from ${n(lottery.people)} ${lottery.people === 1 ? 'person' : 'people'}, in every group together. Drawn ${clock(lottery.drawAt)}${left > 0 ? `, in ${span(left)}` : ''}.`
+}
+
+function renderHealth() {
+  const bot = data.bot ?? {}, problems = (data.problems ?? []).filter(({ isFixed }) => !isFixed)
+  const facts = [
+    ['Version', bot.version ? el('span', { className: 'mono', textContent: bot.version }) : '—'],
+    ['Memory', `${n(bot.memoryMb)} MB`],
+    bot.battery !== null && bot.battery !== undefined ? ['Phone battery', `${bot.battery}%`] : null,
+    ['Groups', n(bot.groups)],
+    ['Running since', bot.startedAt ? clock(bot.startedAt) : '—'],
+    ['Problems today', problems.length ? el('span', { className: 'warn', textContent: problems.map(({ what, count }) => `${what} ×${count}`).join(', ') }) : el('span', { className: 'ok', textContent: 'none right now' })]
+  ].filter(Boolean)
+  $('health').replaceChildren(...facts.flatMap(([label, value]) => [el('dt', { textContent: label }), el('dd', {}, value)]))
+}
+
+function render() {
+  if (!data) return
+  $('content').hidden = false
+  renderState(); renderStats(); renderBoard(); renderCommands(); renderLottery(); renderHealth()
+}
+
+async function refresh() {
+  try {
+    const response = await fetch('/api/stats', { cache: 'no-store' })
+    if (!response.ok) throw new Error(String(response.status))
+    const next = await response.json()
+    failures = 0
+    if (next.empty) {
+      $('state').textContent = 'waiting'; $('state').className = 'state off'
+      $('sub').textContent = "The bot hasn't checked in yet. It sends its first numbers within a minute of starting."
+      $('fresh').textContent = 'no data yet'
+      return
+    }
+    const isFirst = !data
+    data = next
+    if (isFirst) renderTabs()
+    render()
+  } catch {
+    failures++
+    $('fresh').textContent = failures > 1 ? "can't reach the page server, retrying" : $('fresh').textContent
+  }
+}
+
+$('game').onchange = event => { game = event.target.value; renderBoard() }
+refresh()
+setInterval(() => { if (!document.hidden) refresh() }, 15_000)
+// Ages and countdowns move between refreshes too.
+setInterval(() => { if (data && !document.hidden) { renderState(); renderLottery() } }, 1000)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+</script>
+</body>
+</html>

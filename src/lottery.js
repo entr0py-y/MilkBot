@@ -6,6 +6,15 @@ export const MOST_TICKETS = 5
 /** The draw is on Sunday evening, in the phone's time. */
 export const DRAW_DAY = 0, DRAW_HOUR = 22
 
+/** When the next draw is, in the phone's time. */
+export function nextDraw(at) {
+  const next = new Date(at)
+  next.setHours(DRAW_HOUR, 0, 0, 0)
+  next.setDate(next.getDate() + (DRAW_DAY - next.getDay() + 7) % 7)
+  if (next.getTime() <= at) next.setDate(next.getDate() + 7)
+  return next.getTime()
+}
+
 /**
  * A lottery in every group, drawn once a week. Tickets go into the pot, up to a few a day each, and so does half of what people lose on /bet there.
  * It takes two people with tickets to draw: alone, the ticket money goes back and the rest of the pot waits for next week.
@@ -21,6 +30,11 @@ export function createLottery({ store, coins, random = randomInt, now = Date.now
     status(chat, ids = []) {
       const round = roundOf(chat)
       return { pot: round.pot, tickets: round.tickets.reduce((sum, { count }) => sum + count, 0), people: round.tickets.length, mine: holder(round, ids)?.count ?? 0 }
+    },
+    /** Every group's lottery together, without saying which group is which. */
+    overview() {
+      const rounds = Object.values(data)
+      return { pot: rounds.reduce((sum, { pot }) => sum + pot, 0), biggest: Math.max(0, ...rounds.map(({ pot }) => pot)), tickets: rounds.reduce((sum, { tickets }) => sum + tickets.reduce((all, { count }) => all + count, 0), 0), people: rounds.reduce((sum, { tickets }) => sum + tickets.length, 0) }
     },
     /** Buys tickets, or says why not: { error: 'max' | 'poor', left } or { bought, mine, pot, balance }. The limit is per day, the tickets count all week. */
     buy(chat, ids, name, count) {

@@ -1,0 +1,6 @@
+{
+  "name": "milkbot-live",
+  "private": true,
+  "type": "module",
+  "description": "The live page of MilkBot: leaderboards and health, sent by the bot every 30 seconds."
+}

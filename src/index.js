@@ -54,6 +54,7 @@ import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
 import { createUsage } from './usage.js'
+import { batteryLevel, createLive, snapshotOf } from './live.js'
 import { createWaits } from './waits.js'
 import { createWelcome, joinedIn } from './welcome.js'
 import { createWhoSaid } from './whosaid.js'
@@ -765,7 +766,18 @@ function keep() {
 setInterval(keep, 30_000).unref()
 
 /** On a normal stop, chats that are in the middle of a conversation hear about it first. */
+/** The bot's own health, for the live page. */
+const liveBot = () => ({
+  online, since: online ? connectedAt : 0, startedAt: Math.round(Date.now() - process.uptime() * 1000), version: update.current().slice(0, 7), node: process.version,
+  memoryMb: Math.round(process.memoryUsage().rss / 1e6), battery: batteryLevel(), groups: state.groups().length,
+  lastReplyAt: Math.max(0, ...talkedAt.values()), limited: limitedUntil() > Date.now()
+})
+const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: liveBot(), stones, people, coins, usage, poke, lottery, trouble }) })
+live.start()
+
 async function goodbye(code = 143) {
+  // The page says it stopped on purpose, instead of waiting to notice it's gone. Sent while everything else is saved.
+  const told = Promise.race([live.push({ stopped: true }), new Promise(resolve => setTimeout(resolve, 3000))])
   try {
     activity.save()
     stones.save()
@@ -786,6 +798,7 @@ async function goodbye(code = 143) {
     away.beat()
     await Promise.race([Promise.all(active.map(send)), new Promise(resolve => setTimeout(resolve, 5000))])
   }
+  await told
   process.exit(code)
 }
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => goodbye())

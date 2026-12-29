@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { batteryLevel, boardOf, createLive, snapshotOf } from '../src/live.js'
+import { nextDraw } from '../src/lottery.js'
+
+const dir = mkdtempSync(path.join(tmpdir(), 'live-test-'))
+after(() => rmSync(dir, { recursive: true, force: true }))
+
+test('the snapshot goes to the page with the secret, and nothing happens without one', async () => {
+  const posted = []
+  const post = async (url, options) => { posted.push({ url, ...options }); return { ok: true } }
+  const live = createLive({ url: 'https://page/api/push', token: 's3cret', snapshot: () => ({ at: 1 }), post, repeat: () => ({}) })
+  assert.equal(await live.push({ stopped: true }), true)
+  assert.deepEqual([posted[0].headers.authorization, JSON.parse(posted[0].body)], ['Bearer s3cret', { at: 1, stopped: true }])
+  const off = createLive({ snapshot: () => ({}), post })
+  assert.deepEqual([off.isOn, await off.push()], [false, false])
+  const broken = createLive({ url: 'u', token: 't', snapshot: () => ({}), post: async () => { throw new Error('offline') } })
+  assert.equal(await broken.push(), false)
+})
+
+test('boards keep names and counts, never ids', () => {
+  const rows = boardOf([{ name: '*Asha*', ids: ['91@s.whatsapp.net'], count: 5, games: { flag: 5 } }, { name: '', ids: ['b@lid'], count: 2 }], ids => ids[0] === 'b@lid' ? 'Ben' : '')
+  assert.deepEqual(rows, [{ name: 'Asha', count: 5 }, { name: 'Ben', count: 2 }])
+  assert.doesNotMatch(JSON.stringify(rows), /@/)
+})
+
+test('a whole snapshot has no ids or group names in it', () => {
+  const person = { name: 'Asha', ids: ['91@s.whatsapp.net', 'a@lid'] }
+  const snapshot = snapshotOf({
+    now: new Date('2026-12-29T13:00').getTime(), bot: { online: true },
+    stones: { nameOf: () => 'Asha', totals: () => ({ claims: 3, active: [person.ids] }), ranking: () => [{ ...person, count: 4 }], winsRanking: () => [{ ...person, total: 7, games: { flag: 7 } }], countRanking: () => [{ ...person, count: 99 }], gameRanking: (_, game) => game === 'flag' ? [{ ...person, count: 7 }] : [] },
+    coins: { totals: () => ({ coins: 500, active: [] }), ranking: () => [{ ids: person.ids, coins: 500 }] },
+    usage: { totals: () => ({ users: 1, commands: 10, today: 2, sent: 30, chats: 4, stickers: 5, songs: 1, since: '2026-12-28' }), counts: () => ({ flag: 6, help: 4 }) },
+    poke: { players: () => [], ranking: () => [{ ...person, badges: 2, caught: 12, level: 18 }] },
+    lottery: { overview: () => ({ pot: 120, biggest: 120, tickets: 4, people: 2 }) },
+    trouble: { list: () => [{ what: '/flac', count: 2, at: 5, reason: 'secret group name', isFixed: true }] }
+  })
+  assert.deepEqual(snapshot.boards.coins, [{ name: 'Asha', count: 500 }])
+  assert.deepEqual(snapshot.boards.poke, [{ name: 'Asha', count: 2, caught: 12, level: 18 }])
+  assert.deepEqual(Object.keys(snapshot.boards.games), ['flag'])
+  assert.equal(snapshot.lottery.drawAt, new Date('2027-01-03T22:00').getTime())
+  assert.deepEqual(snapshot.problems, [{ what: '/flac', count: 2, at: 5, isFixed: true }])
+  assert.doesNotMatch(JSON.stringify(snapshot), /@|secret group/)
+})
+
+test('the next draw is the coming sunday at 10 pm', () => {
+  const at = text => new Date(text).getTime()
+  assert.equal(nextDraw(at('2027-01-03T21:59')), at('2027-01-03T22:00'))
+  assert.equal(nextDraw(at('2027-01-03T22:00')), at('2027-01-10T22:00'))
+})
+
+test('the battery is read where Android allows it', () => {
+  const file = path.join(dir, 'capacity')
+  writeFileSync(file, '73\n')
+  assert.deepEqual([batteryLevel(file), batteryLevel(path.join(dir, 'none'))], [73, null])
+})
