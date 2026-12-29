@@ -24,9 +24,8 @@
 </head>
 <body>
 <main>
-  <header class="top">
-    <span class="brand">MilkBot</span>
-    <span id="state" class="state"></span>
+  <header>
+    <span class="mark" id="mark" role="img" aria-label="MilkBot" title="MilkBot"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="sheet" d="M2 4 30.500 2 30 29 12 29.500 1 31z"/><path d="M7.500 24.500V8h4.200l4.300 8.600L20.300 8h4.200v16.500h-4V15.200L17.200 22h-2.400l-3.300-6.800v9.300z"/></svg></span>
   </header>
 
   <p class="notice" id="notice" role="status" hidden></p>
@@ -95,7 +94,7 @@ const isCalm = matchMedia('(prefers-reduced-motion: reduce)')
 const clock = at => new Date(at).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })
 const kept = { get: () => { try { return localStorage.getItem('milk:me') ?? '' } catch { return '' } }, set: name => { try { name ? localStorage.setItem('milk:me', name) : localStorage.removeItem('milk:me') } catch { /* Then only until the page is closed. */ } } }
 
-let data = null, failures = 0, me = kept.get(), drawn = ''
+let data = null, status = '', failures = 0, me = kept.get(), drawn = ''
 let board = Object.hasOwn(BOARDS, location.hash.slice(1)) ? location.hash.slice(1) : 'xp'
 const opened = new Set()
 
@@ -108,14 +107,16 @@ const say = (node, text) => { if (node.textContent !== text) node.textContent = 
 
 function renderState() {
   if (!data) return
-  const age = now() - data.receivedAt, bot = data.bot ?? {}, state = $('state'), notice = $('notice')
+  const age = now() - data.receivedAt, bot = data.bot ?? {}, mark = $('mark'), notice = $('notice')
   const [word, kind, why] = data.stopped && age < 30 * 60_000 ? ['restarting', 'warn', 'The bot is restarting, usually for an update. These scores are from just before.']
     : age > STALE_MS ? ['offline', 'off', `The bot has been offline since ${clock(data.receivedAt)}. These are the last scores it sent.`]
     : !bot.online ? ['reconnecting', 'warn', "The bot is running, but WhatsApp isn't connected right now."]
     : bot.limited ? ['slowed down', 'warn', 'WhatsApp is slowing the bot down for now, so answers can take longer.']
     : ['online', 'ok', '']
-  say(state, word)
-  state.className = `state ${kind}`
+  status = el('span', { className: kind, textContent: word })
+  if (mark.title !== `MilkBot, ${word}`) { mark.title = `MilkBot, ${word}`; mark.setAttribute('aria-label', mark.title) }
+  // Its paper is only yellow while the bot can answer. The notice says why it isn't.
+  mark.classList.toggle('away', !['online', 'slowed down'].includes(word))
   const text = failures > 1 ? "Can't reach the page server. Trying again." : why
   notice.hidden = !text
   say(notice, text)
@@ -292,6 +293,7 @@ function renderSide() {
 
   const bot = data.bot ?? {}, problems = (data.problems ?? []).filter(({ isFixed }) => !isFixed), isUp = bot.online && !data.stopped && now() - data.receivedAt <= STALE_MS
   const rows = [
+    ['Status', status],
     ['Last update', `${span(now() - data.receivedAt)} ago`],
     bot.lastReplyAt ? ['Last answer', `${span(now() - bot.lastReplyAt)} ago`] : null,
     isUp && bot.since ? ['Connected for', span(now() - bot.since)] : null,
@@ -328,7 +330,7 @@ async function refresh() {
     const next = await response.json()
     failures = 0
     if (next.empty) {
-      say($('state'), 'waiting')
+      $('mark').classList.add('away')
       say($('lead'), "The bot hasn't sent anything yet. The first scores come within a minute of it starting.")
       return
     }
