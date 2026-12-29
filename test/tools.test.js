@@ -403,12 +403,13 @@ test('15-flag reaction race pays ranking-wise coins and /wins shows all-game lea
     }
     const finalMsg = sent.at(-1)
     assert.match(finalMsg, /FLAG RACE OVER/)
-    assert.match(finalMsg, /🥇 A: \*8\* \(\+120/)
-    assert.match(finalMsg, /🥈 B: \*4\* \(\+70/)
-    assert.match(finalMsg, /🥉 C: \*3\* \(\+40/)
-    assert.equal(coins.balance('g', ['a@lid']), 220)
-    assert.equal(coins.balance('g', ['b@lid']), 170)
-    assert.equal(coins.balance('g', ['c@lid']), 140)
+    // Three players: 20% more than the base prizes.
+    assert.match(finalMsg, /🥇 A: \*8\* \(\+145/)
+    assert.match(finalMsg, /🥈 B: \*4\* \(\+85/)
+    assert.match(finalMsg, /🥉 C: \*3\* \(\+50/)
+    assert.equal(coins.balance('g', ['a@lid']), 245)
+    assert.equal(coins.balance('g', ['b@lid']), 185)
+    assert.equal(coins.balance('g', ['c@lid']), 150)
 
     // Record other game wins and check /wins overall leaderboard.
     stones.mark('g', ['b@lid'], 'B', 'words')
@@ -780,7 +781,7 @@ test('/closest plays from the lobby to the coins, and nobody can change their nu
       await tick(); await tick()
     }
     assert.equal(sent.at(-2), "[10/10] it's *50 bones*\nnobody even tried")
-    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+120 🪙)\n🥈 A: *1* (+70 🪙)\n3. C: *0*')
+    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+145 🪙)\n🥈 A: *1* (+85 🪙)\n3. C: *0*')
     assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.closest, 1)
     assert.equal(closest.isOn('g'), false)
 

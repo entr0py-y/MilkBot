@@ -23,6 +23,8 @@ import { createHangman } from './hangman.js'
 import { createHealth, freeSpace, inGigabytes, inTime, LOW_SPACE } from './health.js'
 import { cleanUp, isCleaningTime } from './cleanup.js'
 import { createDice } from './dice.js'
+import { createDuels } from './duel.js'
+import { createLottery, TICKET } from './lottery.js'
 import { createLimit } from './limit.js'
 import { createLore } from './lore.js'
 import { createMemory } from './memory.js'
@@ -110,6 +112,7 @@ const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }
 const act = createAct({ say: sayInGame, pay, mark: (...about) => mark(...about) })
 const wyr = createWyr({ say: sayInGame, pay })
 const dice = createDice({ coins, mark: (...about) => mark(...about), announce: sayInGame })
+const lottery = createLottery({ store: openStore(path.join(DATA_DIR, 'lottery.json')), coins }), duels = createDuels()
 const bomb = createBomb({
   draw: data => draw(data),
   say: (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content)))),
@@ -158,7 +161,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }) })
 if (damaged.length) trouble.note('damaged file', LINES.damaged(damaged))
 
 /** A map that forgets its oldest entries. */
@@ -512,6 +515,21 @@ async function wishBirthdays() {
   }
 }
 setInterval(() => wishBirthdays().catch(error => console.error('Could not wish a birthday:', error.message)), 60_000).unref()
+
+/** Draws each group's lottery at night. A group the bot is off in keeps its pot for later. */
+function drawLotteries() {
+  if (!online) return
+  for (const jid of lottery.due(Date.now())) {
+    if (!state.isGroupOn(jid) || pace.breakFor(jid)) continue
+    // Drawn first, then told. A message that fails is better than paying twice.
+    const result = lottery.draw(jid, Date.now())
+    if (!result) continue
+    const person = result.winner ?? result.refunded, mention = person.ids[0], who = tag(mention)
+    const text = result.winner ? LINES.lotteryWon({ who, pot: result.pot, mine: result.winner.count, tickets: result.tickets, balance: result.balance }) : LINES.lotteryAlone({ who, refund: person.count * TICKET, pot: result.pot })
+    inOrder(jid, () => tell(jid, { text, mentions: [mention] }))
+  }
+}
+setInterval(() => { try { drawLotteries() } catch (error) { console.error('Could not draw a lottery:', error.message) } }, 60_000).unref()
 
 async function respond(message, request) {
   const chat = message.key.remoteJid

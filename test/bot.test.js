@@ -1360,7 +1360,7 @@ test('asking the bot for the flag gets the answer, and ends the round without co
   answer = 'ask me later'
   assert.equal(await say('whats the flag'), 'ask me later')
 })
-test('games pay at most 200 a day, and only games count', async () => {
+test('games pay at most 300 a day, and only games count', async () => {
   const { run, hangman, coins, file, has } = playSetup()
   let time = new Date('2026-12-26T12:00').getTime()
   const now = () => time, flags = { guess: () => ({ country: 'india' }) }
@@ -1369,9 +1369,10 @@ test('games pay at most 200 a day, and only games count', async () => {
   await run('daily', '', { sender: ['b@lid'] })
   await run('bet', '100 down', { sender: ['b@lid'] })
   assert.equal(has('b@lid'), 300)
-  for (let i = 0; i < 6; i++) assert.match(flag(), /\+30 🪙$/)
+  for (let i = 0; i < 9; i++) assert.match(flag(), /\+30 🪙$/)
+  coins.earn('g', ['b@lid'], 10, '2026-12-26')
   const before = has('b@lid')
-  assert.equal(before, 480)
+  assert.equal(before, 580)
   assert.match(flag(), /\+20 🪙, that's the max for today/)
   assert.match(flag(), /no coins/)
   await run('hangman')
@@ -1465,8 +1466,8 @@ test('two wallets of one person become one, and the coins to start with count on
   assert.equal(coins.earn('g', ['99@s.whatsapp.net'], 30, day).paid, 30)
   assert.equal(coins.balance('g', ['z@lid', '99@s.whatsapp.net']), 280)
   for (const id of ['z@lid', '99@s.whatsapp.net']) assert.equal(coins.balance('g', [id]), 280)
-  // Both counted towards today's 200 already.
-  assert.equal(coins.earn('g', ['z@lid'], 50, day).paid, 20)
+  // Both counted towards today's 300 already.
+  assert.equal(coins.earn('g', ['z@lid'], 150, day).paid, 120)
 })
 test('wallets from before, one per group, become one per person', () => {
   const file = path.join(dir, 'old.coins'), day = '2026-12-28'
@@ -1480,10 +1481,10 @@ test('wallets from before, one per group, become one per person', () => {
   // 240 won in the first group, 60 in the second, and 60 lost in the third, on top of the 100 to start with.
   assert.deepEqual([coins.balance('2@g.us', ['a@lid']), coins.balance('9@g.us', ['91@s.whatsapp.net']), coins.balance('1@g.us', ['b@lid']), coins.balance('1@g.us', ['z@lid'])], [340, 340, 20, 100])
   assert.deepEqual(['daily', 'streak', 'robbed'].map(what => coins.get('x', ['a@lid'], what)), ['2026-12-28', 2, 9])
-  assert.equal(coins.earn('3@g.us', ['a@lid'], 100, day).paid, 50)
+  assert.equal(coins.earn('3@g.us', ['a@lid'], 200, day).paid, 150)
   assert.deepEqual([coins.standing(['a@lid']), coins.standing(['b@lid']), coins.standing(['z@lid'])], [{ rank: 1, people: 2 }, { rank: 2, people: 2 }, { rank: null, people: 2 }])
   // A restart doesn't add them up again, and the old file is still there.
-  assert.equal(createCoins(file).balance('x', ['a@lid']), 390)
+  assert.equal(createCoins(file).balance('x', ['a@lid']), 490)
   assert.deepEqual(JSON.parse(readFileSync(`${file}.per-group`, 'utf8')), old)
 })
 test('stop ends only what is there to end', async () => {

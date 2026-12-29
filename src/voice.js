@@ -159,7 +159,10 @@ anime stickers, in weeb mode:
 \`/bet 50 up\` up or down, double or nothing
 \`/dice\` higher or lower, once a day
 \`/rob @someone\` steal coins, can backfire
+\`/duel @someone 100\` dice off, winner takes it
+\`/ticket\` lottery, drawn every night
 \`/give @someone 50\` send them coins
+\`/beg\` broke? 25 coins, once a day
 \`/coins\` your balance
 \`/shop\` new looks for your /profile
 \`/lb coins\` richest, from every group
@@ -341,16 +344,33 @@ show, hero, food, job, animal
 \`/daily\` once a day
 
 > 100 coins, +20 per day in a row, max 220
-> games pay up to 200 a day on top`
+> games pay up to 300 a day on top`,
+  duel: `*⚔️ DUEL*
+\`/duel @someone 100\`
+
+> they say \`/duel yes\` or \`no\` in 2 minutes
+> you both roll a die, higher number wins
+> the winner takes the other's coins
+> 10 to 500, and you both need the coins
+> \`/duel cancel\` takes it back`,
+  lottery: `*🎟️ LOTTERY*
+\`/ticket\` or \`/ticket 3\`, 20 coins each
+\`/lottery\` the pot and your tickets
+
+> up to 5 tickets a day
+> drawn every night at 10 pm in this group
+> more tickets, better odds
+> half of what's lost on /bet goes in the pot
+> alone? you get your coins back`
 }
 const GAME_ALIASES = {
   hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', who: 'whosaid',
-  charades: 'act', roll: 'dice', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
+  charades: 'act', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
-const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb'].includes(name)).length
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'lottery'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -461,7 +481,7 @@ export const commandList = () => commandLines(false).filter(({ isNote }) => !isN
 const plus = (who, coins) => coins ? `${who} +${coins} 🪙` : `${who} already hit today's max, so no coins`
 const day = time => new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
-const raceLobby = (title, prizes) => `*${title}*\nreact to this message to join, 30 seconds\n\n${prizes.map((prize, at) => `${['🥇', '🥈', '🥉'][at]} ${prize} 🪙`).join('  ')}`
+const raceLobby = (title, prizes) => `*${title}*\nreact to this message to join, 30 seconds\n\n${prizes.map((prize, at) => `${['🥇', '🥈', '🥉'][at]} ${prize} 🪙`).join('  ')}\n> more players, bigger prizes`
 
 /** Why a song doesn't come as a FLAC, from what the download said. */
 const whyNoFlac = ({ noFlac, tooBig, message = '' } = {}) => tooBig ? 'the flac is too big to send'
@@ -1004,6 +1024,34 @@ export const LINES = {
   betHow: 'bet how much, up or down. like `/bet 50 up` or `/bet all down`',
   betSide: amount => `up or down? like \`/bet ${amount} up\``,
   betResult: (side, line) => `it went *${side}*. ${line}`,
+  betToPot: coins => `> ${coins} 🪙 of it went into the lottery pot`,
+  begRich: have => `you have *${have}* 🪙. begging is for the broke`,
+  begDone: 'you already begged today. have some dignity, come back tomorrow',
+  begGot: [
+    (coins, total) => `fine. +${coins} 🪙, don't spend it all at once. you have *${total}*`,
+    (coins, total) => `here's ${coins} 🪙. this is embarrassing for both of us. you have *${total}*`,
+    (coins, total) => `+${coins} 🪙 out of pity. you have *${total}*`
+  ],
+  duelHow: 'duel who, for how much. like `/duel @someone 100`',
+  duelSelf: "you can't duel yourself. you'd still lose",
+  duelRange: (min, max) => `duels are ${min} to ${max} 🪙`,
+  duelTheyPoor: (who, have) => `${who} only has *${have}* 🪙. pick on someone richer`,
+  duelWaiting: 'you already challenged someone. wait for them, or `/duel cancel`',
+  duelBusy: "they're already in a duel. try in a bit",
+  duelAsked: (who, from, amount) => `⚔️ ${who}, ${from} wants to duel you for *${amount}* 🪙\nreply \`/duel yes\` or \`/duel no\` in 2 minutes`,
+  duelNone: 'nobody challenged you. or they gave up',
+  duelNoneOut: "you haven't challenged anyone",
+  duelWithdrawn: 'challenge taken back. coward',
+  duelNo: who => `${who}, they said no. scared, clearly`,
+  duelGone: name => `${name} doesn't have the coins anymore. duel's off`,
+  duelResult: ({ them, theirs, me, mine, winner, amount, theirTotal, myTotal }) => `⚔️ 🎲 ${them} *${theirs}* · ${me} *${mine}*\n${winner} wins *${amount}* 🪙\n> ${them} has ${theirTotal}, ${me} has ${myTotal}`,
+  lotteryShow: ({ pot, tickets, people, mine, price, most }) => `*🎟️ LOTTERY*\npot: *${pot}* 🪙${tickets ? `, ${tickets} ticket${tickets === 1 ? '' : 's'} from ${people} ${people === 1 ? 'person' : 'people'}` : ''}\nyou have *${mine}* of ${most} tickets\n\n\`/ticket\` buys one for ${price} 🪙, \`/ticket 3\` buys 3\n> drawn every night at 10 pm\n> half of what's lost on /bet goes in the pot`,
+  ticketHow: most => `how many? like \`/ticket\` or \`/ticket 3\`, up to ${most} a day`,
+  ticketMax: (most, left) => left ? `only ${left} more. ${most} tickets a day max` : `you have all ${most} tickets for today. now pray`,
+  ticketPoor: (price, have) => `a ticket is ${price} 🪙. you have *${have}*`,
+  ticketBought: ({ bought, mine, pot, balance, most }) => `🎟️ +${bought} ticket${bought === 1 ? '' : 's'}, you have ${mine} of ${most}\npot is *${pot}* 🪙, drawn at 10 pm. you have *${balance}* left`,
+  lotteryWon: ({ who, pot, mine, tickets, balance }) => `*🎟️ LOTTERY*\n${who} wins *${pot}* 🪙 with ${mine} of ${tickets} tickets\n> they have ${balance} now. new tickets: \`/ticket\``,
+  lotteryAlone: ({ who, refund, pot }) => `*🎟️ LOTTERY*\nonly ${who} bought tickets, so no draw. ${refund} 🪙 back to them${pot ? `\n> the other ${pot} 🪙 stay in for tomorrow` : ''}`,
   betMax: max => `max bet is ${max}. i'm saving you from yourself`,
   betWait: seconds => `breathe. next bet in ${seconds}s`,
   betTooMuch: have => `you only have *${have}* 🪙. this isn't a bank`,
@@ -1036,9 +1084,12 @@ export const LINES = {
 
 *🪙 COINS*
 > everyone starts with 100, same wallet in every group
-> games pay up to 200 a day
+> games pay up to 300 a day
 > /daily once a day, +20 per day in a row, max 220
 > /bet up to 500, one every 10 seconds
+> /duel 10 to 500, winner takes it
+> /ticket 20 each, 5 a day, drawn at 10 pm
+> /beg 25 when you're broke, once a day
 > /give up to 500 a day, you keep your first 100
 
 *🥷 ROB*
@@ -1051,6 +1102,7 @@ export const LINES = {
 *🏳️ FLAG, POKEGUESS & ZOOM*
 > react to join, 1 point each. 15 rounds, zoom has 20
 > 🥇 120, 🥈 70, 🥉 40, everyone else 15
+> 3 or more players: +20% each, up to double
 > 3 wrong ones and you're out of the round
 > /flag quick is one flag, first one gets 30
 

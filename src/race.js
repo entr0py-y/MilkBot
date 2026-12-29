@@ -1,6 +1,11 @@
 export const ROUNDS = 15
 /** For the first three. Everyone else with a point gets the last one. */
 export const PRIZES = [120, 70, 40], TOOK_PART = 15
+/** More players, bigger prizes: +20% for every player past two, up to double. */
+export const prizeScale = players => Math.min(2, Math.max(1, 1 + 0.2 * (players - 2)))
+const roundTo5 = coins => Math.round(coins / 5) * 5
+/** What a race pays with this many players: the first three, and everyone else who scored. */
+export const prizesFor = players => ({ prizes: PRIZES.map(prize => roundTo5(prize * prizeScale(players))), tookPart: roundTo5(TOOK_PART * prizeScale(players)) })
 const JOIN_MS = 30_000
 const HINT_MS = 10_000
 const ROUND_MS = 22_000

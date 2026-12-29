@@ -4,7 +4,7 @@ import { findPerson, openForEveryone, openStore } from './store.js'
 
 const START = 100
 /** The most a person can win from games in one day. */
-export const GAME_LIMIT = 200
+export const GAME_LIMIT = 300
 
 /** Two wallets of the same person. What everyone starts with only counts once. */
 function merge(wallet, other) {

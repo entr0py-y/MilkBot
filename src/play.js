@@ -6,7 +6,9 @@ import { duration } from './afk.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { arrowSticker } from './arrow.js'
 import { oneOf, tag } from './fun.js'
-import { personOf, PRIZES, ROUNDS, TOOK_PART } from './race.js'
+import { personOf, PRIZES, prizesFor, ROUNDS } from './race.js'
+import { DUEL_MAX, DUEL_MIN } from './duel.js'
+import { MOST_TICKETS, TICKET } from './lottery.js'
 import { MATH_ROUNDS } from './math.js'
 import { LINES } from './voice.js'
 
@@ -23,6 +25,8 @@ const GIVE_A_DAY = 500
 /** What everyone starts with can't be given away, or new people would be free money. */
 const KEPT = 100
 const BET_EVERY = 10_000
+/** /beg is for people who are broke: under this many coins, once a day. */
+const BEG = 25
 const LISTED = 5
 const PER_LETTER = 10
 export const ZOOM_ROUNDS = 20
@@ -40,7 +44,7 @@ export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(na
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, math, lore, stones, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, math, lore, stones, lottery = null, duels = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -74,7 +78,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       starter: sender, rounds,
       on: {
         open: () => post({ text: lines.lobby(rounds, PRIZES) }),
-        joined: (players, key) => post({ text: LINES.raceIn(lines.lobby(rounds, PRIZES), players.map(({ name }) => name)), edit: key }),
+        // The prizes grow as people join.
+        joined: (players, key) => post({ text: LINES.raceIn(lines.lobby(rounds, prizesFor(players.length).prizes), players.map(({ name }) => name)), edit: key }),
         empty: () => post({ text: lines.empty }),
         begin: players => post({ text: lines.begin(players.map(({ name }) => name), rounds) }),
         round: (asked, { number, total }) => post(question(asked, number, total)),
@@ -82,7 +87,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         late: (asked, { number, total, results }) => post(lines.late(asked, number, total, results)),
         broken: () => post({ text: lines.broken }),
         async done(ranked) {
-          const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, PRIZES[at] ?? TOOK_PART, dayOf(now())).paid : 0 }))
+          const { prizes, tookPart } = prizesFor(ranked.length)
+          const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, prizes[at] ?? tookPart, dayOf(now())).paid : 0 }))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, win)
           rows.forEach((row, at) => mark(chatId, row.ids, row.name, `played:${name}`))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, `won:${name}`)
@@ -98,6 +104,15 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
   }
   /** Someone's name without the characters WhatsApp formats with. */
   const who = (request.name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
+  /** "/ticket" buys one, "/ticket 3" three. */
+  const buyTickets = (me, wanted) => {
+    const text = String(wanted ?? '').trim(), count = text ? Number(/^\d{1,2}$/.exec(text)?.[0] ?? 0) : 1
+    if (!count) return say(LINES.ticketHow(MOST_TICKETS))
+    const result = lottery.buy(chatId, me, who, count)
+    if (result.error === 'max') return say(LINES.ticketMax(MOST_TICKETS, result.left))
+    if (result.error === 'poor') return say(LINES.ticketPoor(TICKET, balance(me)))
+    return say(LINES.ticketBought({ ...result, most: MOST_TICKETS }))
+  }
   const nameOf = ids => activity.nameOf(chatId, ids) || tag(ids[0])
   const balance = ids => coins.balance(chatId, ids)
   /** A sheet about one person: whoever is tagged or replied to, and otherwise the one asking. */
@@ -286,8 +301,68 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       mark(chatId, me, request.name, won ? 'betsWon' : 'betsLost')
       // The arrow comes first, then the verdict. The coins are already counted, so a sticker that fails changes nothing.
       const sticker = await arrowSticker(landed).catch(error => { console.error('Could not draw the arrow:', error.message); return null })
+      // Half of a lost bet goes into the group's lottery, so it comes back to someone. The other half is gone for good.
+      const toPot = !won && lottery ? Math.floor(amount / 2) : 0
+      lottery?.feed(chatId, toPot)
       if (sticker) await send({ sticker })
-      await say(LINES.betResult(landed, oneOf(won ? LINES.betWon : LINES.betLost)(amount, total)))
+      await say(LINES.betResult(landed, oneOf(won ? LINES.betWon : LINES.betLost)(amount, total)) + (toPot ? `\n${LINES.betToPot(toPot)}` : ''))
+    }),
+
+    beg: inGroup(async ({ me }) => {
+      const have = balance(me), today = dayOf(now())
+      if (have >= BEG) return say(LINES.begRich(have))
+      if (coins.get(chatId, me, 'begDay') === today) return say(LINES.begDone)
+      coins.set(chatId, me, { begDay: today })
+      await say(oneOf(LINES.begGot)(BEG, coins.add(chatId, me, BEG)))
+    }),
+
+    duel: inGroup(async ({ idsOf, me }) => {
+      if (!duels) return say(LINES.inDevelopment)
+      const word = String(args ?? '').trim().toLowerCase()
+      if (/^(?:yes|y|accept|ok|okay|haan|ha)$/.test(word)) {
+        const duel = duels.answer(chatId, me)
+        if (!duel) return say(LINES.duelNone)
+        const { from, amount } = duel
+        // Both may have spent their coins since.
+        if (balance(from) < amount) return say(LINES.duelGone(duel.fromName))
+        if (balance(me) < amount) return say(LINES.betTooMuch(balance(me)))
+        let mine, theirs
+        do { theirs = random(6) + 1; mine = random(6) + 1 } while (mine === theirs)
+        const [winner, loser] = theirs > mine ? [from, me] : [me, from]
+        coins.add(chatId, loser, -amount)
+        coins.add(chatId, winner, amount)
+        mark(chatId, winner, winner === me ? request.name : duel.fromName, 'duelsWon')
+        return send({ text: LINES.duelResult({ them: tag(from[0]), theirs, me: tag(me[0]), mine, winner: tag(winner[0]), amount, theirTotal: balance(from), myTotal: balance(me) }), mentions: [from[0], me[0]] })
+      }
+      if (/^(?:no|n|nah|nope|decline|nahi)$/.test(word)) {
+        const duel = duels.answer(chatId, me)
+        return duel ? send({ text: LINES.duelNo(tag(duel.from[0])), mentions: [duel.from[0]] }) : say(LINES.duelNone)
+      }
+      if (/^(?:cancel|stop|back|withdraw)$/.test(word)) return say(duels.withdraw(chatId, me) ? LINES.duelWithdrawn : LINES.duelNoneOut)
+      const amount = Number(/(?:^|\s)(\d{1,6})(?:\s|$)/.exec(word)?.[1] ?? 0)
+      if (!targets.length || !amount) return say(LINES.duelHow)
+      const them = idsOf(targets[0])
+      if (!them) return say(LINES.coinsNobody)
+      if (them.some(id => me.includes(id))) return say(LINES.duelSelf)
+      if (amount < DUEL_MIN || amount > DUEL_MAX) return say(LINES.duelRange(DUEL_MIN, DUEL_MAX))
+      if (balance(me) < amount) return say(LINES.betTooMuch(balance(me)))
+      if (balance(them) < amount) return send({ text: LINES.duelTheyPoor(tag(them[0]), balance(them)), mentions: [them[0]] })
+      const asked = duels.challenge(chatId, me, who, them, amount)
+      if (asked === 'waiting') return say(LINES.duelWaiting)
+      if (asked === 'busy') return say(LINES.duelBusy)
+      await send({ text: LINES.duelAsked(tag(them[0]), who, amount), mentions: [them[0]] })
+    }),
+
+    lottery: inGroup(async ({ me }) => {
+      if (!lottery) return say(LINES.inDevelopment)
+      const buying = /^(?:buy|ticket|tickets)\b/i.test(String(args ?? '').trim())
+      if (buying) return buyTickets(me, String(args).replace(/^\S+\s*/, ''))
+      await say(LINES.lotteryShow({ ...lottery.status(chatId, me), price: TICKET, most: MOST_TICKETS }))
+    }),
+
+    ticket: inGroup(async ({ me }) => {
+      if (!lottery) return say(LINES.inDevelopment)
+      return buyTickets(me, args)
     }),
 
     rob: inGroup(async ({ idsOf, me }) => {
