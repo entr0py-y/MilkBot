@@ -7,12 +7,16 @@ const YES = /^(?:[❤🧡💛💚💙💜🖤🤍🤎🩷💕💖💗💘💞�
 const NO = /^(?:[👎💔❌🚫])/u
 const same = (one, other) => one.some(id => other.includes(id))
 
+/** Marriages from before they belonged to a group. Those count in every group where both of them are. */
+const OLD = '*'
 /** Two records of the same person. */
-const merge = (person, other) => Object.assign(person, { ...other, ...person, name: person.name || other.name, spouse: person.spouse ?? other.spouse, owned: [...new Set([...person.owned, ...other.owned])], look: { ...other.look, ...person.look } })
+const merge = (person, other) => Object.assign(person, { ...other, ...person, name: person.name || other.name, spouses: { ...other.spouses, ...person.spouses }, owned: [...new Set([...person.owned, ...other.owned])], look: { ...other.look, ...person.look } })
 
-/** Who is married to whom, and what everyone bought and put on for their /profile. The same in every group. */
+/** Who is married to whom in which group, and what everyone bought and put on for their /profile. Looks are the same in every group, marriages aren't. */
 export function createPeople({ store = openStore(path.join(DATA_DIR, 'people.json')), now = Date.now } = {}) {
   const everyone = store.data.everyone ??= []
+  // A marriage used to be one for every group.
+  for (const person of everyone) if (person.spouse) { person.spouses = { [OLD]: person.spouse, ...person.spouses }; delete person.spouse }
   /** Questions nobody has answered yet, by the message that asked them. */
   const proposals = new Map()
   const find = ids => findPerson(everyone, ids, merge)
@@ -53,8 +57,18 @@ export function createPeople({ store = openStore(path.join(DATA_DIR, 'people.jso
       store.save()
     },
 
-    /** Who someone is married to, as { ids, name, since }, or null. */
-    spouseOf: ids => find(ids)?.spouse ?? null,
+    /**
+     * Who someone is married to in one group, as { ids, name, since }, or null. An old marriage from before groups counted
+     * only shows where the other one is a member too, so `members` are the group's people.
+     */
+    spouseOf(chat, ids, members = []) {
+      const { spouses = {} } = find(ids) ?? {}
+      if (spouses[chat]) return spouses[chat]
+      const old = spouses[OLD]
+      return old && members.some(each => same(each, old.ids)) ? old : null
+    },
+    /** Whether someone is married in any group. */
+    isMarried: ids => Object.keys(find(ids)?.spouses ?? {}).length > 0,
     /** Remembers a question, until it's answered or too old. Everyone has only one open at a time. */
     propose(chat, messageId, from, to) {
       for (const [id, asked] of proposals) if (now() - asked.at > PROPOSAL_MS || same(asked.from.ids, from.ids)) proposals.delete(id)
@@ -71,18 +85,19 @@ export function createPeople({ store = openStore(path.join(DATA_DIR, 'people.jso
       const { from } = asked, to = { ...asked.to, name: name || asked.to.name }
       if (!isYes) return { result: 'no', from, to }
       const [one, other] = [open(from.ids, from.name), open(to.ids, to.name)]
-      if (one.spouse || other.spouse) return { result: 'gone', from, to }
-      one.spouse = { ids: other.ids, name: to.name, since: now() }
-      other.spouse = { ids: one.ids, name: from.name, since: now() }
+      if (one.spouses?.[chat] || other.spouses?.[chat]) return { result: 'gone', from, to }
+      one.spouses = { ...one.spouses, [chat]: { ids: other.ids, name: to.name, since: now() } }
+      other.spouses = { ...other.spouses, [chat]: { ids: one.ids, name: from.name, since: now() } }
       store.save()
       return { result: 'married', from, to }
     },
-    /** Ends a marriage for both of them. */
-    divorce(ids) {
-      const person = find(ids), other = person?.spouse && find(person.spouse.ids)
-      if (!person?.spouse) return
-      delete person.spouse
-      if (other) delete other.spouse
+    /** Ends someone's marriage in one group, for both of them. */
+    divorce(chat, ids, members = []) {
+      const person = find(ids), spouse = this.spouseOf(chat, ids, members)
+      if (!spouse) return
+      const where = person.spouses[chat] ? chat : OLD, other = find(spouse.ids)
+      delete person.spouses[where]
+      if (other?.spouses) delete other.spouses[where]
       store.save()
     }
   }

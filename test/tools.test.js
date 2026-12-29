@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -935,7 +935,7 @@ function together() {
   return { run, coins, people, world, photos, file, members, activity, clean: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
-test('/marry needs a yes from the right person, shows up everywhere, and a divorce costs coins', async () => {
+test('/marry needs a yes from the right person, only counts in its own group, and a divorce costs coins', async () => {
   const { run, coins, people, world, photos, file, members: [a, b, c], clean } = together()
   try {
     assert.equal((await run('/marry')).text, LINES.marryHow)
@@ -956,24 +956,34 @@ test('/marry needs a yes from the right person, shows up everywhere, and a divor
     world.time += 61 * 60_000
     assert.equal(people.answer('g', b, heart, id), null)
 
-    // Two people asked, and only the first yes counts.
+    // Two people asked, and only the first yes in a group counts.
+    await run('/propose @b', { targets: ['b@lid'], who: 2 })
     await run('/marry @b', { targets: ['b@lid'] })
-    await run('/marry @b', { targets: ['b@lid'], who: 2, chatId: 'h' })
     assert.equal((await run('/marry yes', { who: 1 })).text, LINES.married('@a', '@b'))
-    assert.equal((await run('/marry yes', { who: 1, chatId: 'h' })).text, LINES.marryGone)
+    assert.equal((await run('/marry yes', { who: 1 })).text, LINES.marryGone)
     assert.equal((await run('/marry yes', { who: 1 })).text, LINES.marryNone)
     assert.equal((await run('/marry @c', { targets: ['c@lid'] })).text, LINES.marryAlready('Bo'))
     assert.equal((await run('/marry @b', { targets: ['b@lid'], who: 2 })).text, LINES.marryTaken('@b', 'Asha'))
-    assert.match((await run('/marry', { chatId: 'h' })).text, /married to \*Bo\*/)
-    assert.equal(createPeople({ store: openStore(file) }).spouseOf(['91@s.whatsapp.net']).name, 'Bo')
-    // The card has both of their photos, big ones, in every group.
+    assert.match((await run('/marry')).text, /married to \*Bo\* in here/)
+    assert.equal(createPeople({ store: openStore(file) }).spouseOf('g', ['91@s.whatsapp.net']).name, 'Bo')
+    // Another group knows nothing about it.
+    assert.equal((await run('/marry', { chatId: 'h' })).text, LINES.marryHow)
+    assert.equal((await run('/divorce', { chatId: 'h' })).text, LINES.divorceNone)
+    assert.equal(people.spouseOf('h', a, [a, b, c]), null)
+    // The card has both of their photos, big ones, in their group, and only the one photo elsewhere.
+    await run('/profile')
+    assert.deepEqual(photos.splice(0), [['a@lid', { isBig: true }], ['b@lid', { isBig: true }]])
     await run('/profile', { chatId: 'h' })
-    assert.deepEqual(photos, [['a@lid', { isBig: true }], ['b@lid', { isBig: true }]])
+    assert.deepEqual(photos.splice(0), [['a@lid', { isBig: true }]])
+    // Being married in one group doesn't stop a wedding in another.
+    await run('/marry @c', { targets: ['c@lid'], chatId: 'h' })
+    assert.equal((await run('/marry yes', { who: 2, chatId: 'h' })).text, LINES.married('@a', '@c'))
+    assert.deepEqual([people.spouseOf('g', a).name, people.spouseOf('h', a).name, people.isMarried(c)], ['Bo', 'Cy', true])
 
     assert.equal((await run('/divorce')).text, LINES.divorcePoor(200, 100))
     coins.add('h', a, 150)
     assert.equal((await run('/divorce')).text, LINES.divorced('Bo', 200))
-    assert.deepEqual([coins.balance('g', a), people.spouseOf(a), people.spouseOf(b)], [50, null, null])
+    assert.deepEqual([coins.balance('g', a), people.spouseOf('g', a), people.spouseOf('g', b), people.spouseOf('h', a).name], [50, null, null, 'Cy'])
   } finally { clean() }
 })
 
@@ -1192,4 +1202,20 @@ test('/paper prints the day: top chatter, who won what and the last photo', asyn
   const photo = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#888' } }).png().toBuffer()
   const card = { date: 'Monday 28 December 2026', headline: 'experts baffled by a very long name indeed yes', talkers: [{ name: 'Alex', value: 3 }], wins: [], total: 4 }
   for (const extra of [{ photo }, { avatar: photo }, {}]) assert.equal((await sharp(await renderPaper({ ...card, ...extra })).metadata()).width, 1080)
+})
+
+test('a marriage from before groups counted shows wherever both of them are, and a divorce ends it everywhere', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wa-old-marriage-')), file = path.join(dir, 'people.json')
+  try {
+    writeFileSync(file, JSON.stringify({ everyone: [
+      { ids: ['a@lid'], name: 'Asha', owned: [], look: {}, spouse: { ids: ['b@lid'], name: 'Bo', since: 1 } },
+      { ids: ['b@lid'], name: 'Bo', owned: [], look: {}, spouse: { ids: ['a@lid'], name: 'Asha', since: 1 } }
+    ] }))
+    const people = createPeople({ store: openStore(file) })
+    assert.equal(people.spouseOf('g', ['a@lid'], [['a@lid'], ['b@lid']]).name, 'Bo')
+    assert.equal(people.spouseOf('h', ['a@lid'], [['a@lid'], ['c@lid']]), null)
+    assert.equal(people.isMarried(['b@lid']), true)
+    people.divorce('g', ['a@lid'], [['a@lid'], ['b@lid']])
+    assert.deepEqual([people.isMarried(['a@lid']), people.isMarried(['b@lid'])], [false, false])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })

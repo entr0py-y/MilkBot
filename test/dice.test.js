@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import { createCoins } from '../src/coins.js'
 import { readCommand, runCommand } from '../src/commands.js'
 import { createDice, LADDER, potAt } from '../src/dice.js'
-import { LINES } from '../src/voice.js'
+import { help, LINES } from '../src/voice.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'dice-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -79,4 +79,11 @@ test('/dice starts a game in a group, and takes moves too', async () => {
   }
   assert.equal(await run('/dice'), LINES.diceStart(3, { mult: 1.5, pot: 75 }, 50))
   assert.equal(await run('/roll h'), LINES.diceRight(6, 1.5, 75, { mult: 2, pot: 100 }))
+})
+
+test('/help dice and /help lb explain them', () => {
+  assert.match(help(false, 'dice'), /DICE\*[\s\S]*\*h\*[\s\S]*100x \(5000[\s\S]*\*bank\*/)
+  assert.equal(help(false, 'roll'), help(false, 'dice'))
+  assert.equal(help(false, 'lb'), LINES.lbHow)
+  for (const line of [...help(false, 'dice').split('\n'), ...LINES.lbHow.split('\n')]) assert.ok(line.replace(/[`*]/g, '').length <= 44, line)
 })

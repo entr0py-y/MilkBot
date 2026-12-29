@@ -306,6 +306,17 @@ show, hero, food, job, animal
 
 > win or lose. you win a bit under half the time
 > max 500, one every 10 seconds`,
+  dice: `*🎲 DICE*
+\`/dice\` once a day, you start with 50 🪙
+
+> i roll a die. text *h* if the next roll is
+> higher, *l* if it's lower
+> right: 1.5x, 2x, 3x, 5x, 8x, 12x, 20x,
+> 30x, 50x, then 100x (5000 🪙) and done
+> text *bank* to take the pot whenever
+> wrong: you only keep the 50
+> the same number again doesn't count
+> quiet for 3 minutes and i bank it for you`,
   rob: `*🥷 ROB*
 \`/rob @someone\`
 
@@ -322,12 +333,12 @@ show, hero, food, job, animal
 }
 const GAME_ALIASES = {
   hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', who: 'whosaid',
-  charades: 'act', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
+  charades: 'act', roll: 'dice', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
-const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp' }
+const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
-const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily'].includes(name)).length
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -626,7 +637,7 @@ export const LINES = {
   raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (daily max reached)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
-  lbHow: '*🏆 LEADERBOARDS*\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb wins` all games together\n`/lb hangman` one game, like `/lb bomb` or `/lb flag`',
+  lbHow: '*🏆 LEADERBOARDS*\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> works for every game: bomb, flag, zoom…',
   lbUnknown: word => `no leaderboard for "${word}". try \`/lb coins\`, \`/lb stones\`, \`/lb wins\` or a game like \`/lb hangman\``,
   lbTitle: game => `*🏆 ${game.toUpperCase()} WINNERS*`,
   lbNobody: game => `nobody has won ${game} here yet`,
@@ -1148,15 +1159,15 @@ export const LINES = {
   marryHow: 'marry who. like `/marry @someone`',
   marrySelf: "that's just being single with extra steps",
   marryBot: "i'm flattered. no",
-  marryAlready: name => `you're already married to ${name}. \`/divorce\` first, or behave`,
-  marryTaken: (who, name) => `${who} is already married to ${name}. awkward`,
+  marryAlready: name => `you're already married to ${name} in here. \`/divorce\` first, or behave`,
+  marryTaken: (who, name) => `${who} is already married to ${name} in here. awkward`,
   marryAsk: (who, name) => `💍 ${who}, *${name}* wants to marry you\n\nreact ❤️ to say yes, 👎 to say no`,
-  married: (one, other) => `💒 ${one} and ${other} are married now. it's on your /profile, no takebacks`,
+  married: (one, other) => `💒 ${one} and ${other} are married now. it's on your \`/profile\` in this group, no takebacks`,
   marryNo: (who, name) => `${who} said no. sorry *${name}*`,
   marryGone: 'one of you got married in the meantime. too slow',
   marryNone: 'nobody asked you. ouch',
-  marryStatus: (name, since) => `you're married to *${name}* since ${since}`,
-  divorceNone: "you're not married. nothing to ruin",
+  marryStatus: (name, since) => `you're married to *${name}* in here, since ${since}`,
+  divorceNone: "you're not married in here. nothing to ruin",
   divorcePoor: (price, has) => `a divorce costs ${price} 🪙 and you have *${has}*. looks like love wins`,
   divorced: (name, price) => `💔 you and *${name}* are divorced. the lawyer took ${price} 🪙`,
   shop: (items, coins) => ['*🛍️ SHOP*, for your /profile', '', ...items.map(({ n, name, price, isOwned, isOn }) => `*${n}.* ${name}${isOn ? ' ✅' : isOwned ? ', yours' : ` *${price}* 🪙`}`), '', "`/shop 3` buys number 3, or puts it on if it's yours", '`/shop 9 milk` puts your word on the beads', '`/shop reset` goes back to pink', `you have *${coins}* 🪙`].join('\n'),

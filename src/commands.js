@@ -599,7 +599,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       const name = activity.nameOf?.(chatId, whoIds) || (sender.includes(targetId) && request.name) || people.nameOf(whoIds)
       const balance = coins.balance(chatId, whoIds), { rank, people: players } = coins.standing(whoIds)
       const heroes = cards?.everywhere(whoIds).length ?? 0, all = stones?.of(whoIds) ?? [], earned = all.filter(({ has }) => has).length
-      const messages = activity.everywhere?.(whoIds) ?? 0, spouse = people.spouseOf(whoIds)
+      const messages = activity.everywhere?.(whoIds) ?? 0, spouse = chat.isGroup ? people.spouseOf(chatId, whoIds, members) : null
       const [avatar, theirs] = await Promise.all([photoOf(targetId), spouse && photoOf(spouse.ids[0])])
       const image = await renderProfileCard({
         name, line: LINES.profileLine({ messages, coins: balance, rank, people: players, cards: heroes, stones: earned }), coins: balance, coinRank: rank,

@@ -142,7 +142,7 @@ const stones = createStones({
     const own = cards.everywhere(ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
     return {
       heroes: own.length, fives: withStars(5), sixes: withStars(6), both: Math.min(of('Marvel'), of('DC')), level: Math.max(0, ...own.map(({ level }) => level)),
-      royal: cards.royals(ids), married: people.spouseOf(ids) ? 1 : 0,
+      royal: cards.royals(ids), married: people.isMarried(ids) ? 1 : 0,
       coins: coins.balance(null, ids), streak: [0, 1].some(ago => dayOf(Date.now() - ago * 24 * 60 * 60_000) === coins.get(null, ids, 'daily')) ? coins.get(null, ids, 'streak') ?? 0 : 0, ...poke.progress(ids)
     }
   },
