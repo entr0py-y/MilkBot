@@ -1769,3 +1769,12 @@ test('the private example words are optional, and a damaged file is no problem',
   writeFileSync(file, '{')
   assert.deepEqual(readQuoteWords(file), { fine: [], cruel: [] })
 })
+
+test('someone with a /poke journey may play it in private, and nothing else', async () => {
+  const { evaluate } = await import('../src/trigger.js')
+  const ask = (text, isPlayer) => evaluate({ key: { remoteJid: '7@s.whatsapp.net' }, message: { conversation: text }, me: { id: '9@s.whatsapp.net', lid: '9@lid' }, owner: [], isGroupOn: false, isOpen: false, isRegistered: () => false, isBotMessage: () => false, isPlayer: () => isPlayer })
+  assert.equal(ask('/poke', true)?.command?.name, 'poke')
+  assert.equal(ask('/poke', false), null)
+  assert.equal(ask('/song hello', true), null)
+  assert.equal(ask('hi', true), null)
+})

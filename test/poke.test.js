@@ -62,7 +62,7 @@ function setup({ random = () => 0 } = {}) {
   const world = { time: 1000 }, coins = createCoins(`${file}.coins`)
   const make = () => createPoke({ data, store: openStore(file), coins, random, now: () => world.time, later: act => { timers.push(act); return {} }, announce: (_, text) => said.push(text), today: () => 'today' })
   const poke = make()
-  return { data, poke, make, coins, world, timers, said, file, save: person => JSON.parse(readFileSync(file, 'utf8')).g[person] }
+  return { data, poke, make, coins, world, timers, said, file, save: person => JSON.parse(readFileSync(file, 'utf8')).dm[person] }
 }
 const A = ['91@s.whatsapp.net', 'a@lid'], B = ['b@lid']
 /** The number in front of an option. */
@@ -158,14 +158,14 @@ test('a journey: starter, rival, catching, learning, evolving, and a restart in 
   assert.equal(p.party[0].id, 5)
   assert.ok(p.caught.includes(16) && p.party.length === 2 || p.caught.includes(16))
   assert.ok(p.party.every(({ moves }) => moves.length <= 4))
-  assert.deepEqual(poke.ranking('g').map(({ name, badges }) => [name, badges]), [['Asha', 0]])
+  assert.deepEqual(poke.ranking().map(({ name, badges }) => [name, badges]), [['Asha', 0]])
   assert.equal(coins.balance('g', A), 100)
 })
 test('a team is a picture, and a number there decides who goes first', async () => {
   const { poke, save, file, make } = setup()
   await poke.open('g', A, 'Asha')
   await poke.play('g', A, '1')
-  const all = JSON.parse(readFileSync(file, 'utf8')), p = all.g['a@lid']
+  const all = JSON.parse(readFileSync(file, 'utf8')), p = all.dm['a@lid']
   Object.assign(p, { battle: null, mode: 'place', party: [p.party[0], { ...p.party[0], uid: 9, id: 7, hp: 3 }] })
   writeFileSync(file, JSON.stringify(all))
   const next = make()
@@ -184,7 +184,7 @@ test('numbers only count for someone with a screen open, and only when they are 
   await poke.open('g', A, 'Asha')
   assert.deepEqual(['1', ' 3 ', '4', '0', '12', '1 more', 'k', ''].map(text => isInput('g', A, text)), [true, true, false, false, false, false, false, false])
   // WhatsApp sometimes shows only one of a person's two ids.
-  assert.deepEqual([isInput('g', ['a@lid'], '1'), isInput('g', ['91@s.whatsapp.net'], '1'), isInput('g', B, '1'), isInput('other', A, '1')], [true, true, false, false])
+  assert.deepEqual([isInput('g', ['a@lid'], '1'), isInput('g', ['91@s.whatsapp.net'], '1'), isInput('g', B, '1'), isInput('other@g.us', A, '1')], [true, true, false, false])
   world.time += 5 * 60_000
   assert.equal(isInput('g', A, '1'), false)
   await poke.open('g', A, 'Asha')
@@ -419,7 +419,7 @@ test('nothing gets lost or stuck when the internet goes away at a bad moment', a
 test('a team that all fainted, a full box, and a fight without end have a way out', async () => {
   const fainted = { hp: 0 }, box = Array.from({ length: 17 }, (_, index) => ({ ...makeMon(freshBox, 7, index + 1, () => 0), uid: 100 + index }))
   const { poke, save, file, make, data } = await withTeams({ 'a@lid': [[4, 12]] }, { 'a@lid': { place: 'road1', box, beaten: ['rival1'] } })
-  const change = async over => { const all = JSON.parse(readFileSync(file, 'utf8')); Object.assign(all.g['a@lid'], over); writeFileSync(file, JSON.stringify(all)); return make() }
+  const change = async over => { const all = JSON.parse(readFileSync(file, 'utf8')); Object.assign(all.dm['a@lid'], over); writeFileSync(file, JSON.stringify(all)); return make() }
   let now = await change({ party: [{ ...save('a@lid')?.party[0], ...fainted }] })
   await now.open('g', A, 'Asha')
   assert.match((await now.play('g', A, '1')).text, /whole team fainted/)
@@ -451,7 +451,7 @@ test('deleting a journey ends the trade, and an invitation waits until nobody is
   await poke.accept('g', B, 'Bo')
   assert.equal((await poke.accept('g', C, 'Cy')).text, LINES.pokeBusy)
   assert.equal(poke.reset('g', A.slice(0, 1).concat('a@lid')), LINES.pokeTradeOff)
-  assert.deepEqual([poke.isBusy('g'), poke.hasTeam('g', A), Object.keys(JSON.parse(readFileSync(file, 'utf8')).g)], [false, false, ['b@lid', 'c@lid']])
+  assert.deepEqual([poke.isBusy('g'), poke.hasTeam('g', A), Object.keys(JSON.parse(readFileSync(file, 'utf8')).dm)], [false, false, ['b@lid', 'c@lid']])
   // Whoever asked is gone now.
   assert.equal(await poke.accept('g', C, 'Cy'), null)
   poke.invite('g', B, C, 'Bo')
@@ -461,7 +461,7 @@ test('one fight makes someone evolve once, and asks about a move once', async ()
   const data = freshData()
   await data.need('species', [4, 5, 7])
   const { poke, save, file, make } = await withTeams({ 'a@lid': [[4, 6]] }, { 'a@lid': { place: 'road1' } })
-  const all = JSON.parse(readFileSync(file, 'utf8')), p = all.g['a@lid'], mon = p.party[0]
+  const all = JSON.parse(readFileSync(file, 'utf8')), p = all.dm['a@lid'], mon = p.party[0]
   Object.assign(mon, { moves: [1, 2, 4, 5], hp: 0 })
   p.party.push({ ...makeMon(data, 4, 30, () => 0), uid: 'strong', moves: [1] })
   Object.assign(p, { mode: 'battle', battle: { foes: [{ ...makeMon(data, 7, 2, () => 0), hp: 1 }], foe: 0, me: 1, mine: freshSide(), theirs: freshSide() }, pending: [{ uid: mon.uid, evolve: 5 }, { uid: mon.uid, evolve: 5 }, { uid: mon.uid, move: 3 }] })
@@ -471,4 +471,34 @@ test('one fight makes someone evolve once, and asks about a move once', async ()
   const { text } = await next.play('g', A, '1')
   assert.equal(text.match(/evolved into/g).length, 1)
   assert.deepEqual([save('a@lid').pending, save('a@lid').party[0].id, save('a@lid').party[0].hp], [[{ uid: mon.uid, move: 3 }], 5, 0])
+})
+
+test('journeys move to the private chat, and the group they came from hears about badges', async () => {
+  const { said, file, data } = await withTeams({ 'a@lid': [[4, 90]] }, { 'a@lid': { beaten: ['rival1', 'gym1'] } })
+  // A save from a group, with a weaker second one in another group.
+  const all = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ 'one@g.us': { 'a@lid': { ...all.dm['a@lid'], group: undefined } }, 'two@g.us': { 'a@lid': { ...all.dm['a@lid'], party: [], caught: [], group: undefined } } }))
+  const moved = createPoke({ data, store: openStore(file), coins: createCoins(`${file}.c2`), random: () => 0, announce: (jid, text) => said.push([jid, text]), today: () => 'today' }), saved = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual([saved.dm['a@lid'].group, Object.keys(saved).sort()], ['one@g.us', ['dm', 'two@g.us']])
+  assert.equal(moved.groupOf(A), 'one@g.us')
+  // Numbers for the journey only count in private.
+  let view = await moved.open('a@lid', A, 'Asha')
+  assert.equal(moved.isInput('one@g.us', A, '1'), null)
+  view = await moved.play('a@lid', A, number(view, 'gym'))
+  for (let i = 0; i < 10 && !/badge/.test(view.text); i++) view = await moved.play('a@lid', A, number(view, 'Bite') ?? '1')
+  assert.match(view.text, /badge 1 of 8/)
+  assert.deepEqual(said.at(-1), ['one@g.us', LINES.pokeBragBadge('Asha', 1, BADGES.length, 'Place 231')])
+})
+
+test('in a group /poke points to the private chat, and friends meet in groups', async () => {
+  const { poke } = setup(), sent = []
+  const run = (args, isGroup) => pokeCommands({ request: { sender: A, name: 'Asha' }, args, chatId: isGroup ? 'grp@g.us' : 'a@lid', send: async content => { sent.push(content.text) }, say: async text => { sent.push(text) }, poke, chat: { isGroup, me: ['5550001@s.whatsapp.net', 'bot@lid'], show: async view => { sent.push(view.text) } } }).poke()
+  assert.equal(poke.isKnown(A), false)
+  await run('', true)
+  assert.equal(sent.at(-1), LINES.pokeInDm('https://wa.me/5550001?text=%2Fpoke'))
+  assert.deepEqual([poke.isKnown(A), poke.groupOf(A)], [true, 'grp@g.us'])
+  await run('battle', false)
+  assert.equal(sent.at(-1), LINES.pokeFriendsInGroup)
+  await run('', false)
+  assert.match(sent.at(-1), /who do you pick/)
 })

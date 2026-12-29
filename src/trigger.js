@@ -103,8 +103,9 @@ function readOptions(text, undo) {
  * /register commands count, everything else is ignored.
  * `isRegistered(ids)` tells whether the owner let this person use the bot, `isOpen` whether this
  * group lets everyone use it, and `isBotMessage(id)` whether the bot sent a message.
+ * `isPlayer(ids)` tells whether someone has a /poke journey, which they may play in private.
  */
-export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage, isCardOn = false }) {
+export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage, isCardOn = false, isPlayer = () => false }) {
   if (isExtraCopy(message)) return null
   const { text, media, context } = readMessage(message)
   const chat = key.remoteJid ?? ''
@@ -120,7 +121,9 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
   const cardCommand = isGroup && isGroupOn && isCardOn && ['cards', 'stones'].includes(readCommand(withoutTag(text, mine))?.name)
   // Whoever wrote a line of lore can take it out, even if they may not use the bot. Whether it's theirs is checked later.
   const loreCommand = isGroup && isGroupOn ? readCommand(withoutTag(text, mine)) : null, removesLore = loreCommand?.name === 'lore' && /^(?:delete|remove|del)\b/i.test(loreCommand.args)
-  const isGuest = !isOwner && !(isGroup && isOpen) && !isRegistered(sender), allowed = !isGuest || cardCommand || removesLore
+  // A /poke journey is played in private, also by people who only play from an open group.
+  const pokeCommand = isDirect && !key.fromMe && readCommand(text)?.name === 'poke' && isPlayer(sender)
+  const isGuest = !isOwner && !(isGroup && isOpen) && !isRegistered(sender), allowed = !isGuest || cardCommand || removesLore || pokeCommand
   // Whether someone is an admin is only looked up for a mod command, and later. Everything else from them is ignored.
   const adminCommand = isGroup && isGroupOn && FOR_ADMINS.has(readCommand(withoutTag(text, mine))?.name)
   if (!allowed && !adminCommand) return null

@@ -181,7 +181,7 @@ anime stickers, in weeb mode:
 > trades, fights and the market: \`/card help\``,
 
   poke: `*⚡ POKE*
-\`/poke\` your journey, reply with numbers
+\`/poke\` your journey, in my dm
 \`/poke team\` a picture of your team
 \`/poke battle @someone\` fight a friend
 \`/poke trade @someone\` swap one each
@@ -947,16 +947,17 @@ export const LINES = {
   cardNoFight: "you're not in a fight",
   pokeWelcome: 'your journey starts. who do you pick?',
   pokeHelp: `*🎮 POKE*
-\`/poke\` start, or go on where you left off
+\`/poke\` in my dm: start, or go on
 \`/poke team\` your team as a picture
 \`/poke battle @someone\` fight a friend
 \`/poke trade @someone\` swap one each
 \`/poke accept\` say yes to either
-\`/poke rank\` who's furthest here
+\`/poke rank\` who's furthest
 \`/poke quit\` close it, give up, call it off
 \`/poke reset\` start over
-> then just text the numbers, no tag
-> your game saves itself`,
+> play in my dm, just text the numbers
+> battles and trades happen in a group
+> big wins get posted in your group`,
   pokeEscaped: [name => `so close. ${name} broke out`, name => `${name} broke free and looks offended`, name => `the ball shook once. ${name} is out`],
   pokeBadge: (count, all, paid) => `🏅 *badge ${count} of ${all}!*${paid ? ` +${paid} 🪙` : ''} ${count === all ? "that's all of them. you finished it, now go outside" : count === 7 ? 'the closed gym in the second city just opened its doors' : 'balls and potions work better now, and a new road is open'}`,
   pokeBlackout: lost => `everyone fainted. you ran back to town and lost $${lost} on the way`,
@@ -974,9 +975,15 @@ export const LINES = {
   pokeNoTeam: 'you have no team yet. `/poke` starts your journey',
   pokeTheyNoTeam: "they haven't started yet. tell them to send `/poke`",
   pokeRank: '*🎮 BEST TRAINERS HERE*',
+  pokeRankAll: '*🎮 BEST TRAINERS*',
+  pokeInDm: link => `🎮 your journey is in my dm now, so the group stays clean${link ? `\ntap to play: ${link}` : '\ntext me `/poke` there'}\n> gym wins get posted here. battles and trades too`,
+  pokeFriendsInGroup: 'battles and trades happen in a group. like `/poke battle @someone` there',
+  pokeBragBadge: (name, count, all, town) => count === all ? `👑 *${name}* beat the last gym. all ${all} badges, journey done` : `🏅 *${name}* beat the ${town} gym. badge ${count} of ${all}`,
+  pokeBragLegend: (name, mon) => `✨ *${name}* caught *${mon}*. a legendary one`,
+  pokeBragDex: (name, count) => `📕 *${name}* has caught ${count} different pokemon`,
   pokeNobody: 'nobody plays yet. `/poke` starts it',
   pokeClosed: 'closed and saved. `/poke` goes on',
-  pokeResetSure: 'that deletes your whole journey here. `/poke reset yes` if you mean it',
+  pokeResetSure: 'that deletes your whole journey. `/poke reset yes` if you mean it',
   pokeReset: 'gone. `/poke` starts a new one',
   pokeOffline: "can't load the game right now. try `/poke` again in a bit",
   pokeLoading: 'still loading this part, it only takes long the first time. try `/poke` again in a few seconds',

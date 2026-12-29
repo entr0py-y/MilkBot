@@ -129,7 +129,15 @@ const fuse = createFuse({
 const mark = (...about) => stones.mark(...about)
 const poke = createPoke({
   data: createPokedata(), store: openStore(path.join(DATA_DIR, 'poke.json')), coins, today: () => dayOf(Date.now()), mark,
-  announce: (jid, text) => inOrder(jid, () => tell(jid, { text }))
+  announce: (jid, text) => inOrder(jid, () => tell(jid, { text })),
+  /** For a journey started in private: the first registered group this person is in. */
+  async findGroup(ids) {
+    for (const { jid } of state.groups()) {
+      const { people } = await groupInfo(jid).catch(() => ({ people: [] }))
+      if (people.some(each => each.some(id => ids.includes(id)))) return jid
+    }
+    return null
+  }
 })
 const cards = createCards({
   store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()), mark,
@@ -955,13 +963,32 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   return true
 }
 
-/** What someone sends the bot in private for a game that runs in a group. Returns whether it was that. */
-function playInPrivate({ key, message }) {
+/** What someone sends the bot in private for a game: a number for their /poke journey, or an answer for a game that runs in a group. Returns whether it was that. */
+function playInPrivate({ key, message, pushName }) {
   const jid = key.remoteJid ?? ''
   if (key.fromMe || isGroup(jid)) return false
   const { text, media } = readMessage(message)
   if (!text || media) return false
-  const ids = userIds(jid, key.remoteJidAlt), line = act.skip(ids, text) ?? wyr.answer(ids, text)
+  const ids = userIds(jid, key.remoteJidAlt), move = poke.isInput(jid, ids, text)
+  if (move) {
+    poke.hear(move)
+    const leave = pace.enter(jid)
+    inOrder(jid, async () => {
+      try {
+        const view = await poke.play(jid, ids, text, move).then(view => { trouble.worked('/poke'); return view }, error => {
+          console.error('Poke failed:', error.message)
+          trouble.failed('/poke', error, { where: placeOf(jid), needs: error.isLoading || isOffline(error) ? 3 : 1 })
+          return { text: error.isLoading ? LINES.pokeLoading : LINES.pokeOffline }
+        })
+        if (view) await showScreen(jid, view, { key, message })
+      } finally { leave() }
+      // Stones it earned are told where the big moments are.
+      const group = poke.groupOf(ids)
+      stones.check(group && state.isGroupOn(group) ? group : jid, ids, cleanName(pushName))
+    })
+    return true
+  }
+  const line = act.skip(ids, text) ?? wyr.answer(ids, text)
   if (line) inOrder(jid, () => tell(jid, { text: line }))
   return Boolean(line)
 }
@@ -1003,6 +1030,7 @@ function receive(message) {
     isOpen: state.isOpen(key.remoteJid),
     isRegistered: state.isRegistered,
     isCardOn: cards.isOn(key.remoteJid),
+    isPlayer: ids => poke.isKnown(ids),
     isBotMessage: id => sent.has(id)
   })
   if (!request) return
