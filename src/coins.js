@@ -3,8 +3,8 @@ import { DATA_DIR } from './config.js'
 import { findPerson, openForEveryone, openStore } from './store.js'
 
 const START = 100
-/** The most a person can win from games in one day. */
-export const GAME_LIMIT = 300
+/** How many games a day can pay someone coins. Any more are just for fun. */
+export const PAID_GAMES = 3
 
 /** Two wallets of the same person. What everyone starts with only counts once. */
 function merge(wallet, other) {
@@ -14,7 +14,7 @@ function merge(wallet, other) {
     ...(latest.daily && { daily: latest.daily, streak: latest.daily === before.daily ? Math.max(latest.streak ?? 1, before.streak ?? 1) : latest.streak })
   }
   for (const when of ['robbed', 'robbedAt', 'betAt']) if (wallet[when] || other[when]) facts[when] = Math.max(wallet[when] ?? 0, other[when] ?? 0)
-  if (wallet.games && other.games) facts.games = wallet.games.day === other.games.day ? { day: wallet.games.day, won: wallet.games.won + other.games.won } : wallet.games.day > other.games.day ? wallet.games : other.games
+  if (wallet.games && other.games) facts.games = wallet.games.day === other.games.day ? { day: wallet.games.day, count: (wallet.games.count ?? 0) + (other.games.count ?? 0), keys: [...wallet.games.keys ?? [], ...other.games.keys ?? []] } : wallet.games.day > other.games.day ? wallet.games : other.games
   Object.assign(wallet, { ...other, ...wallet, ...facts })
 }
 
@@ -55,15 +55,30 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json')) {
       save()
       return wallet.coins
     },
-    /** Pays for a game, up to the daily limit. Returns what was really paid, and whether that was the last of it for today. */
-    earn(group, ids, prize, day) {
+    /**
+     * Takes one of today's paid games for someone, and returns { ok, last }. `game` names a game that pays more than once, like a hangman word,
+     * so all of it counts as one.
+     */
+    claim(group, ids, day, game = null) {
       const wallet = open(group, ids)
-      const before = wallet.games?.day === day ? wallet.games.won : 0
-      const paid = Math.max(0, Math.min(prize, GAME_LIMIT - before))
-      wallet.games = { day, won: before + paid }
-      wallet.coins += paid
+      const today = wallet.games?.day === day ? wallet.games : {}
+      const count = today.count ?? 0, keys = today.keys ?? []
+      if (game && keys.includes(game)) return { ok: true, last: false }
+      if (count >= PAID_GAMES) return { ok: false, last: false }
+      wallet.games = { day, count: count + 1, keys: game ? [...keys, game] : keys }
       save()
-      return { paid, full: before + paid >= GAME_LIMIT }
+      return { ok: true, last: count + 1 === PAID_GAMES }
+    },
+    /** How many more games can pay someone today. */
+    paidGamesLeft: (group, ids, day) => { const games = find(group, ids)?.games; return PAID_GAMES - (games?.day === day ? games.count ?? 0 : 0) },
+    /** Pays for a game, when it's one of today's paid ones. Returns what was really paid, and whether that was the last paid game. */
+    earn(group, ids, prize, day, game = null) {
+      const { ok, last } = this.claim(group, ids, day, game)
+      if (!ok) return { paid: 0, full: true }
+      const wallet = open(group, ids)
+      wallet.coins += prize
+      save()
+      return { paid: prize, full: last }
     },
     /** Small facts next to the coins, like when someone last robbed. */
     get: (group, ids, name) => find(group, ids)?.[name],

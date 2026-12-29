@@ -43,10 +43,12 @@ export function createHangman({ store = { data: {}, save() {} }, now = Date.now,
       const recent = used.get(chat) ?? []
       const { word, hint } = pick(all.filter(({ word }) => !recent.includes(word)))
       used.set(chat, [...recent, word].slice(-REMEMBER))
-      games.set(chat, { word, hint, starter, right: new Set(), wrong: new Set(), waiting: new Map(), at: now() })
+      games.set(chat, { word, hint, starter, right: new Set(), wrong: new Set(), waiting: new Map(), at: now(), started: now() })
       save()
       return show(games.get(chat))
     },
+    /** What tells this chat's game apart from the ones before, or null without one. */
+    id: chat => { const game = current(chat); return game ? `hangman:${chat}:${game.started ?? game.word}` : null },
     /** Ends the game and returns the word. */
     stop(chat) {
       const word = current(chat)?.word

@@ -145,9 +145,7 @@ anime stickers, in weeb mode:
 \`/zoom\` name pokemon from way too close
 \`/closest\` the nearest number wins
 \`/math\` first right answer scores
-\`/whosaid\` guess who sent an old message
 \`/bomb\` name things before it blows
-\`/act\` a movie, in emojis
 \`/wyr\` friends guess what you'd pick
 \`/cancel\` stops the game
 \`/rules\` every game and coin limit
@@ -245,7 +243,7 @@ const GAME_HELP = {
 > text one letter, or the whole word
 > 6 wrong guesses and he's dead
 > a wrong one means a 10 second break for you
-> 10 🪙 per letter, +50 for finishing the word`,
+> 5 🪙 per letter, +30 for finishing the word`,
   flag: `*🏳️ FLAG RACE*
 \`/flag\` 15 flags, \`/flag quick\` just one
 
@@ -253,8 +251,8 @@ const GAME_HELP = {
 > text the country. first right one scores
 > 22 seconds a flag, a hint comes at 10
 > 3 wrong ones and you're out of that round
-> 🥇 120, 🥈 70, 🥉 40, rest who scored 15
-> quick: no joining, first right one gets 30`,
+> 🥇 90, 🥈 60, 🥉 30, rest who scored 15
+> quick: no joining, first right one gets 15`,
   pokeguess: `*❓ WHO'S THAT POKÉMON?*
 \`/pokeguess\` or \`/whosthat\`, 15 rounds
 
@@ -262,23 +260,23 @@ const GAME_HELP = {
 > you see a shadow, text the name
 > 22 seconds each, a hint comes at 10
 > 3 wrong ones and you're out of that round
-> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
+> 🥇 90, 🥈 60, 🥉 30, rest who scored 15`,
   zoom: `*🔍 ZOOM*
-\`/zoom\` 20 pokemon, seen from way too close
+\`/zoom\` 10 pokemon, seen from way too close
 
 > react to join, 30 seconds
 > text the name. first right one scores
 > it zooms out at 7 seconds and again at 14
 > 22 seconds each
 > 3 wrong ones and you're out of that round
-> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
+> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
   math: `*➗ MATH RACE*
 \`/math\` 10 sums, they get harder
 
 > react to join, 30 seconds
 > first right answer gets the point
 > 3 wrong ones and you're out of that sum
-> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
+> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
   closest: `*🎯 CLOSEST*
 \`/closest\` 10 questions, answer with a number
 
@@ -286,28 +284,13 @@ const GAME_HELP = {
 > just text a number. only your first one counts
 > nearest gets 1 point, exactly right gets 2
 > a tie goes to whoever was first
-> 🥇 120, 🥈 70, 🥉 40, rest who scored 15`,
-  whosaid: `*🗣️ WHO SAID IT?*
-\`/whosaid\` shows an old message from this group
-
-> text the letter of who wrote it
-> one guess each, 45 seconds
-> first right one gets 20 🪙
-> if you wrote it and say so, nobody gets coins`,
-  act: `*🎭 ACT*
-\`/act\`, or pick: \`/act movie\`, game,
-show, hero, food, job, animal
-
-> the word comes in dm, act it in emojis only
-> using words twice ends the round
-> don't know it? text *skip* in dm, 2 skips
-> 2 minutes. guesser gets 30 🪙, actor gets 30`,
+> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
   wyr: `*🤔 WOULD YOU RATHER*
 \`/wyr\` and you're the one being guessed
 
 > pick A or B in dm, don't tell anyone
 > the group gets 45 seconds to guess your pick
-> 15 🪙 for knowing you
+> 20 🪙 for knowing you
 > you get 5 🪙 for everyone who got it wrong`,
   bet: `*🎲 BET*
 \`/bet 50 up\` or \`/bet all down\`
@@ -317,15 +300,16 @@ show, hero, food, job, animal
 > you win a bit under half the time
 > max 500 a bet, one every 10 seconds`,
   dice: `*🎲 DICE*
-\`/dice\` once a day, you start with 50 🪙
+\`/dice\` once a day, you start with 30 🪙
 
 > i roll a die, you guess the next one
 > text *h* for higher or *l* for lower
 > right: 1.5x, 2x, 3x, 5x, 8x, 12x, 20x,
-> 30x, 50x, then 100x (5000 🪙) and done
+> 30x, 50x, then 100x (3000 🪙) and done
 > text *bank* to take the pot whenever
-> wrong: you only keep the 50
+> wrong: you only keep the 30
 > the same number again loses too
+> it's one of your 3 paid games
 > quiet for 3 minutes and i bank it for you`,
   rob: `*🥷 ROB*
 \`/rob @someone\`
@@ -339,7 +323,7 @@ show, hero, food, job, animal
 \`/daily\` once a day
 
 > 100 coins, +20 per day in a row, max 220
-> games pay up to 300 a day on top`,
+> your first 3 games a day pay on top`,
   duel: `*⚔️ DUEL*
 \`/duel @someone 100\`
 
@@ -371,8 +355,8 @@ show, hero, food, job, animal
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', who: 'whosaid',
-  charades: 'act', matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math',
+  matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp', lb: 'lbHow' }
@@ -600,21 +584,6 @@ export const LINES = {
   dmFailed: "couldn't text you in private. send me a hi in dm first, then try again",
   finishFirst: game => `finish \`/${game}\` first, or \`/cancel\` it. one game at a time`,
   tooLate: 'too late, that round is over',
-  actHow: 'act what. like `/act movie`, or game, show, hero, food, job, animal',
-  actSecret: (secret, category, skips) => `🎭 you got *${secret}* (${category})\n\ngo act it out in the group with *only emojis*. no words, no stickers, no voice notes${skips ? `\n\ndon't know it? text *skip* here, ${skips} left` : ''}`,
-  actStart: (name, category, prize) => `🎭 *${name}* is acting out *${category}*, with nothing but emojis\n\njust text your guesses. first right one gets ${prize} 🪙, and so does ${name}. you have 2 minutes`,
-  actOn: 'someone is already acting. guess that one first',
-  actNone: 'nobody is acting. `/act` starts it',
-  actStopped: secret => `stopped. it was *${secret}*`,
-  actHint: letters => `still nothing? here: \`\`\`${letters}\`\`\``,
-  actOver: (name, secret) => `time's up, it was *${secret}*. ${name}, don't quit your day job`,
-  actFroze: (name, secret) => `${name} got stage fright and sent nothing. it was *${secret}*`,
-  actWarn: 'only emojis. do that again and the round is over',
-  actCheated: (name, secret) => `that's not acting, that's talking. round over, it was *${secret}*. no coins, ${name}`,
-  actTooLate: 'too late, you already started acting',
-  actNoSkips: 'no skips left. go act',
-  actWon: (secret, who, coins, actor, actorCoins) => `*${secret}*, correct\n\n${plus(who, coins)}\n${plus(actor, actorCoins)}`,
-  actNoHelp: "not helping. they act, you guess",
   wyrAsk: ([a, b]) => `🤔 would you rather\n\n*A* ${a}\n*B* ${b}\n\ntext A or B here. then your friends guess what you picked, so don't tell anyone`,
   wyrStart: 'check your dm and pick one there. then everyone here guesses what you picked',
   wyrOn: 'one is already going. wait for it',
@@ -672,8 +641,8 @@ export const LINES = {
   hangWait: (who, seconds) => `${who}, wrong guess means a break. ${seconds}s left`,
   hangNoHelp: "not helping with hangman. text a letter like everyone else",
   hangRepeat: letter => `*${letter.toUpperCase()}* was already tried. read the board`,
-  /** What a game paid, up to the daily limit. */
-  earned: (who, { paid, full }) => !paid ? `${who} already hit today's max, so no coins` : `${who} +${paid} 🪙${full ? ", that's the max for today" : ''}`,
+  /** What a game paid. Only a few games a day do. */
+  earned: (who, { paid, full }) => !paid ? `${who} is playing for fun, today's 3 paid games are done` : `${who} +${paid} 🪙${full ? ", that's your last paid game today" : ''}`,
   hangRight: (letter, earned) => `*${letter.toUpperCase()}* is in there. ${earned}`,
   hangWrong: letter => `no *${letter.toUpperCase()}*. poor guy`,
   hangLost: word => `he's dead and it's on all of you. it was *${word}*`,
@@ -682,7 +651,6 @@ export const LINES = {
   flagOn: "there's already a flag up. answer that one",
   flagHint: letters => `nobody? here: \`\`\`${letters}\`\`\``,
   flagNone: 'no flag is up. `/flag` shows one',
-  whoNone: 'nothing to stop. `/whosaid` starts one',
   flagOver: name => `time's up, it was *${name}*. geography teachers are crying`,
   flagOut: who => `3 wrong countries. ${who} is out of this round`,
   flagRace: {
@@ -698,7 +666,7 @@ export const LINES = {
   },
   raceIn: (lobby, names) => names.length ? `${lobby}\n\n*in:* ${names.join(', ')}` : lobby,
   raceHint: (letters, round, total) => `hint [${round}/${total}]: \`\`\`${letters}\`\`\``,
-  raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (daily max reached)' : ''}`)].join('\n'),
+  raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (just for fun)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
   lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
@@ -783,14 +751,6 @@ export const LINES = {
   fuseNone: "i'm not even playing",
   fuseStopped: "fine, i'm out",
   fuseNobody: "i sent #fuse and nothing happened. either that bot isn't here or it's ignoring me",
-  whoStart: ({ text, options }, prize) => `*WHO SAID IT?*\n\n“${text}”\n\n${options.map(({ letter, name }) => `*${letter}* ${name}`).join('\n')}\n\ntext the letter. one guess each, first right one gets ${prize} 🪙`,
-  whoOn: "one's already up. text a letter",
-  whoEmpty: "not enough old messages yet. i only know what's been said since i was last started, so talk for a while, or save some with `/lore`",
-  whoNoHelp: "you're the one who's supposed to guess",
-  whoOver: name => `time's up. *${name}* wrote this and nobody noticed`,
-  whoAllWrong: name => `all wrong. it was *${name}*. do you even read this chat`,
-  whoTold: who => `${who} wrote it and just told everyone. no coins`,
-  whoWon: (name, earned) => `it was *${name}*. ${earned}`,
   cardStarted: '🃏 hero cards are on. one shows up every 10 to 15 minutes while you lot are talking. first to name them with `/claim` gets the card, like `/claim spiderman`. `/card help` for the rest',
   cardStopped: 'no more heroes here. everyone keeps their cards',
   cardOff: "hero cards aren't on in this group",
@@ -1010,6 +970,7 @@ export const LINES = {
   diceBanked: (pot, total) => `🏦 banked ${pot} 🪙. you have *${total}*. back tomorrow`,
   diceTop: (die, mult, pot, total) => `🎲 *${die}*, right again. that's the top, *${mult}x*. +${pot} 🪙, you have *${total}*`,
   diceLeft: (name, pot) => `${name || 'someone'} walked away from the dice, so i banked ${pot} 🪙 for them`,
+  diceNoCoins: "> today's 3 paid games are done, so this one's just for fun. no coins move",
   diceOn: 'your dice game is still going. *h*, *l* or *bank*',
   diceDone: 'you already rolled today. back tomorrow',
   betHow: 'bet how much, up or down. like `/bet 50 up` or `/bet all down`',
@@ -1092,7 +1053,8 @@ export const LINES = {
 
 *🪙 COINS*
 > everyone starts with 100, same wallet in every group
-> games pay up to 300 a day
+> your first 3 games a day pay coins,
+> after that they're just for fun
 > /daily once a day, +20 per day in a row, max 220
 > /bet up to 500, one every 10 seconds
 > /match up to 500 a match, closes at kickoff
@@ -1109,36 +1071,33 @@ export const LINES = {
 > people who never played can't be robbed
 
 *🏳️ FLAG, POKEGUESS & ZOOM*
-> react to join, 1 point each. 15 rounds, zoom has 20
-> 🥇 120, 🥈 70, 🥉 40, everyone else 15
+> react to join, 1 point each. 15 rounds, zoom has 10
+> 🥇 90, 🥈 60, 🥉 30, everyone else 15
+> zoom: 🥇 60, 🥈 40, 🥉 20, everyone else 10
 > 3 or more players: +20% each, up to double
 > 3 wrong ones and you're out of the round
-> /flag quick is one flag, first one gets 30
+> /flag quick is one flag, first one gets 15
 
 *🎯 CLOSEST*
 > react to join, 10 questions, at least 2 people
 > nearest number gets 1 point, exactly right gets 2
 > only your first number counts, first one wins a tie
-> same prizes as the flag race
+> same prizes as zoom
 
 *➗ MATH*
 > react to join, 10 sums, first right answer scores
-> same prizes as the flag race
-
-*🎭 ACT*
-> only emojis. use words twice and it's over
-> 30 for a right guess, and 30 for the actor
+> same prizes as zoom
 
 *🤔 WYR*
-> 15 if you guess what they picked
+> 20 if you guess what they picked
 > they get 5 for everyone who got it wrong
 
 *🎲 DICE*
-> once a day, you start with 50
+> once a day, you start with 30
 > guess if the next roll is higher or lower
 > 1.5x, 2x, 3x, 5x, 8x, 12x, 20x, 30x, 50x
-> then 100x, that's 5000 coins, and done
-> *bank* whenever you like. wrong: only the 50
+> then 100x, that's 3000 coins, and done
+> *bank* whenever you like. wrong: only the 30
 > the same number again loses too
 
 *💣 BOMB*
@@ -1146,12 +1105,8 @@ export const LINES = {
 > 5 per answer, 50 for winning, 20 for beating me
 > /bomb help for the rest
 
-*🗣️ WHO SAID IT*
-> one guess each, first right one gets 20
-> if you wrote it and say so, nobody gets coins
-
 *☠️ HANGMAN*
-> 10 per letter, +50 for finishing the word
+> 5 per letter, +30 for finishing the word
 > wrong letter means a 10 second break
 > i don't help, so don't ask
 

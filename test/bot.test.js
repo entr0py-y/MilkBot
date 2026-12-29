@@ -27,7 +27,7 @@ import { createState } from '../src/state.js'
 import { createActivity } from '../src/activity.js'
 import { createAfk } from '../src/afk.js'
 import { shipScore } from '../src/fun.js'
-import { createCoins, GAME_LIMIT } from '../src/coins.js'
+import { createCoins, PAID_GAMES } from '../src/coins.js'
 import { createLimit } from '../src/limit.js'
 import { createPhotos } from '../src/photos.js'
 import { createBackup, restoreBackup } from '../src/backup.js'
@@ -220,13 +220,13 @@ test('a group keeps its language, and old groups default to english', async () =
   assert.equal(state.languageOf('3@g.us'), 'english')
 })
 test('every game has a page with its rules', () => {
-  for (const game of ['hangman', 'hm', 'flag', 'pokeguess', 'whosthat', 'zoom', 'closest', 'math', 'whosaid', 'bomb', 'fuse', 'act', 'wyr', 'card', 'claim', 'poke', 'bet', 'rob', 'daily']) {
+  for (const game of ['hangman', 'hm', 'flag', 'pokeguess', 'whosthat', 'zoom', 'closest', 'math', 'bomb', 'fuse', 'wyr', 'card', 'claim', 'poke', 'bet', 'rob', 'daily']) {
     const page = help(false, `/${game}`)
     assert.ok(isHelpTopic(game) && page.startsWith('*') && !page.startsWith('*📖') && !page.startsWith('*🎮 GAMES'), game)
     // The ones written here fit on a phone without wrapping.
     if (!['bomb', 'fuse', 'card', 'claim', 'poke'].includes(game)) for (const line of page.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
   }
-  assert.match(help(false, 'zoom'), /20 pokemon[\s\S]*zooms out/)
+  assert.match(help(false, 'zoom'), /10 pokemon[\s\S]*zooms out/)
   assert.match(help(false, 'games'), /\*🎮 GAMES\*/)
   assert.match(help(false, 'coins'), /COINS & LEADERBOARDS[\s\S]*\/dice/)
   assert.match(help(false, 'cards'), /HERO CARDS & STONES/)
@@ -1304,12 +1304,12 @@ test('hangman takes letters and the whole word, pays for them, and leaves normal
   assert.match(await run('hangman'), /already going|one's already/)
   assert.deepEqual(['z', ' Z ', 'Pizza!', 'burger', 'ok', 'i love pizza', '5', ''].map(text => hangman.isGuess('g', text)), [true, true, true, false, false, false, false, false])
   assert.equal(hangman.isGuess('other', 'z'), false)
-  assert.match(guess('z'), /\*Z\* is in there\. Bo \+20[\s\S]*_ _ Z Z _/)
+  assert.match(guess('z'), /\*Z\* is in there\. Bo \+10[\s\S]*_ _ Z Z _/)
   assert.equal(guess('Z'), LINES.hangRepeat('z'))
   assert.match(guess('q'), /no \*Q\*[\s\S]*wrong: q\n5 lives left/)
   assert.equal(hangman.isSpoiled('g', 'its pizza, obviously') && !hangman.isSpoiled('g', 'nice try'), true)
-  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', LINES.earned('Bo', { paid: 80 })))
-  assert.deepEqual([has('b@lid'), has('c@lid')], [120, 180])
+  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', LINES.earned('Bo', { paid: 45 })))
+  assert.deepEqual([has('b@lid'), has('c@lid')], [110, 145])
   assert.equal(guess('p'), '')
 
   await run('hangman')
@@ -1360,7 +1360,7 @@ test('asking the bot for the flag gets the answer, and ends the round without co
   answer = 'ask me later'
   assert.equal(await say('whats the flag'), 'ask me later')
 })
-test('games pay at most 300 a day, and only games count', async () => {
+test('only the first 3 games of a day pay, and the rest are for fun', async () => {
   const { run, hangman, coins, file, has } = playSetup()
   let time = new Date('2026-12-26T12:00').getTime()
   const now = () => time, flags = { guess: () => ({ country: 'india' }) }
@@ -1369,21 +1369,28 @@ test('games pay at most 300 a day, and only games count', async () => {
   await run('daily', '', { sender: ['b@lid'] })
   await run('bet', '100 down', { sender: ['b@lid'] })
   assert.equal(has('b@lid'), 300)
-  for (let i = 0; i < 9; i++) assert.match(flag(), /\+30 🪙$/)
-  coins.earn('g', ['b@lid'], 10, '2026-12-26')
-  const before = has('b@lid')
-  assert.equal(before, 580)
-  assert.match(flag(), /\+20 🪙, that's the max for today/)
-  assert.match(flag(), /no coins/)
+  assert.match(flag(), /\+15 🪙$/)
+  // Every letter of one hangman word is the same game.
   await run('hangman')
-  assert.match(playGuess({ hangman, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text: 'pizza', now }), /pizza.*no coins/)
-  assert.equal(has('b@lid'), before + 20)
+  const guess = text => playGuess({ hangman, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text, now })
+  assert.match(guess('z'), /\+10 🪙/)
+  assert.match(guess('p'), /\+5 🪙/)
+  assert.equal(coins.paidGamesLeft('g', ['b@lid'], '2026-12-26'), 1)
+  assert.match(flag(), /\+15 🪙, that's your last paid game today/)
+  // The word that was already one of the three still pays to its end.
+  assert.match(guess('a'), /\+5 🪙/)
+  assert.equal(has('b@lid'), 350)
+  assert.match(flag(), /playing for fun/)
+  const other = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') })
+  other.start('g', ['b@lid'])
+  assert.match(playGuess({ hangman: other, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text: 'pizza', now }), /pizza.*playing for fun/)
+  assert.equal(has('b@lid'), 350)
   // Someone else and the next day start from zero. A restart or another group doesn't.
-  assert.match(flag('c@lid'), /\+30/)
+  assert.match(flag('c@lid'), /\+15 🪙$/)
   assert.equal(createCoins(file).earn('g', ['b@lid'], 30, '2026-12-26').paid, 0)
   assert.equal(coins.earn('h', ['b@lid'], 30, '2026-12-26').paid, 0)
   time += 86_400_000
-  assert.match(flag(), /\+30 🪙$/)
+  assert.match(flag(), /\+15 🪙$/)
 })
 test('flag takes the first right answer, forgives a typo, and gives up by itself', async () => {
   const timers = [], sent = [], coins = createCoins(path.join(dir, 'flag.coins'))
@@ -1399,7 +1406,7 @@ test('flag takes the first right answer, forgives a typo, and gives up by itself
   assert.deepEqual(['gambia', 'india', 'kenya', 'zambia', 'peru'].map(text => win('spam@lid', text)), ['', '', LINES.flagOut('Bo'), '', ''])
   assert.equal(win('b@lid', 'Zambia'), LINES.flagWon('zambia', LINES.earned('Bo', { paid: FLAG_PRIZE })))
   assert.equal(win('c@lid', 'zambia'), '')
-  assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [130, 100])
+  assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [115, 100])
   // Timers of a finished game stay quiet, even when the next flag is already up.
   const old = [...timers]
   code = 'KR'
@@ -1466,8 +1473,9 @@ test('two wallets of one person become one, and the coins to start with count on
   assert.equal(coins.earn('g', ['99@s.whatsapp.net'], 30, day).paid, 30)
   assert.equal(coins.balance('g', ['z@lid', '99@s.whatsapp.net']), 280)
   for (const id of ['z@lid', '99@s.whatsapp.net']) assert.equal(coins.balance('g', [id]), 280)
-  // Both counted towards today's 300 already.
-  assert.equal(coins.earn('g', ['z@lid'], 150, day).paid, 120)
+  // Both wallets' games count towards today's 3.
+  assert.deepEqual(coins.earn('g', ['z@lid'], 150, day), { paid: 150, full: true })
+  assert.equal(coins.earn('g', ['z@lid'], 150, day).paid, 0)
 })
 test('wallets from before, one per group, become one per person', () => {
   const file = path.join(dir, 'old.coins'), day = '2026-12-28'
@@ -1481,7 +1489,7 @@ test('wallets from before, one per group, become one per person', () => {
   // 240 won in the first group, 60 in the second, and 60 lost in the third, on top of the 100 to start with.
   assert.deepEqual([coins.balance('2@g.us', ['a@lid']), coins.balance('9@g.us', ['91@s.whatsapp.net']), coins.balance('1@g.us', ['b@lid']), coins.balance('1@g.us', ['z@lid'])], [340, 340, 20, 100])
   assert.deepEqual(['daily', 'streak', 'robbed'].map(what => coins.get('x', ['a@lid'], what)), ['2026-12-28', 2, 9])
-  assert.equal(coins.earn('3@g.us', ['a@lid'], 200, day).paid, 150)
+  assert.equal(coins.earn('3@g.us', ['a@lid'], 150, day).paid, 150)
   assert.deepEqual([coins.standing(['a@lid']), coins.standing(['b@lid']), coins.standing(['z@lid'])], [{ rank: 1, people: 2 }, { rank: 2, people: 2 }, { rank: null, people: 2 }])
   // A restart doesn't add them up again, and the old file is still there.
   assert.equal(createCoins(file).balance('x', ['a@lid']), 490)
@@ -1489,9 +1497,8 @@ test('wallets from before, one per group, become one per person', () => {
 })
 test('stop ends only what is there to end', async () => {
   const sent = [], flags = createFlags({ later: () => ({}) }), say = async text => { sent.push(text) }
-  const run = async (name, args) => { sent.length = 0; await playCommands({ request: { sender: ['a@lid'] }, args, chatId: 'g', send: async ({ text }) => { sent.push(text); return { key: { id: 'x' } } }, say, chat: { isGroup: true, group: async () => ({ people: [['a@lid']] }) }, flags, whoSaid: { isOn: () => false } })[name](); return sent }
+  const run = async (name, args) => { sent.length = 0; await playCommands({ request: { sender: ['a@lid'] }, args, chatId: 'g', send: async ({ text }) => { sent.push(text); return { key: { id: 'x' } } }, say, chat: { isGroup: true, group: async () => ({ people: [['a@lid']] }) }, flags })[name](); return sent }
   assert.deepEqual(await run('flag', 'stop'), [LINES.flagNone])
-  assert.deepEqual(await run('whosaid', 'stop'), [LINES.whoNone])
   assert.equal((await run('flag', 'quick')).length, 2)
   assert.deepEqual(await run('flag', 'stop'), [LINES.flagRace.stopped])
   assert.equal((await run('flag', '')).length, 1)
@@ -1528,7 +1535,7 @@ test('too many commands in a row are ignored, with one warning', async () => {
 })
 test('the rules fit a phone and match what the games really do', () => {
   for (const line of LINES.rules.split('\n')) assert.ok(line.length <= 60, line)
-  assert.ok(LINES.rules.includes(`up to ${GAME_LIMIT} a day`) && LINES.rules.includes(`gets ${FLAG_PRIZE}`))
+  assert.ok(LINES.rules.includes(`first ${PAID_GAMES} games`) && LINES.rules.includes(`gets ${FLAG_PRIZE}`))
 })
 
 test('a hangman game goes on after a restart', () => {

@@ -404,12 +404,12 @@ test('15-flag reaction race pays ranking-wise coins and /wins shows all-game lea
     const finalMsg = sent.at(-1)
     assert.match(finalMsg, /FLAG RACE OVER/)
     // Three players: 20% more than the base prizes.
-    assert.match(finalMsg, /🥇 A: \*8\* \(\+145/)
-    assert.match(finalMsg, /🥈 B: \*4\* \(\+85/)
-    assert.match(finalMsg, /🥉 C: \*3\* \(\+50/)
-    assert.equal(coins.balance('g', ['a@lid']), 245)
-    assert.equal(coins.balance('g', ['b@lid']), 185)
-    assert.equal(coins.balance('g', ['c@lid']), 150)
+    assert.match(finalMsg, /🥇 A: \*8\* \(\+110/)
+    assert.match(finalMsg, /🥈 B: \*4\* \(\+70/)
+    assert.match(finalMsg, /🥉 C: \*3\* \(\+35/)
+    assert.equal(coins.balance('g', ['a@lid']), 210)
+    assert.equal(coins.balance('g', ['b@lid']), 170)
+    assert.equal(coins.balance('g', ['c@lid']), 135)
 
     // Record other game wins and check /wins overall leaderboard.
     stones.mark('g', ['b@lid'], 'B', 'words')
@@ -497,8 +497,8 @@ test('only one game runs at a time, /cancel stops it, and /pokeguess silhouette 
       for (const fn of timers.splice(0)) await fn()
     }
     assert.match(sent.at(-1).text, /WHO'S THAT POKÉMON\? OVER/)
-    assert.equal(coins.balance('g', ['a@lid']), 220)
-    assert.equal(coins.balance('g', ['b@lid']), 170)
+    assert.equal(coins.balance('g', ['a@lid']), 190)
+    assert.equal(coins.balance('g', ['b@lid']), 160)
     assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.whosthat, 1)
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -781,7 +781,7 @@ test('/closest plays from the lobby to the coins, and nobody can change their nu
       await tick(); await tick()
     }
     assert.equal(sent.at(-2), "[10/10] it's *50 bones*\nnobody even tried")
-    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+145 🪙)\n🥈 A: *1* (+85 🪙)\n3. C: *0*')
+    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+70 🪙)\n🥈 A: *1* (+50 🪙)\n3. C: *0*')
     assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.closest, 1)
     assert.equal(closest.isOn('g'), false)
 
@@ -1021,7 +1021,7 @@ test('/shop sells looks once, beads every time, and only takes coins for what it
   } finally { clean() }
 })
 
-test('/zoom shows 20 pokemon from up close, zooms out twice, and pays the best', async () => {
+test('/zoom shows 10 pokemon from up close, zooms out twice, and pays the best', async () => {
   const { coins, activity, clean } = together(), timers = [], sent = []
   try {
     const art = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="475" height="475"><circle cx="240" cy="250" r="150" fill="#e33"/><circle cx="260" cy="230" r="40" fill="#fff"/></svg>')).png().toBuffer()
@@ -1035,28 +1035,28 @@ test('/zoom shows 20 pokemon from up close, zooms out twice, and pays the best',
     const marks = [], send = async content => { sent.push(content); return { key: { id: `m${sent.length}` } } }
     const play = args => playCommands({ request: { sender: ['a@lid'], targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) }, activity, coins, pokeZoom, mark: (chat, ids, name, what) => marks.push(what) })
     await play('').zoom()
-    assert.equal(sent[0].text, LINES.zoomRace.lobby(20, [120, 70, 40]))
+    assert.equal(sent[0].text, LINES.zoomRace.lobby(10, [60, 40, 20]))
     pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '🔥')
     // The message people react to is changed on the spot, for joining and for leaving. A second emoji changes nothing.
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '👍')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '❤️')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '')
-    const lobby = LINES.zoomRace.lobby(20, [120, 70, 40]), edit = { id: 'm1' }
+    const lobby = LINES.zoomRace.lobby(10, [60, 40, 20]), edit = { id: 'm1' }
     assert.deepEqual(sent.splice(1), [['Asha'], ['Asha', 'Bo'], ['Asha']].map(names => ({ text: LINES.raceIn(lobby, names), edit })))
     await timers.shift().act()
     await timers.shift().act()
-    assert.deepEqual([sent.at(-1), timers.map(({ ms }) => ms)], [{ image: 'one', caption: LINES.zoomRace.round(1, 20) }, [7000, 14_000, 22_000]])
+    assert.deepEqual([sent.at(-1), timers.map(({ ms }) => ms)], [{ image: 'one', caption: LINES.zoomRace.round(1, 10) }, [7000, 14_000, 22_000]])
     for (const { act } of timers.splice(0)) await act()
-    assert.deepEqual(sent.slice(-3).map(({ image, caption }) => [image, caption]), [['two', LINES.zoomRace.wider(1, 20, 0)], ['three', LINES.zoomRace.wider(1, 20, 1)], ['all', LINES.pokeRace.late('Bulbasaur', 1, 20)]])
+    assert.deepEqual(sent.slice(-3).map(({ image, caption }) => [image, caption]), [['two', LINES.zoomRace.wider(1, 10, 0)], ['three', LINES.zoomRace.wider(1, 10, 1)], ['all', LINES.pokeRace.late('Bulbasaur', 1, 10)]])
     assert.ok(pokeZoom.isOn('g') && runningGame({ pokeZoom }, 'g') === 'zoom')
-    for (let round = 2; round <= 20; round++) {
+    for (let round = 2; round <= 10; round++) {
       for (const { act } of timers.splice(0)) await act()
       const { image, caption } = playPokeGuess({ pokeGuess: pokeZoom, chatId: 'g', sender: ['a@lid'], name: 'Asha', text: pokeZoom.race.current('g').name })
-      assert.deepEqual([image, caption.endsWith(`[${round}/20]`)], ['all', true])
+      assert.deepEqual([image, caption.endsWith(`[${round}/10]`)], ['all', true])
     }
     for (const { act } of timers.splice(0)) await act()
-    assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*19\* \(\+120/)
-    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins', 'played:zoom', 'won:zoom'], 220, false])
+    assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*9\* \(\+60/)
+    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins', 'played:zoom', 'won:zoom'], 160, false])
   } finally { clean() }
 })
 

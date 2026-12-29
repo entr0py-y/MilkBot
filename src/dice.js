@@ -3,7 +3,7 @@ import { dayOf } from './activity.js'
 import { LINES } from './voice.js'
 
 /** Every game starts with this much in it, and a wrong guess leaves only this. */
-export const DICE_BASE = 50
+export const DICE_BASE = 30
 /** What the pot is multiplied by after each right guess. The last step ends the game by itself. */
 export const LADDER = [1.5, 2, 3, 5, 8, 12, 20, 30, 50, 100]
 /** Someone who stops answering gets what they had, after this long. */
@@ -26,8 +26,10 @@ export function createDice({ coins, mark = () => {}, announce = () => {}, random
     const game = games.get(key)
     clearTimeout(game.timer)
     games.delete(key)
-    return coins.add(game.chat, game.ids, pot)
+    return coins.add(game.chat, game.ids, game.pays ? pot : 0)
   }
+  /** A game for fun says so under its last words, which talk about coins that don't move. */
+  const told = (game, line) => game.pays ? line : `${line}\n${LINES.diceNoCoins}`
   /** Whoever walks away keeps what they had. */
   function wait(key) {
     const game = games.get(key)
@@ -36,7 +38,7 @@ export function createDice({ coins, mark = () => {}, announce = () => {}, random
       if (games.get(key) !== game) return
       const pot = potAt(game.round)
       finish(key, pot)
-      announce(game.chat, LINES.diceLeft(game.name, pot))
+      announce(game.chat, told(game, LINES.diceLeft(game.name, pot)))
     }, IDLE_MS)
     game.timer?.unref?.()
   }
@@ -51,10 +53,11 @@ export function createDice({ coins, mark = () => {}, announce = () => {}, random
       if (coins.get(chat, ids, 'diceDay') === today) return LINES.diceDone
       coins.set(chat, ids, { diceDay: today })
       const key = `${chat} ${ids[0]}`, first = roll()
-      games.set(key, { chat, ids, name, die: first, round: 0 })
+      const pays = coins.claim(chat, ids, today).ok
+      games.set(key, { chat, ids, name, die: first, round: 0, pays })
       wait(key)
       mark(chat, ids, name, 'played:dice')
-      return LINES.diceStart(first, next(0), DICE_BASE)
+      return told(games.get(key), LINES.diceStart(first, next(0), DICE_BASE))
     },
     move(chat, ids, text) {
       const key = keyOf(chat, ids)
@@ -62,7 +65,7 @@ export function createDice({ coins, mark = () => {}, announce = () => {}, random
       const game = games.get(key), said = text.trim()
       if (BANK.test(said)) {
         const pot = potAt(game.round)
-        return LINES.diceBanked(pot, finish(key, pot))
+        return told(game, LINES.diceBanked(pot, finish(key, pot)))
       }
       const up = HIGHER.test(said)
       if (!up && !LOWER.test(said)) return null
@@ -70,13 +73,13 @@ export function createDice({ coins, mark = () => {}, announce = () => {}, random
       // The same number again loses too. Rolling it again made the top prize far too easy to reach.
       if (rolled === game.die || up !== rolled > game.die) {
         const lost = potAt(game.round), total = finish(key, DICE_BASE)
-        return rolled === game.die ? LINES.diceSame(rolled, lost, total, DICE_BASE) : LINES.diceBust(rolled, lost, total, DICE_BASE)
+        return told(game, rolled === game.die ? LINES.diceSame(rolled, lost, total, DICE_BASE) : LINES.diceBust(rolled, lost, total, DICE_BASE))
       }
       game.round++, game.die = rolled
       const pot = potAt(game.round)
       if (game.round === LADDER.length) {
         mark(chat, ids, game.name, 'diceTop')
-        return LINES.diceTop(rolled, LADDER.at(-1), pot, finish(key, pot))
+        return told(game, LINES.diceTop(rolled, LADDER.at(-1), pot, finish(key, pot)))
       }
       wait(key)
       return LINES.diceRight(rolled, LADDER[game.round - 1], pot, next(game.round))

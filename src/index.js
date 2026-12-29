@@ -4,7 +4,6 @@ import makeWASocket, { DisconnectReason, generateMessageIDV2, makeCacheableSigna
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import { createActivity, dayOf } from './activity.js'
-import { createAct } from './act.js'
 import { runAdmin } from './admin.js'
 import { createAfk } from './afk.js'
 import { createAway } from './away.js'
@@ -32,7 +31,7 @@ import { createMemory } from './memory.js'
 import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPace, isTooMuch } from './pace.js'
 import { createPhotos } from './photos.js'
-import { personOf, playFlag, playGuess, playMath, playPokeGuess, playWho, runningGame, stopGame } from './play.js'
+import { personOf, playFlag, playGuess, playMath, playPokeGuess, runningGame, stopGame } from './play.js'
 import { createPokeGuess, createPokeZoom } from './pokeguess.js'
 import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
@@ -57,7 +56,6 @@ import { createUsage } from './usage.js'
 import { batteryLevel, createLive, snapshotOf } from './live.js'
 import { createWaits } from './waits.js'
 import { createWelcome, joinedIn } from './welcome.js'
-import { createWhoSaid } from './whosaid.js'
 import { createWyr } from './wyr.js'
 
 const MAX_AGE_SECONDS = 120
@@ -105,12 +103,10 @@ const math = createMath()
 const pokeGuess = createPokeGuess(), pokeZoom = createPokeZoom()
 const people = createPeople()
 const closest = createClosest({ store: openStore(path.join(DATA_DIR, 'closest.json')) })
-const whoSaid = createWhoSaid()
 const pay = (jid, ids, amount) => coins.earn(jid, ids, amount, dayOf(Date.now())).paid
 const lore = createLore({ store: openStore(path.join(DATA_DIR, 'lore.json')) })
 // Games against the clock have their own queue, so a slow answer to something else can't make anyone run out of time.
 const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }))
-const act = createAct({ say: sayInGame, pay, mark: (...about) => mark(...about) })
 const wyr = createWyr({ say: sayInGame, pay })
 const dice = createDice({ coins, mark: (...about) => mark(...about), announce: sayInGame })
 const lottery = createLottery({ store: openStore(path.join(DATA_DIR, 'lottery.json')), coins }), duels = createDuels()
@@ -170,7 +166,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, whoSaid, act, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -581,7 +577,6 @@ async function respond(message, request) {
     seen: id => seenTexts.find(chat, id),
     lastDeleted: () => seenTexts.lastDeleted(chat),
     messages: () => seenTexts.list(chat),
-    reveal: (original, text) => reveal(chat, original, text),
     dm,
     /** Sends something as a reply to an earlier message instead of the command. */
     sendOnto: ({ id, fromMe, participant }, text, content) => tell(chat, content, { quoted: { key: { remoteJid: chat, id, fromMe, participant }, message: { conversation: text } } }),
@@ -601,7 +596,7 @@ async function respond(message, request) {
     show: view => showScreen(chat, view, message),
     group: options => groupInfo(chat, options),
     /** For the owner, who looks after the groups from the private chat. */
-    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, whoSaid, act, wyr, bomb }, jid) } },
+    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb }, jid) } },
     leaveBehind,
     /** It copies the language of its own last messages, so after a switch those have to go. */
     forgetTalk: jid => gemini.forget(jid, { keepNotes: true })
@@ -647,7 +642,7 @@ async function respond(message, request) {
 function leaveBehind(chat) {
   activity.drop(chat)
   gemini.forget(chat)
-  stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, whoSaid, act, wyr, bomb }, chat)
+  stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb }, chat)
 }
 
 /** Everything the bot sends goes through here, at a pace that doesn't look like spam. With `isUrgent` it doesn't wait. */
@@ -727,10 +722,6 @@ function needsBreak(chat, isForBot = true) {
   if (pace.isWornOut()) trouble.note('worn out', LINES.wornOut(pace.sentIn(60)))
   return true
 }
-
-/** Ends a round of /whosaid as a reply to the original message, so everyone can look it up. Unless it's been deleted by now. */
-const reveal = (chat, { id, ids, text }, line) => tell(chat, { text: line }, seenTexts.find(chat, id)?.deleted ? {}
-  : { quoted: { key: { remoteJid: chat, id, fromMe: false, participant: ids[0] }, message: { conversation: text } } })
 
 /** Shows a game screen, as a reply to the player whose turn it was, so several people can play at once. */
 const showScreen = (chat, { text, image }, quoted) => tell(chat, image ? { image, caption: text } : { text }, { quoted })
@@ -820,8 +811,6 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     const { text: now } = readMessage(change.editedMessage)
     if (now) seenTexts.edit(chat, change.key.id, userIds(key.participant, key.participantAlt), now)
     if (now) { fuse.edited(chat, change.key.id, now); lore.forget(chat, change.key.id, userIds(key.participant, key.participantAlt)) }
-    // An emoji that turns into a word is still a word.
-    if (now && !tooOld && act.isActor(chat, userIds(key.participant, key.participantAlt))) { const line = act.edited(chat, now, seenTexts.find(chat, change.key.id)?.at); if (line) sayInGame(chat, line) }
     return false
   }
   const reaction = normalizeMessageContent(message)?.reactionMessage
@@ -891,8 +880,8 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     wroteAt.set(chat, Date.now())
     cards.talked(chat)
     // Everyone in the group can play this one, registered or not.
-    const plain = withoutTag(text, userIds(sock.user.id, sock.user.lid)), cheats = act.isActor(chat, sender) && act.isSpoiled(chat, plain)
-    const guess = media || cheats || !cards.isOn(chat) ? null : claimOf(plain)
+    const plain = withoutTag(text, userIds(sock.user.id, sock.user.lid))
+    const guess = media || !cards.isOn(chat) ? null : claimOf(plain)
     const line = guess !== null && (plain.startsWith('/') || cards.isUnnamed(chat)) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName), guess })
       : fights ? () => pickStat({ cards, chat, sender, text }) : null
     if (line) {
@@ -917,13 +906,6 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     if (line) await tell(chat, { text: line }, { quoted: { key, message } })
   })
 
-  // Whoever is acting may only use emojis. Commands are fine, unless the answer is behind them.
-  if (!tooOld && act.isActor(chat, sender) && (!command || act.isSpoiled(chat, said))) {
-    const line = act.perform(chat, said, Boolean(media))
-    if (line) sayInGame(chat, line)
-    // Never on to the AI, which would guess along.
-    return true
-  }
   // Only people who may use the bot can play, like with everything else.
   if (!tooOld && media?.kind === 'image' && mayPlay) photos.add(chat, personOf(sender), media, key.id)
   if (tooOld || media || !mayPlay) return false
@@ -938,18 +920,8 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     if (line) inOrder(`bomb ${chat}`, () => tell(chat, { text: line }, { quoted: { key, message } }))
     return true
   }
-  const guessed = act.guess(chat, sender, player, said)
-  if (guessed) {
-    inOrder(`bomb ${chat}`, () => tell(chat, { text: guessed }, { quoted: { key, message } }))
-    return true
-  }
   if (wyr.guess(chat, sender, player, said)) {
     inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: '🔒', key } }))
-    return true
-  }
-  if (whoSaid.isGuess(chat, sender, said)) {
-    const played = playWho({ whoSaid, coins, chatId: chat, sender, name: cleanName(pushName), text: said, mark })
-    if (played) inOrder(`bomb ${chat}`, () => played.wrong ? tell(chat, { react: { text: '❌', key } }) : reveal(chat, played.message, played.line))
     return true
   }
   if (dice.isMove(chat, sender, said)) {
@@ -1001,7 +973,7 @@ function playInPrivate({ key, message, pushName }) {
     })
     return true
   }
-  const line = act.skip(ids, text) ?? wyr.answer(ids, text)
+  const line = wyr.answer(ids, text)
   if (line) inOrder(jid, () => tell(jid, { text: line }))
   return Boolean(line)
 }

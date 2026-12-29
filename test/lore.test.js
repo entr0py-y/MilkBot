@@ -149,30 +149,6 @@ test('/lore: phone and card numbers are private, dates and big numbers are not',
   for (const text of ['bro has 1000000 iq', 'exam on 2026-12-28 and im dead', 'exam 28/12/2026 28/12/2027', '10 20 30 40 50 60', 'i paid 1000000000 for this', '@1234567890123 is legendary']) assert.match(await save(text), /saved/, text)
 })
 
-test('/lore shows nothing while /whosaid may be asking about it', async () => {
-  const { run, wrote, world } = setup()
-  wrote('m1', 'first one')
-  await run('', { reply: 'm1' })
-  world.riddle = true
-  for (const args of ['', '1', 'list', '@1001']) assert.equal(await run(args, { tag: args.startsWith('@') ? 'a' : undefined }), LINES.finishFirst('whosaid'), args)
-  // Saving and deleting give nothing away.
-  wrote('m2', 'second one')
-  assert.equal(await run('', { reply: 'm2' }), LINES.loreSaved(2))
-  assert.equal(await run('delete 2'), LINES.loreRemoved(2))
-})
-
-test('/lore: only lines the bot saw being written go into /whosaid, and not twice', () => {
-  const { lore, world } = setup()
-  lore.add('g', { id: 'm1', ids: ['a@lid'], name: 'A', text: 'one', at: 1, by: [], checked: true })
-  lore.add('g', { id: 'm2', ids: ['a@lid'], name: 'A', text: 'two', at: 1, by: [], checked: false })
-  assert.deepEqual(lore.riddles('g').map(({ id }) => id), ['m1'])
-  lore.asked('g', 'm1')
-  lore.asked('g', 'unknown')
-  assert.deepEqual(lore.riddles('g'), [])
-  world.time += 61 * 24 * 60 * 60_000
-  assert.equal(lore.riddles('g').length, 1)
-})
-
 test('anyone may take out their own line of lore, and nothing else', () => {
   const ask = (text, isGroupOn = true) => evaluate({
     key: { remoteJid: '1@g.us', participant: 'x@lid' }, message: { conversation: text }, me: { id: 'bot@s.whatsapp.net', lid: 'bot@lid' }, isGroupOn, isOpen: false, isRegistered: () => false, isBotMessage: () => false

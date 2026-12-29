@@ -2,7 +2,7 @@ const KEEP_MS = 48 * 60 * 60_000
 const MOST = 6000
 
 /**
- * What was really written, for /quote and /whosaid. A reply carries its own copy of the message it answers, and a changed app can put anything in there.
+ * What was really written, for /quote and /lore. A reply carries its own copy of the message it answers, and a changed app can put anything in there.
  * Only in memory, for registered groups, and gone after two days or a restart.
  */
 export function createSeen({ now = Date.now } = {}) {

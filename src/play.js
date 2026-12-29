@@ -1,5 +1,4 @@
 import { randomInt } from 'node:crypto'
-import { ACT_PRIZE, readKind } from './act.js'
 import { dayOf } from './activity.js'
 import { pictured } from './board.js'
 import { duration } from './afk.js'
@@ -8,7 +7,7 @@ import { paysOf } from './matchbets.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { arrowSticker } from './arrow.js'
 import { oneOf, tag } from './fun.js'
-import { personOf, PRIZES, prizesFor, ROUNDS } from './race.js'
+import { personOf, prizesFor, ROUNDS } from './race.js'
 import { DUEL_MAX, DUEL_MIN } from './duel.js'
 import { MOST_TICKETS, TICKET } from './lottery.js'
 import { MATH_ROUNDS } from './math.js'
@@ -32,23 +31,22 @@ const BEG = 25
 /** How many matches /match lists when no team is named. */
 const MATCHES_LISTED = 6
 const LISTED = 5
-const PER_LETTER = 10
-export const ZOOM_ROUNDS = 20
-const WORD_BONUS = 50
-export const FLAG_PRIZE = 30
-export const WHO_PRIZE = 20
+const PER_LETTER = 5
+export const ZOOM_ROUNDS = 10
+const WORD_BONUS = 30
+export const FLAG_PRIZE = 15
 export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
 /** What each game is called on a leaderboard. */
-export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', hangman: 'hangman', whosaid: 'who said it', act: 'act', bomb: 'bomb', cards: 'card fights', poke: 'poke battles' }
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', whosaid: 'whoSaid', act: 'act', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math' }
+export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', hangman: 'hangman', bomb: 'bomb', cards: 'card fights', poke: 'poke battles' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, whoSaid, act, wyr, bomb, pokeGuess, pokeZoom, closest, math, lore, stones, lottery = null, duels = null, matchBets = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, stones, lottery = null, duels = null, matchBets = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -62,7 +60,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, whoSaid, act, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** A lobby, many questions, and coins for the best. `lines` and `win` are the ones of that game. */
   const race = async ({ game, name, lines, win, question, hint = ({ hint }, number, total) => ({ text: LINES.raceHint(hint, number, total) }), rounds = ROUNDS }) => {
@@ -81,9 +79,9 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     await game.race.start(chatId, {
       starter: sender, rounds,
       on: {
-        open: () => post({ text: lines.lobby(rounds, PRIZES) }),
+        open: () => post({ text: lines.lobby(rounds, prizesFor(1, rounds).prizes) }),
         // The prizes grow as people join.
-        joined: (players, key) => post({ text: LINES.raceIn(lines.lobby(rounds, prizesFor(players.length).prizes), players.map(({ name }) => name)), edit: key }),
+        joined: (players, key) => post({ text: LINES.raceIn(lines.lobby(rounds, prizesFor(players.length, rounds).prizes), players.map(({ name }) => name)), edit: key }),
         empty: () => post({ text: lines.empty }),
         begin: players => post({ text: lines.begin(players.map(({ name }) => name), rounds) }),
         round: (asked, { number, total }) => post(question(asked, number, total)),
@@ -91,7 +89,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         late: (asked, { number, total, results }) => post(lines.late(asked, number, total, results)),
         broken: () => post({ text: lines.broken }),
         async done(ranked) {
-          const { prizes, tookPart } = prizesFor(ranked.length)
+          const { prizes, tookPart } = prizesFor(ranked.length, rounds)
           const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, prizes[at] ?? tookPart, dayOf(now())).paid : 0 }))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, win)
           rows.forEach((row, at) => mark(chatId, row.ids, row.name, `played:${name}`))
@@ -100,7 +98,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
           if (!rows[0]?.score) return post({ text })
           return post(await pictured({ text }, chat.draw, {
             title: lines.title.replace(/\*/g, '').replace(/[,.]? OVER$/, ''), ids: rows[0].ids,
-            rows: rows.map(({ name, score, paid }) => ({ name, value: score, note: paid ? `+${paid} coins` : score ? 'daily max' : '' }))
+            rows: rows.map(({ name, score, paid }) => ({ name, value: score, note: paid ? `+${paid} coins` : score ? 'for fun' : '' }))
           }))
         }
       }
@@ -133,23 +131,6 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
   })
 
   return {
-    act: inPrivate(async ({ group, me }) => {
-      if (isStop) {
-        if (!act.isOn(chatId)) return say(LINES.actNone)
-        if (!act.isActor(chatId, sender) && !isOwner && !group.isAdmin(sender)) return say(LINES.hangNotYours)
-        return say(LINES.actStopped(act.stop(chatId)))
-      }
-      if (act.isOn(chatId)) return say(LINES.actOn)
-      const other = otherGame('act')
-      if (other) return say(LINES.finishFirst(other))
-      const kind = args ? readKind(args) : undefined
-      if (kind === null) return say(LINES.actHow)
-      const { secret, category, skips } = act.start(chatId, me, who, kind)
-      if (!await chat.dm(me, LINES.actSecret(secret, category, skips))) { act.stop(chatId); return say(LINES.dmFailed) }
-      act.go(chatId)
-      await say(LINES.actStart(who, category, ACT_PRIZE))
-    }),
-
     wyr: inPrivate(async ({ group, me }) => {
       if (isStop) {
         if (!wyr.isOn(chatId)) return say(LINES.wyrNone)
@@ -247,21 +228,6 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         title: 'all game winners', ids: board[0].ids,
         rows: board.map(({ name, ids, total }) => ({ name: name || nameOf(ids), value: total, note: total === 1 ? 'win' : 'wins' }))
       }))
-    }),
-
-    whosaid: inGroup(async ({ group }) => {
-      if (isStop) return say(whoSaid.isOn(chatId) ? LINES.whoOn : LINES.whoNone)
-      if (whoSaid.isOn(chatId)) return say(LINES.whoOn)
-      const other = otherGame('whosaid')
-      if (other) return say(LINES.finishFirst(other))
-      const riddle = whoSaid.start(chatId, {
-        messages: chat.messages(), saved: lore?.riddles(chatId), people: group.people, nameOf: ids => activity.nameOf(chatId, ids),
-        isActive: ids => activity.ranking(chatId, [ids])[0].count > 0, starter: sender,
-        end: ({ name, message }) => chat.reveal(message, LINES.whoOver(name))
-      })
-      if (!riddle) return say(LINES.whoEmpty)
-      lore?.asked(chatId, riddle.id)
-      await send({ text: LINES.whoStart(riddle, WHO_PRIZE) })
     }),
 
     coins: inGroup(async ({ idsOf, me }) => {
@@ -485,11 +451,13 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
 
 /** Plays a hangman guess and pays for it. Returns what to say, or nothing when the game is already over. */
 export function playGuess({ hangman, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
+  // Taken first: the word is gone once it's finished.
+  const game = hangman.id(chatId)
   const { result, letter, word, found, board, drawing, seconds } = hangman.guess(chatId, personOf(sender), text) ?? {}
   if (!result) return ''
   const prize = result === 'right' ? found * PER_LETTER : result === 'won' ? found * PER_LETTER + WORD_BONUS : 0
   const who = name.replace(/[*_~]/g, '').trim() || 'someone'
-  const earned = prize ? LINES.earned(who, coins.earn(chatId, sender, prize, dayOf(now()))) : ''
+  const earned = prize ? LINES.earned(who, coins.earn(chatId, sender, prize, dayOf(now()), game)) : ''
   if (result === 'won') mark(chatId, sender, who, 'words')
   return {
     wait: () => LINES.hangWait(who, seconds),
@@ -524,19 +492,4 @@ export function playMath({ math, chatId, sender, name, text }) {
   const { question, out, number, total, score } = math.guess(chatId, sender, text) ?? {}, who = name.replace(/[*_~]/g, '').trim() || 'someone'
   if (out) return LINES.mathRace.out(who)
   return question ? LINES.mathRace.point(question.answer, who, score, number, total) : ''
-}
-
-/** Plays a guess in /whosaid. Returns what to say and the message it's about, `wrong` for a wrong one, or null when it's over. */
-export function playWho({ whoSaid, coins, chatId, sender, name, text, mark = () => {}, now = Date.now }) {
-  const played = whoSaid.guess(chatId, sender, text)
-  if (!played) return null
-  if (played.result === 'wrong') return { wrong: true }
-  const who = name.replace(/[*_~]/g, '').trim() || 'someone'
-  if (played.result === 'won') mark(chatId, sender, who, 'whoWins')
-  const line = {
-    over: () => LINES.whoAllWrong(played.name),
-    told: () => LINES.whoTold(who),
-    won: () => LINES.whoWon(played.name, LINES.earned(who, coins.earn(chatId, sender, WHO_PRIZE, dayOf(now()))))
-  }[played.result]()
-  return { line, message: played.message }
 }

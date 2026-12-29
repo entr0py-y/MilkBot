@@ -4,9 +4,6 @@ import { LINES } from './voice.js'
 const MOST = 500
 const MAX_LETTERS = 600
 const LISTED = 10
-/** How long until /whosaid may ask about the same one again. */
-const REST_MS = 60 * 24 * 60 * 60_000
-
 const same = (ids, others) => ids.some(id => others.includes(id))
 /** Whether there's a phone, card or ID number in a text. Dates, "1000000 iq" and lists of marks are fine. The AI looks for the rest. */
 const hasLongNumber = text => (text.replace(/@\d+/g, '').replace(/\d{1,4}([-/.])\d{1,2}\1\d{1,4}/g, '').match(/\d{3,}(?:[\s-]\d{3,})*/g) ?? []).some(run => run.replace(/\D/g, '').length >= 9 && !/0{5}$/.test(run))
@@ -54,24 +51,15 @@ export function createLore({ store, now = Date.now, random = randomInt }) {
     forget(chat, id, writer = null) {
       const line = this.of(chat, id)
       if (line && (!writer || same(line.ids, writer))) this.remove(chat, line.n)
-    },
-    /** The ones /whosaid can ask about: the bot saw them being written, and they didn't come up there lately. */
-    riddles: chat => linesOf(chat).filter(({ checked, asked = -Infinity }) => checked && now() - asked > REST_MS),
-    asked(chat, id) {
-      const line = this.of(chat, id)
-      if (line) { line.asked = now(); store.save() }
     }
   }
 }
 
 /** /lore, on its own for a random one, and as a reply to save that message. Saving asks the AI whether the message is fit to be kept, like /quote. */
-export function loreCommands({ request, args, chatId, say, chat, activity, lore, whoSaid, judgeQuote }) {
+export function loreCommands({ request, args, chatId, say, chat, activity, lore, judgeQuote }) {
   const { sender, isOwner, name = '', quotedKey, quotedText, quotedAuthor = [], targets = [] } = request
   const nameOf = ids => activity.nameOf(chatId, ids)
-  /** /whosaid may be asking about one of these right now. */
-  const isRiddle = () => Boolean(whoSaid?.isOn(chatId))
   const show = line => {
-    if (isRiddle()) return say(LINES.finishFirst('whosaid'))
     const text = LINES.loreShow(line, line.checked)
     // Hung onto the real message, so anyone can look it up. One the bot didn't see itself would only look real.
     return line.checked ? chat.sendOnto({ id: line.id, fromMe: false, participant: line.ids[0] }, line.text, { text }) : say(text)
@@ -106,7 +94,7 @@ export function loreCommands({ request, args, chatId, say, chat, activity, lore,
       // "/lore delete" as a reply is about that message, or about the line the bot brought back in it.
       const number = /^(?:(?:delete|remove|del)\s*)?#?(\d{1,6})$/.exec(word)?.[1] ?? (isRemoval && quotedKey ? posted ?? lore.of(chatId, quotedKey.id)?.n : null)
       if (word === 'help' || (isRemoval && !quotedKey && !number)) return say(LINES.loreHelp)
-      if (word === 'list') return say(isRiddle() ? LINES.finishFirst('whosaid') : lore.count(chatId) ? LINES.loreList(lore.latest(chatId), lore.count(chatId)) : LINES.loreEmpty)
+      if (word === 'list') return say(lore.count(chatId) ? LINES.loreList(lore.latest(chatId), lore.count(chatId)) : LINES.loreEmpty)
       if (number) {
         const line = lore.find(chatId, Number(number))
         if (!line) return say(LINES.loreNone(Number(number)))

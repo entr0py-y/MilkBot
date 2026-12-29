@@ -41,8 +41,6 @@ export const STONES = [
   { kind: 'Games', name: 'Lens', colour: '#4cc9f0', needs: 'zoomWins', goal: 3, how: 'win 3 /zoom games' },
   { kind: 'Games', name: 'Bullseye', colour: '#e63946', needs: 'closestWins', goal: 3, how: 'win 3 /closest games' },
   { kind: 'Games', name: 'Abacus', colour: '#43aa8b', needs: 'mathWins', goal: 3, how: 'win 3 math races' },
-  { kind: 'Games', name: 'Sleuth', colour: '#9a8c98', needs: 'whoWins', goal: 10, how: 'guess right in /whosaid 10 times' },
-  { kind: 'Games', name: 'Mime', colour: '#f4a261', needs: 'actWins', goal: 5, how: 'guess 5 /act rounds first' },
   { kind: 'Games', name: 'Blast', colour: '#ff5400', needs: 'bombWins', goal: 3, how: 'win 3 /bomb games' },
   { kind: 'Games', name: 'Nomad', colour: '#90be6d', needs: 'gamesWon', goal: 6, how: 'win at least once in 6 different games' },
   { kind: 'Games', name: 'Champion', colour: '#ffc300', needs: 'gameWins', goal: 50, how: 'win 50 games of any kind' },
@@ -66,6 +64,8 @@ export const STONES = [
   { kind: 'Last', name: 'Genesis', colour: '#ffffff', needs: 'all', goal: 1, how: 'own every other stone' }
 ]
 const LAST = STONES.at(-1)
+/** The stones someone has that still exist. */
+const held = have => STONES.filter(({ name }) => have[name])
 /** Counted so often that it's only written down now and then. */
 const FREQUENT = new Set(['messages', 'night', 'commands'])
 
@@ -81,7 +81,7 @@ function merge(player, other) {
   if (other.page) player.page ??= other.page
 }
 
-/** The counts that mean a game was won, and what that game is called. */
+/** The counts that mean a game was won, and what that game is called. Wins at games that are gone, like act and whosaid, still count. */
 export const WINS = {
   flagWins: 'flag', pokeGuessWins: 'whosthat', zoomWins: 'zoom', closestWins: 'closest', mathWins: 'math', words: 'hangman',
   whoWins: 'whosaid', actWins: 'act', bombWins: 'bomb', cardWins: 'cards', pokeWins: 'poke'
@@ -119,7 +119,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     if (!reached.length) return []
     const player = open(ids, name), fresh = reached.filter(stone => !player.have[stone.name])
     for (const stone of fresh) player.have[stone.name] = today() || 'yes'
-    if (!player.have[LAST.name] && Object.keys(player.have).length >= others) { player.have[LAST.name] = today() || 'yes'; fresh.push(LAST) }
+    if (!player.have[LAST.name] && held(player.have).length >= others) { player.have[LAST.name] = today() || 'yes'; fresh.push(LAST) }
     if (fresh.length) { store.save(); earned(chat, player.name || name, fresh, player.ids) }
     return fresh
   }
@@ -150,7 +150,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     /** All stones, with whether someone has them and how far they are. */
     of(ids) {
       const player = playerOf(ids), now = amounts(ids), have = player?.have ?? {}
-      now.all = Object.keys(have).filter(name => name !== LAST.name).length
+      now.all = held(have).filter(stone => stone !== LAST).length
       return STONES.map(stone => ({ ...stone, has: Boolean(have[stone.name]), at: Math.min(now[stone.needs] ?? 0, stone === LAST ? others : stone.goal), goal: stone === LAST ? others : stone.goal }))
     },
     /** The last few stones someone got, newest first, with the day they got each one. */
@@ -173,8 +173,8 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
         .filter(({ count }) => count).sort((a, b) => b.count - a.count).slice(0, limit)
     },
     owners: (name, people) => among(people).filter(({ have }) => have[name]).map(player => player.name || 'someone'),
-    ranking: people => among(people).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: Object.keys(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
-    /** Overall game-win leaderboard across flag races, hangman, whosaid, act, bomb, cards and poke. */
+    ranking: people => among(people).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: held(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
+    /** Overall game-win leaderboard across flag races, hangman, bomb, cards, poke and the rest. */
     winsRanking(people, limit = 10) {
       return among(people).map(({ name, ids, counts = {} }) => {
         const games = {}

@@ -24,31 +24,31 @@ function setup(rolls) {
 }
 
 test('the pot climbs the ladder and banking pays it', () => {
-  assert.deepEqual(LADDER.map((_, at) => potAt(at + 1)), [75, 100, 150, 250, 400, 600, 1000, 1500, 2500, 5000])
+  assert.deepEqual(LADDER.map((_, at) => potAt(at + 1)), [45, 60, 90, 150, 240, 360, 600, 900, 1500, 3000])
   const { coins, dice } = setup([3, 5, 2])
-  assert.equal(dice.start('g', A, 'Asha'), LINES.diceStart(3, { mult: 1.5, pot: 75 }, 50))
+  assert.equal(dice.start('g', A, 'Asha'), LINES.diceStart(3, { mult: 1.5, pot: 45 }, 30))
   assert.equal(dice.isMove('g', ['a@lid'], 'H'), true)
   assert.equal(dice.isMove('g', B, 'h'), false)
   assert.equal(dice.isMove('g', A, 'hello'), false)
-  assert.equal(dice.move('g', A, 'higher'), LINES.diceRight(5, 1.5, 75, { mult: 2, pot: 100 }))
-  assert.equal(dice.move('g', A, 'l'), LINES.diceRight(2, 2, 100, { mult: 3, pot: 150 }))
-  assert.equal(dice.move('g', A, 'bank'), LINES.diceBanked(100, 200))
-  assert.equal(coins.balance('g', A), 200)
+  assert.equal(dice.move('g', A, 'higher'), LINES.diceRight(5, 1.5, 45, { mult: 2, pot: 60 }))
+  assert.equal(dice.move('g', A, 'l'), LINES.diceRight(2, 2, 60, { mult: 3, pot: 90 }))
+  assert.equal(dice.move('g', A, 'bank'), LINES.diceBanked(60, 160))
+  assert.equal(coins.balance('g', A), 160)
   assert.equal(dice.isOn('g', A), false)
 })
 
 test('a wrong guess leaves only the base, the same number loses too, and it is once a day', () => {
   const { coins, dice, clock } = setup([4, 6, 4, 1, 5, 5])
   dice.start('g', A, 'Asha')
-  assert.equal(dice.move('g', A, 'h'), LINES.diceRight(6, 1.5, 75, { mult: 2, pot: 100 }))
-  assert.equal(dice.move('g', A, 'l'), LINES.diceRight(4, 2, 100, { mult: 3, pot: 150 }))
-  assert.equal(dice.move('g', A, 'h'), LINES.diceBust(1, 100, 150, 50))
-  assert.equal(coins.balance('g', A), 150)
+  assert.equal(dice.move('g', A, 'h'), LINES.diceRight(6, 1.5, 45, { mult: 2, pot: 60 }))
+  assert.equal(dice.move('g', A, 'l'), LINES.diceRight(4, 2, 60, { mult: 3, pot: 90 }))
+  assert.equal(dice.move('g', A, 'h'), LINES.diceBust(1, 60, 130, 30))
+  assert.equal(coins.balance('g', A), 130)
   assert.equal(dice.start('g', A, 'Asha'), LINES.diceDone)
   clock.time += DAY
   dice.start('g', A, 'Asha')
-  assert.equal(dice.move('g', A, 'h'), LINES.diceSame(5, 50, 200, 50))
-  assert.equal(coins.balance('g', A), 200)
+  assert.equal(dice.move('g', A, 'h'), LINES.diceSame(5, 30, 160, 30))
+  assert.equal(coins.balance('g', A), 160)
   assert.equal(dice.start('g', A, 'Asha'), LINES.diceDone)
 })
 
@@ -57,15 +57,24 @@ test('the top of the ladder ends the game, and walking away banks what you had',
   const { coins, dice, marks } = setup([1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1])
   dice.start('g', A, 'Asha')
   for (const at of LADDER.slice(0, -1).keys()) dice.move('g', A, at % 2 ? 'l' : 'h')
-  assert.equal(dice.move('g', A, 'l'), LINES.diceTop(1, 100, 5000, 5100))
+  assert.equal(dice.move('g', A, 'l'), LINES.diceTop(1, 100, 3000, 3100))
   assert.ok(marks.includes('diceTop'))
   const other = setup([2, 5])
   other.dice.start('g', B, 'Bo')
   other.dice.move('g', B, 'h')
   other.timers.at(-1).run()
-  assert.deepEqual(other.said, [LINES.diceLeft('Bo', 75)])
-  assert.equal(other.coins.balance('g', B), 175)
-  assert.equal(coins.balance('g', A), 5100)
+  assert.deepEqual(other.said, [LINES.diceLeft('Bo', 45)])
+  assert.equal(other.coins.balance('g', B), 145)
+  assert.equal(coins.balance('g', A), 3100)
+})
+
+test('after the day\'s paid games, dice is only for fun', () => {
+  const { coins, dice } = setup([3, 5])
+  for (const game of ['one', 'two', 'three']) coins.earn('g', A, 0, '2026-12-29', game)
+  assert.equal(dice.start('g', A, 'Asha'), `${LINES.diceStart(3, { mult: 1.5, pot: 45 }, 30)}\n${LINES.diceNoCoins}`)
+  dice.move('g', A, 'h')
+  assert.equal(dice.move('g', A, 'bank'), `${LINES.diceBanked(45, 100)}\n${LINES.diceNoCoins}`)
+  assert.equal(coins.balance('g', A), 100)
 })
 
 test('/dice starts a game in a group, and takes moves too', async () => {
@@ -78,12 +87,12 @@ test('/dice starts a game in a group, and takes moves too', async () => {
     })
     return sent[0]?.text
   }
-  assert.equal(await run('/dice'), LINES.diceStart(3, { mult: 1.5, pot: 75 }, 50))
-  assert.equal(await run('/roll h'), LINES.diceRight(6, 1.5, 75, { mult: 2, pot: 100 }))
+  assert.equal(await run('/dice'), LINES.diceStart(3, { mult: 1.5, pot: 45 }, 30))
+  assert.equal(await run('/roll h'), LINES.diceRight(6, 1.5, 45, { mult: 2, pot: 60 }))
 })
 
 test('/help dice and /help lb explain them', () => {
-  assert.match(help(false, 'dice'), /DICE\*[\s\S]*\*h\*[\s\S]*100x \(5000[\s\S]*\*bank\*/)
+  assert.match(help(false, 'dice'), /DICE\*[\s\S]*\*h\*[\s\S]*100x \(3000[\s\S]*\*bank\*/)
   assert.equal(help(false, 'roll'), help(false, 'dice'))
   assert.equal(help(false, 'lb'), LINES.lbHow)
   for (const line of [...help(false, 'dice').split('\n'), ...LINES.lbHow.split('\n')]) assert.ok(line.replace(/[`*]/g, '').length <= 44, line)
