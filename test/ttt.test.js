@@ -9,26 +9,29 @@ const A = ['a@lid', '1@s.whatsapp.net'], B = ['b@lid'], C = ['c@lid']
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
 
 function setup({ coins = 30, draw = async () => Buffer.from('board') } = {}) {
-  const sent = [], paid = [], marks = [], timers = [], drawn = []
+  const sent = [], edits = [], paid = [], marks = [], timers = [], drawn = []
   const ttt = createTtt({
-    say: async (_, content) => { sent.push(content); return { key: { id: `m${sent.length}` } } },
+    say: async (_, content) => { (content.edit ? edits : sent).push(content); return { key: { id: `m${sent.length}` } } },
     draw: async data => { drawn.push(data); return draw(data) }, random: () => 1,
     pay: (_, ids, amount) => { paid.push([ids[0], amount]); return coins }, mark: (_, ids, name, what) => marks.push(`${name} ${what}`),
     later: (act, ms) => { timers.push({ act, ms }); return {} }
   })
   const start = async () => { ttt.challenge('g', A, 'Asha', B); await settle(); assert.equal(ttt.reacted('g', B, 'Bo', 'm1', '👍'), true); await settle() }
   const play = async moves => { for (const [at, move] of [...moves].entries()) { ttt.move('g', at % 2 ? B : A, move); await settle() } }
-  return { ttt, sent, paid, marks, drawn, start, play, late: async () => { timers.at(-1).act(); await settle() }, last: () => sent.at(-1), says: () => sent.at(-1).caption ?? sent.at(-1).text }
+  return { ttt, sent, edits, paid, marks, drawn, start, play, late: async () => { timers.at(-1).act(); await settle() }, last: () => sent.at(-1), says: () => sent.at(-1).caption ?? sent.at(-1).text }
 }
 
 test('ttt: only the one who was asked can take it, and every move comes as one sticker', async () => {
-  const { ttt, sent, paid, marks, drawn, play, last, says } = setup()
+  const { ttt, sent, edits, paid, marks, drawn, play, last, says } = setup()
   ttt.challenge('g', A, 'Asha', B)
   await settle()
-  assert.match(says(), /@b, Asha wants to play you/)
+  assert.match(says(), /@b, Asha wants to play you[\s\S]*\*in:\* Asha$/)
   assert.deepEqual([ttt.reacted('g', C, 'Cy', 'm1', '👍'), ttt.reacted('g', A, 'Asha', 'm1', '👍'), ttt.reacted('g', B, 'Bo', 'mx', '👍'), ttt.reacted('g', B, 'Bo', 'm1', '')], [false, false, false, false])
+  assert.equal(edits.length, 0)
   assert.equal(ttt.reacted('g', B, '*Bo*', 'm1', '👍'), true)
   await settle()
+  // The message they reacted to now has both names.
+  assert.deepEqual(edits, [{ text: LINES.tttIn(['Asha', 'Bo']), edit: { id: 'm1' } }])
   assert.deepEqual([last().sticker.toString(), last().mentions, drawn[0].turn, drawn[0].names], ['board', ['a@lid'], 0, ['Asha', 'Bo']])
   assert.deepEqual([ttt.isMove('g', A, '5'), ttt.isMove('g', B, '5'), ttt.isMove('g', A, '10'), ttt.isMove('g', A, '0'), ttt.isMove('g', A, '5 bro'), ttt.isMove('g', C, '5')], [true, false, false, false, false, false])
   await play('1')

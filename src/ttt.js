@@ -63,7 +63,7 @@ const inText = cells => [0, 3, 6].map(row => cells.slice(row, row + 3).map((play
 
 /**
  * Tic tac toe between two people in a group. One asks, the other one reacts, and then they text the number of a square.
- * `say(chat, content)` sends something and returns the sent message, and `pay(chat, ids, amount)` returns how many coins someone really got.
+ * `say(chat, content)` sends something and returns the sent message, or changes an earlier one with `edit: key`, and `pay(chat, ids, amount)` returns how many coins someone really got.
  */
 export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, random = randomInt, later = setTimeout }) {
   const games = new Map()
@@ -110,6 +110,8 @@ export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, random 
     // Going first is worth a lot here.
     Object.assign(game, { stage: 'play', step: game.step + 1, players: random(2) ? players : players.reverse(), cells: Array(9).fill(null), turn: 0 })
     ask(chat, game)
+    // The message they reacted to says who's in, like in the other games.
+    game.post?.then(sent => sent?.key && say(chat, { text: LINES.tttIn([game.from.name, opponent.name]), edit: sent.key })).catch(error => console.error('Could not change a message:', error.message))
   }
   const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
   /** Whether someone may take a challenge: the one who was asked, or anyone else when nobody was. */
@@ -123,7 +125,8 @@ export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, random 
     challenge(chat, ids, name, to = null) {
       const game = { stage: 'asked', step: 0, from: { ids, name: clean(name) }, to, messageId: null }
       games.set(chat, game)
-      Promise.resolve(say(chat, { text: LINES.tttAsk(clean(name), to && tag(to[0]), ASK_MS / 1000), ...(to && { mentions: [to[0]] }) })).then(sent => {
+      game.post = Promise.resolve(say(chat, { text: LINES.tttAsk(clean(name), to && tag(to[0]), ASK_MS / 1000), ...(to && { mentions: [to[0]] }) }))
+      game.post.then(sent => {
         game.messageId = sent?.key?.id ?? null
         if (!game.messageId && games.get(chat) === game && game.stage === 'asked') games.delete(chat)
       })

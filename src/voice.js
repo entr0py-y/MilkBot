@@ -788,7 +788,8 @@ export const LINES = {
     votes.length ? `votes: ${votes.map(({ name, count }) => `${name} ${count}`).join(', ')}` : 'nobody voted',
     paid.map(({ name, coins }) => coins ? `${name} +${coins} 🪙` : `${name} wins for fun, no paid games left today`).join('\n')
   ].join('\n'),
-  tttAsk: (from, to, seconds) => to ? `*⭕ TIC TAC TOE*\n${to}, ${from} wants to play you\nreact to this message to start, ${seconds} seconds` : `*⭕ TIC TAC TOE*\n${from} wants to play\nfirst one to react to this message is in, ${seconds} seconds`,
+  tttAsk: (from, to, seconds) => to ? `*⭕ TIC TAC TOE*\n${to}, ${from} wants to play you\nreact to this message to start, ${seconds} seconds\n\n*in:* ${from}` : `*⭕ TIC TAC TOE*\n${from} wants to play\nfirst one to react to this message is in, ${seconds} seconds\n\n*in:* ${from}`,
+  tttIn: names => `*⭕ TIC TAC TOE*\n\n*in:* ${names.join(', ')}\n${names.length} playing, no more joining`,
   tttNobody: name => `nobody took ${name}'s tic tac toe. next time`,
   tttOn: "there's already a tic tac toe going. wait for it, or `/cancel`",
   tttNone: 'no tic tac toe here. `/ttt @someone` starts one',
