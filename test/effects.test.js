@@ -42,7 +42,7 @@ test('/dead is hard black and white, with two hearts in one line on every frame'
     const { data } = await sharp(out, { page }).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), red = { left: 0, right: 0, else: 0 }, rows = { left: [], right: [] }
     for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
       const [r, g, b] = data.subarray((y * SIDE + x) * 4)
-      if (r - Math.max(g, b) > 90) { const side = y < 390 ? 'else' : x < 250 ? 'left' : x > 262 ? 'right' : 'else'; red[side]++; rows[side]?.push(y) }
+      if (r - Math.max(g, b) > 90) { const side = y < 295 ? 'else' : x < 250 ? 'left' : x > 262 ? 'right' : 'else'; red[side]++; rows[side]?.push(y) }
     }
     assert.ok(red.left > 2500 && red.right > 2500 && !red.else, JSON.stringify(red))
     assert.ok(Math.abs(rows.left[0] - rows.right[0]) < 3 && Math.abs(rows.left.at(-1) - rows.right.at(-1)) < 3)
@@ -61,9 +61,9 @@ test('photos stay photos, in their own shape and the right way up', async () => 
   const turned = await look(await photoWithEffect('invert', photo))
   assert.deepEqual([turned.format, turned.width, turned.height, turned.channels], ['raw', 600, 900, 3])
   assert.ok(isLike(turned.at(300, 100), [181, 111, 38]) && isLike(turned.at(300, 800), [23, 38, 79]))
-  const dead = await look(await photoWithEffect('dead', photo)), red = { left: 0, right: 0, else: 0 }
-  for (let y = 0; y < 900; y++) for (let x = 0; x < 600; x++) { const [r, g, b] = dead.at(x, y); if (r - Math.max(g, b) > 90) red[y < 700 ? 'else' : x < 300 ? 'left' : 'right']++ }
-  assert.ok(red.left > 2500 && red.right > 2500 && !red.else, JSON.stringify(red))
+  const dead = await look(await photoWithEffect('dead', photo)), red = { left: 0, middle: 0, right: 0, else: 0 }
+  for (let y = 0; y < 900; y++) for (let x = 0; x < 600; x++) { const [r, g, b] = dead.at(x, y); if (r - Math.max(g, b) > 90) red[y < 645 ? 'else' : x < 236 ? 'left' : x > 363 ? 'right' : 'middle']++ }
+  assert.ok(red.left > 2500 && red.middle > 2500 && red.right > 2500 && !red.else, JSON.stringify(red))
   const big = await sharp({ create: { width: 4000, height: 1000, channels: 3, background: '#888' } }).jpeg().toBuffer(), { format, width, height } = await sharp(await photoWithEffect('dead', big)).metadata()
   assert.deepEqual([format, width, height], ['jpeg', 2048, 512])
   await assert.rejects(photoWithEffect('reverse', photo), { why: 'still' })

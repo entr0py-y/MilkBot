@@ -115,7 +115,7 @@ const HELP_PAGES = {
 \`/steal\` reply to a sticker to make it yours
 \`/invert\` a sticker in opposite colors
 \`/reverse\` plays a moving sticker backwards
-\`/dead\` black and white sticker with 💔 💔
+\`/dead\` black and white with 💔 💔 on it
 \`/download link\` saves a reel or video
 \`/audio\` reply to a video for its sound
 \`/song stolen from each other\` the whole song

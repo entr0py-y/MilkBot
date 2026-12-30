@@ -25,6 +25,9 @@ const HEART_DEFS = `<defs>
 <path d="M470 51C432 51 398 66 374 96L398 164C462 150 520 164 576 186C592 190 600 184 600 168C594 98 540 51 470 51Z" fill="url(#shine)"/>
 </g></defs>`
 
+/** How many hearts go on a sticker, and on a photo, which has more room. */
+const ON_STICKER = 2, ON_PHOTO = 3
+
 /** What went wrong, for whoever asked: 'odd' (not a normal sticker), 'still' (nothing to reverse) or 'long'. */
 export class EffectError extends Error { constructor(why) { super(`Effect: ${why}`); this.why = why } }
 
@@ -40,17 +43,16 @@ async function edgesOf(webp) {
   return right < 0 ? { left: 0, top: 0, right: SIZE, bottom: SIZE } : { left: left * scale, top: top * scale, right: (right + 1) * scale, bottom: (bottom + 1) * scale }
 }
 
-/** 💔 💔 in one line on an empty sheet, with the upper left corner of the first one at `x` and `y`. */
-const sheet = ({ width, height, x, y, size, gap }) => {
-  const one = x => `<use href="#heart" transform="translate(${x} ${y}) scale(${size / 640})"/>`
-  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${HEART_DEFS}${one(x)}${one(x + size + gap)}</svg>`)).png().toBuffer()
+/** `count` times 💔 in one line on an empty sheet. `middle` is the middle of the line, and `y` its upper edge. */
+const sheet = ({ width, height, middle, y, size, count }) => {
+  const step = size * 1.24, line = Array.from({ length: count }, (_, at) => `<use href="#heart" transform="translate(${middle - size / 2 + (at - (count - 1) / 2) * step} ${y}) scale(${size / 640})"/>`)
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${HEART_DEFS}${line.join('')}</svg>`)).png().toBuffer()
 }
 
-/** The hearts for a sticker, under whatever is on it, or low on it when there's no room below. */
+/** The hearts for a sticker, low in the middle of whatever is on it. */
 async function hearts(webp) {
-  const { left, top, right, bottom } = await edgesOf(webp), size = Math.min(104, Math.max(72, Math.min(right - left, bottom - top) * 0.22)), gap = size * 0.24
-  const x = Math.min(SIZE - 8, Math.max(8 + size * 2 + gap, (left + right) / 2 + size + gap / 2)) - size * 2 - gap, y = Math.min(SIZE - 8, bottom + size * 0.4) - size
-  return sheet({ width: SIZE, height: SIZE, x, y, size, gap })
+  const { left, top, right, bottom } = await edgesOf(webp), size = Math.min(104, Math.max(72, Math.min(right - left, bottom - top) * 0.22)), half = size * 1.24 * (ON_STICKER - 1) / 2 + size / 2 + 8
+  return sheet({ width: SIZE, height: SIZE, middle: Math.min(SIZE - half, Math.max(half, (left + right) / 2)), y: Math.min(SIZE - size, bottom - size * 0.35) - size, size, count: ON_STICKER })
 }
 
 /** Every frame as plain pixels under each other, 512 by 512, with 4 numbers for each. */
@@ -115,6 +117,6 @@ export async function photoWithEffect(effect, photo) {
     .flatten({ background: '#fff' }).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const open = pixels => sharp(pixels, { raw: { width, height, channels: 4 } }), finish = picture => picture.removeAlpha().jpeg({ quality: 90 }).toBuffer()
   if (effect === 'invert') return finish(open(data).negate({ alpha: false }))
-  const size = Math.min(width, height) * 0.17, gap = size * 0.24
-  return finish(open(noir(data)).composite([{ input: await sheet({ width, height, x: width / 2 - size - gap / 2, y: height - size * 1.35, size, gap }) }]))
+  const size = Math.min(width, height) * 0.17
+  return finish(open(noir(data)).composite([{ input: await sheet({ width, height, middle: width / 2, y: height - size * 2.3, size, count: ON_PHOTO }) }]))
 }
