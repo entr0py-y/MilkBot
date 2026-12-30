@@ -52,12 +52,13 @@ test('the profile card shows stamps under the list, and empty places without the
   assert.equal((await sharp(three).metadata()).height, 1920)
 })
 
-function setup() {
+function setup(more = () => {}) {
   const stones = stonesOf(), coins = createCoins(path.join(dir, `${Math.random()}-coins.json`))
   coins.add('g', A, 50), coins.add('g', B, 900), coins.add('other', D, 4000)
   stones.mark('g', A, 'Asha', 'words', 2), stones.mark('g', B, 'Bo', 'words'), stones.mark('g', B, 'Bo', 'bombWins', 4), stones.mark('g', A, 'Asha', 'claims')
   // Someone who was never in this group.
   stones.mark('other', D, 'Dev', 'words', 5), stones.mark('other', D, 'Dev', 'messages', 120), stones.mark('g', A, 'Asha', 'messages', 30)
+  more(stones)
   const run = async (text, isGroup = true) => {
     const sent = []
     await runCommand({
@@ -81,6 +82,19 @@ test('/lb shows everyone in every group, for whatever was asked', async () => {
   assert.match(await run('/lb achievements'), /MOST STONES\*[\s\S]*Asha/)
   assert.match(await run('/lb wins'), /ALL GAME WINNERS\*\n🥇 (Dev|Bo) \*5\*\n🥈 (Dev|Bo) \*5\*\n🥉 Asha \*2\*/)
   assert.match(await run('/lb messages'), /BIGGEST YAPPERS\*\n🥇 Dev \*120\*\n🥈 Asha \*30\*/)
+  assert.equal(await run('/lb bets'), LINES.lbFewBets(10))
   // It works in private too.
   assert.match(await run('/lb coins', false), /RICHEST\*\n🥇 Dev/)
+})
+
+test('/lb bets ranks by the part of their bets someone wins, once they made enough', async () => {
+  const run = setup(stones => {
+    for (const [ids, name, won, lost] of [[A, 'Asha', 30, 20], [B, 'Bo', 8, 4], [C, 'Cy', 9, 0], [D, 'Dev', 6, 4]]) {
+      stones.mark('g', ids, name, 'betsWon', won)
+      if (lost) stones.mark('g', ids, name, 'betsLost', lost)
+    }
+  })
+  // Cy has won all of theirs, but nine are too few. With the same part won, more bets come first.
+  const board = [LINES.lbTitle('best at betting'), '🥇 Bo *67%* (8 of 12)', '🥈 Asha *60%* (30 of 50)', '🥉 Dev *60%* (6 of 10)', LINES.lbBetsNote(10), LINES.lbEveryone].join('\n')
+  for (const word of ['bets', 'bet', 'gamblers']) assert.equal(await run(`/lb ${word}`), board)
 })

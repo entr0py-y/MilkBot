@@ -1,4 +1,5 @@
 import { createActivity } from './activity.js'
+import { photoWithEffect, withEffect } from './effects.js'
 import { imageToSticker, stickerPreview, stickerToSticker, toModelImage, toOpus, videoToSticker } from './media.js'
 import { labelSticker } from './label.js'
 import { createCoins } from './coins.js'
@@ -24,7 +25,7 @@ import { fetchAnimeGif } from './anime.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 /** The commands that do something with a file. For all others it doesn't matter what they reply to. */
-const USES_FILES = new Set(['sticker', 'image', 'audio', 'pdf', 'strip', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'steal', 'ask'])
+const USES_FILES = new Set(['sticker', 'image', 'audio', 'pdf', 'strip', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'steal', 'ask', 'invert', 'reverse', 'dead'])
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
 const STICKER_EVERY_MS = 5000
@@ -174,6 +175,17 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       return audio ? 'Sticker with sound sent.' : 'Sticker sent.'
     }
 
+    /** Changes the sticker, photo or video someone means. A photo stays a photo, the others come as a sticker. Returns false when there is none. */
+    const changeSticker = async effect => {
+      const visual = findVisual()
+      if (!visual) return false
+      if (visual.kind === 'image') { await send({ image: await photoWithEffect(effect, await load(visual)) }); return true }
+      const sticker = labelSticker(await withEffect(effect, visual.kind, await load(visual)))
+      await send({ sticker })
+      lastStickers.set(chatId, sticker)
+      return true
+    }
+
     /** Sends a finished picture as a sticker, which later requests can still change. */
     const postSticker = async picture => {
       const sticker = labelSticker(await imageToSticker(picture))
@@ -265,7 +277,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker, changeSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

@@ -20,6 +20,7 @@ import { GAME_TITLES, playCommands, personOf, runningGame } from './play.js'
 import { shopCommands } from './shop.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
 import { isAudioDocument, toModelImage, toOpus, toPicture } from './media.js'
+import { EffectError } from './effects.js'
 import { isVariant } from './songs.js'
 import { clock, downloadTrack, songFileName, SongError } from './songdl.js'
 import { footballScores } from './football.js'
@@ -29,11 +30,12 @@ import { suggest } from './suggest.js'
 import { remindCommands } from './remind.js'
 import { readTranslation } from './translate.js'
 import { readPlace, weatherIn } from './weather.js'
+import { LEAST_BETS } from './stones.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', p: 'profile', d: 'download', m: 'song', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
-  toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
+  invert: 'invert', reverse: 'reverse', dead: 'dead', toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
   wyr: 'wyr', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', duel: 'duel', match: 'match', matches: 'match', matchbet: 'match', matchbets: 'match', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', scramble: 'scramble', unscramble: 'scramble', jumble: 'scramble', cancel: 'cancel', bomb: 'bomb', fuse: 'bomb', imposter: 'imposter', impostor: 'imposter', undercover: 'imposter', ttt: 'ttt', tictactoe: 'ttt', xo: 'ttt', roulette: 'roulette', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', crash: 'crash', taboo: 'taboo', banword: 'taboo', bannedword: 'taboo', bounty: 'bounty', bounties: 'bounty', draw: 'draw', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survive: 'survive', survival: 'survive', disaster: 'survive', rules: 'rules', rule: 'rules', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', remind: 'remind', reminder: 'remind', reminders: 'remind', remindme: 'remind', translate: 'translate', tr: 'translate', weather: 'weather', mausam: 'weather', ask: 'ask', ping: 'info', info: 'info', groups: 'groups', group: 'groups', mod: 'mod', portal: 'mod', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
@@ -47,7 +49,7 @@ export const MODERATION = new Set(['add', 'remove', 'warn', 'unwarn', 'promote',
 const GLOBAL_TOP = 10
 const LEADERBOARDS = Object.fromEntries(Object.entries({
   xpTop: 'xp exp rank ranks ranking level levels', stonesTop: 'achievements achievement achievments stones stone stamps stamp badges', rich: 'coins coin money cash rich richest balance',
-  wins: 'wins win games game all', top: 'messages message yap yappers yapper chat talk',
+  bets: 'bets bet betting better betters gamblers gambler gambling betwins', wins: 'wins win games game all', top: 'messages message yap yappers yapper chat talk',
   'game:flag': 'flag flags flagrace', 'game:whosthat': 'pokeguess whosthat wtp', 'game:zoom': 'zoom', 'game:closest': 'closest nearest',
   'game:math': 'math maths', 'game:scramble': 'scramble unscramble jumble', 'game:hangman': 'hangman hm', 
   'game:bomb': 'bomb fuse', 'game:imposter': 'imposter impostor undercover', 'game:ttt': 'ttt tictactoe xo', 'game:roulette': 'roulette russian russianroulette rr', 'game:crash': 'crash', 'game:draw': 'draw sketch skribbl scribble pictionary', 'game:survive': 'survive survival disaster', 'game:cards': 'cards card battle battles', 'game:poke': 'poke pokemon'
@@ -146,7 +148,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, translate, askAbout, reminders = null, weather = weatherIn, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, translate, askAbout, reminders = null, weather = weatherIn, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, changeSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -219,6 +221,9 @@ export async function runCommand({ command: { name, word = name, args }, request
       await makeSticker({ source: 'attached', caption: args, sound: 'none' })
       stones?.mark(chatId, sender, request.name, 'stickers')
     },
+    invert: () => effect('invert'),
+    reverse: () => effect('reverse'),
+    dead: () => effect('dead'),
     async download() {
       if (!link) return say(LINES.noLink)
       await clocked('download', async () => {
@@ -690,6 +695,16 @@ export async function runCommand({ command: { name, word = name, args }, request
     })
   }
 
+  /** Another version of the sticker it replies to. */
+  async function effect(which) {
+    try {
+      if (!await changeSticker(which)) await say(LINES.effectHow(which))
+    } catch (error) {
+      if (!(error instanceof EffectError)) throw error
+      await say({ odd: LINES.effectOdd, still: LINES.effectStill, long: LINES.effectLong }[error.why])
+    }
+  }
+
   async function reactAnime(action) {
     // It used to take people out, so an admin may still mean that.
     if (action === 'kick' && !allowed) return say(LINES.kickMoved)
@@ -730,14 +745,15 @@ export async function runCommand({ command: { name, word = name, args }, request
       : board === 'rich' ? ['richest', 'coin', coins.ranking(GLOBAL_TOP).map(({ ids, coins: count }) => ({ ids, name: named(ids), count }))]
       : board === 'xpTop' ? ['highest ranks', 'xp', (stones?.everyone ? xpBoard({ stones, poke }) : []).slice(0, GLOBAL_TOP).map(({ ids, name: who, total }) => ({ ids, name: who, count: total, badge: rankOf(total).emoji }))]
       : board === 'stonesTop' ? ['most stones', 'stone', (stones?.ranking?.(null) ?? []).slice(0, GLOBAL_TOP)]
+      : board === 'bets' ? ['best at betting', '', (stones?.betRanking?.(GLOBAL_TOP) ?? []).map(({ ids, name: who, won, made }) => ({ ids, name: who, count: `${Math.round(won / made * 100)}%`, about: `${won} of ${made}` }))]
       : board === 'wins' ? ['all game winners', 'win', (stones?.winsRanking?.(null, GLOBAL_TOP) ?? []).map(entry => ({ ...entry, count: entry.total }))]
       : ['biggest yappers', 'message', stones?.countRanking?.('messages', GLOBAL_TOP) ?? []]
-    if (!rows.length) return say(game ? LINES.lbNobody(GAME_TITLES[game]) : LINES.lbEmpty)
-    const lines = rows.map(({ name: who, count, badge }, at) => `${['🥇', '🥈', '🥉'][at] ?? `${at + 1}.`} ${badge ? `${badge} ` : ''}${who || 'someone'} *${count.toLocaleString('en-US')}*`)
+    if (!rows.length) return say(game ? LINES.lbNobody(GAME_TITLES[game]) : board === 'bets' ? LINES.lbFewBets(LEAST_BETS) : LINES.lbEmpty)
+    const lines = rows.map(({ name: who, count, badge, about }, at) => `${['🥇', '🥈', '🥉'][at] ?? `${at + 1}.`} ${badge ? `${badge} ` : ''}${who || 'someone'} *${count.toLocaleString('en-US')}*${about ? ` (${about})` : ''}`)
     // Someone's photo only goes on the picture in a chat they're in.
     const members = chat.isGroup ? (await chat.group()).people ?? [] : [sender], isHere = members.some(ids => ids.some(id => rows[0].ids.includes(id)))
-    await send(await pictured({ text: [LINES.lbTitle(title), ...lines, LINES.lbEveryone].join('\n') }, chat.draw, {
-      title, ids: isHere ? rows[0].ids : [], rows: rows.map(({ name: who, count }) => ({ name: who || 'someone', value: count, note: count === 1 || unit === 'xp' ? unit : `${unit}s` }))
+    await send(await pictured({ text: [LINES.lbTitle(title), ...lines, ...(board === 'bets' ? [LINES.lbBetsNote(LEAST_BETS)] : []), LINES.lbEveryone].join('\n') }, chat.draw, {
+      title, ids: isHere ? rows[0].ids : [], rows: rows.map(({ name: who, count, about }) => ({ name: who || 'someone', value: count, note: about ?? (count === 1 || unit === 'xp' ? unit : `${unit}s`) }))
     }))
   }
 

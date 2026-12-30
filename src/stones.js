@@ -66,6 +66,8 @@ export const STONES = [
 const LAST = STONES.at(-1)
 /** The stones someone has that still exist. */
 const held = have => STONES.filter(({ name }) => have[name])
+/** With fewer bets than this, one lucky win would be enough for the top of the board. */
+export const LEAST_BETS = 10
 /** Counted so often that it's only written down now and then. */
 const FREQUENT = new Set(['messages', 'night', 'commands'])
 
@@ -165,6 +167,11 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     countRanking(what, limit = 10) {
       return players.map(({ name, ids, counts }) => ({ name: name || 'someone', ids, count: counts[what] ?? 0 }))
         .filter(({ count }) => count).sort((a, b) => b.count - a.count).slice(0, limit)
+    },
+    /** Who wins the biggest part of their bets, in /bet and /match, among everyone who made enough of them. */
+    betRanking(limit = 10) {
+      return players.map(({ name, ids, counts }) => ({ name: name || 'someone', ids, won: counts.betsWon ?? 0, made: (counts.betsWon ?? 0) + (counts.betsLost ?? 0) }))
+        .filter(({ made }) => made >= LEAST_BETS).sort((a, b) => b.won / b.made - a.won / a.made || b.made - a.made).slice(0, limit)
     },
     /** Who won one game most often, among the people of one group, or among everyone without one. */
     gameRanking(people, game, limit = 10) {

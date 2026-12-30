@@ -113,6 +113,9 @@ const HELP_PAGES = {
 \`/sticker\` reply to a photo or video
 \`/sticker MONDAY\` same, with text on it
 \`/steal\` reply to a sticker to make it yours
+\`/invert\` a sticker in opposite colors
+\`/reverse\` plays a moving sticker backwards
+\`/dead\` black and white sticker with 💔 💔
 \`/download link\` saves a reel or video
 \`/audio\` reply to a video for its sound
 \`/song stolen from each other\` the whole song
@@ -123,7 +126,8 @@ const HELP_PAGES = {
 anime stickers, in weeb mode:
 \`/kiss\` \`/hug\` \`/pat\` \`/punch\` \`/kick\` \`/slap\`
 \`/bonk\` \`/cuddle\` \`/bite\` \`/cry\` \`/blush\` \`/wave\`
-> or just say "sticker with vine boom"`,
+> or just say "sticker with vine boom"
+> \`/dead\` and those two take photos too`,
 
   fun: `*🎲 FUN & CHAT*
 \`/quote\` reply to a text for a quote pic
@@ -181,6 +185,7 @@ anime stickers, in weeb mode:
 \`/shop\` new looks for your /profile
 \`/lb coins\` richest, from every group
 \`/lb xp\` highest ranks
+\`/lb bets\` who wins most of their bets
 \`/lb hangman\` top winners of one game
 \`/stats @someone\` games won and lost
 > every board: \`/help lb\``,
@@ -606,6 +611,10 @@ export const LINES = {
   bot: ["yeah, i'm a bot", "yep, i'm a bot. happy to help though", "i'm a bot, not a person"],
   noLink: 'send a link with it, or reply to one with `/download`',
   noAudio: 'reply to a video or voice note with `/audio`, or send a video link with it',
+  effectHow: which => `reply to a sticker with \`/${which}\`. photos and videos work too`,
+  effectOdd: "whatsapp made that sticker in its own weird format. can't change it",
+  effectStill: "that one doesn't move, so there's nothing to reverse. try a moving sticker, a gif or a video",
+  effectLong: 'that sticker is too long for me. try a shorter one',
   noSticker: 'reply to a sticker with `/image`',
   pdfHow: "send me the photos in order, then `/pdf` again. 20 max, you've got 10 minutes",
   pdfDone: pages => pages === 1 ? '1 page' : `${pages} pages. count them before you submit`,
@@ -794,11 +803,13 @@ export const LINES = {
   raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (just for fun)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
-  lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
+  lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb bets` bets won out of all bets\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
   lbUnknown: word => `no leaderboard for "${word}". try \`/lb coins\`, \`/lb stones\`, \`/lb wins\` or a game like \`/lb hangman\``,
   lbTitle: title => `*🏆 ${title.toUpperCase()}*`,
   lbNobody: game => `nobody has won ${game} yet`,
   lbEmpty: 'nobody is on this one yet',
+  lbFewBets: least => `nobody has made ${least} bets yet. \`/bet\` and \`/match\` count`,
+  lbBetsNote: least => `> bets won out of all bets, from ${least} bets on`,
   lbEveryone: '> everyone, in every group',
   winsEmpty: 'no game wins yet. play a game first',
   cancelNone: 'no game is running right now',
