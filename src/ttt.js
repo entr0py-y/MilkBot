@@ -1,10 +1,9 @@
 import { randomInt } from 'node:crypto'
-import path from 'node:path'
 import sharp from 'sharp'
-import { pictured } from './board.js'
 import { tag } from './fun.js'
+import { labelSticker } from './label.js'
 import { paths, shapeAll, widthOf } from './lettering.js'
-import { DEFS, inAnyFont, INK, inOneLine, loadFonts, SOFT, tape } from './profile.js'
+import { inAnyFont, INK, inOneLine, loadFonts, SOFT } from './profile.js'
 import { LINES } from './voice.js'
 
 /** How long a challenge waits, and how long someone has for a move. */
@@ -18,54 +17,45 @@ const same = (ids, others) => ids.some(id => others.includes(id))
 /** The three squares that won, or nothing. Squares hold 0 for the first player, 1 for the second and null for nobody. */
 export const lineOf = cells => ROWS.find(([a, b, c]) => cells[a] !== null && cells[a] === cells[b] && cells[a] === cells[c]) ?? null
 
-const WIDTH = 900, HEIGHT = 1040, LEFT = 150, TOP = 130, CELL = 200
+const SIZE = 512, LEFT = 76, TOP = 34, CELL = 120
 const COLOURS = ['#e8407f', '#2f7fc4']
 const middleOf = at => [LEFT + (at % 3) * CELL + CELL / 2, TOP + Math.floor(at / 3) * CELL + CELL / 2]
-const svg = body => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">${DEFS}${body}</svg>`)
 const marks = [
   size => `<path d="M${-size} ${-size}L${size} ${size}M${size} ${-size}L${-size} ${size}"/>`,
   size => `<circle r="${size * 1.08}"/>`
 ]
 const drawMark = (player, x, y, size, width) => `<g transform="translate(${x} ${y})" fill="none" stroke="${COLOURS[player]}" stroke-width="${width}" stroke-linecap="round">${marks[player](size)}</g>`
+const GRID = [1, 2].map(n => `M${LEFT + n * CELL} ${TOP + 8}v${3 * CELL - 16}M${LEFT + 8} ${TOP + n * CELL}h${3 * CELL - 16}`).join('')
 
-let empty
-/** The cloth, the taped paper and the lines. They never change, so they're only drawn once. */
-const emptyBoard = () => {
-  empty ??= (async () => {
-    const cloth = await sharp(path.join(import.meta.dirname, 'cloth-pink.webp')).extract({ left: 0, top: 0, width: 1080, height: 820 }).toBuffer()
-    const lines = [1, 2].map(n => `M${LEFT + n * CELL} ${TOP + 14}v${3 * CELL - 28}M${LEFT + 14} ${TOP + n * CELL}h${3 * CELL - 28}`).join('')
-    return sharp(cloth).resize(WIDTH, HEIGHT, { fit: 'cover' }).composite([{ input: svg(`
-<rect x="${LEFT - 52}" y="${TOP - 36}" width="${3 * CELL + 104}" height="${3 * CELL + 96}" fill="${INK}" fill-opacity="0.4" filter="url(#soft)"/>
-<rect x="${LEFT - 60}" y="${TOP - 60}" width="${3 * CELL + 120}" height="${3 * CELL + 110}" rx="4" fill="#fffdfb"/>
-<path d="${lines}" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
-${tape(WIDTH / 2, TOP - 60, '#8fd3ff', 1.1)}`) }]).png({ compressionLevel: 1 }).toBuffer()
-  })()
-  empty.catch(() => { empty = null })
-  return empty
-}
-
-/** The board as a picture. `turn` is whose move it is, or null when it's over, and `line` are the three squares that won. */
+/**
+ * The board as a sticker: a sheet of paper with nothing around it, and one line below the squares, because stickers have no text of their own.
+ * `turn` is whose move it is, or null when it's over, and `line` are the three squares that won.
+ */
 export async function renderTtt({ cells, names, turn = null, line = null }) {
   const { bold: [bold] } = loadFonts()
   const squares = cells.map((player, at) => {
     const [x, y] = middleOf(at)
-    if (player !== null) return drawMark(player, x, y, 50, 24)
+    if (player !== null) return drawMark(player, x, y, 31, 16)
     if (turn === null) return ''
     const number = shapeAll(String(at + 1), bold)
-    return `<g opacity="0.45">${paths(number, x - widthOf(number, 62) / 2, y + 22, 62, SOFT)}</g>`
+    return `<g opacity="0.5">${paths(number, x - widthOf(number, 48) / 2, y + 17, 48, SOFT)}</g>`
   }).join('')
   const [from, to] = line ? [middleOf(line[0]), middleOf(line[2])] : []
-  const reach = line && Math.hypot(to[0] - from[0], to[1] - from[1]), over = line && [(to[0] - from[0]) / reach * 72, (to[1] - from[1]) / reach * 72]
-  const strike = line ? `<path d="M${from[0] - over[0]} ${from[1] - over[1]}L${to[0] + over[0]} ${to[1] + over[1]}" stroke="${INK}" stroke-width="16" stroke-linecap="round" stroke-opacity="0.85"/>` : ''
-  // Whose move it is, or who won, is on white paper. The other one steps back.
-  const shown = line ? cells[line[0]] : turn, wide = 372, top = 868
-  const players = names.map((name, at) => {
-    const x = at ? WIDTH - 64 - wide : 64, isUp = shown === null || shown === at
-    const who = inOneLine(name, 44, wide - 130) ?? inAnyFont('someone')
-    return `<g opacity="${isUp ? 1 : 0.55}">${isUp ? `<rect x="${x + 4}" y="${top + 12}" width="${wide - 8}" height="100" rx="4" fill="${INK}" fill-opacity="0.35" filter="url(#soft)"/>` : ''}
-<rect x="${x}" y="${top}" width="${wide}" height="100" rx="4" fill="#fffdfb"/>${drawMark(at, x + 54, top + 50, 19, 11)}${paths(who, x + 104, top + 66, 44, INK)}</g>`
-  }).join('')
-  return sharp(await emptyBoard()).composite([{ input: svg(`${squares}${strike}${players}`) }]).jpeg({ quality: 86 }).toBuffer()
+  const reach = line && Math.hypot(to[0] - from[0], to[1] - from[1]), over = line && [(to[0] - from[0]) / reach * 44, (to[1] - from[1]) / reach * 44]
+  const strike = line ? `<path d="M${from[0] - over[0]} ${from[1] - over[1]}L${to[0] + over[0]} ${to[1] + over[1]}" stroke="${INK}" stroke-width="11" stroke-linecap="round" stroke-opacity="0.85"/>` : ''
+  // Whose move it is, or who won, with their sign in front.
+  const player = line ? cells[line[0]] : turn, ends = player === null ? shapeAll('draw', bold) : line ? shapeAll('wins', bold) : null
+  const size = 46, spare = ends && player !== null ? widthOf(ends, size) + 14 : 0
+  const name = player === null ? null : inOneLine(names[player], size, 330 - spare) ?? inAnyFont('someone')
+  const wide = player === null ? widthOf(ends, size) : 52 + widthOf(name, size) + spare, start = (SIZE - wide) / 2, base = 463
+  const words = player === null ? paths(ends, start, base, size, INK)
+    : `${drawMark(player, start + 18, base - 16, 14, 9)}${paths(name, start + 52, base, size, INK)}${ends ? paths(ends, start + wide - spare + 14, base, size, INK) : ''}`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}">
+<rect x="26" y="14" width="460" height="488" rx="22" fill="${INK}" fill-opacity="0.28"/>
+<rect x="26" y="8" width="460" height="488" rx="22" fill="#fffdfb"/>
+<path d="${GRID}" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round"/>
+${squares}${strike}${words}</svg>`
+  return labelSticker(await sharp(Buffer.from(svg)).webp({ quality: 90 }).toBuffer())
 }
 
 /** The board in letters, for when it can't be drawn. */
@@ -84,16 +74,19 @@ export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, random 
   }
   const about = players => players.map(({ ids }) => ids[0])
 
-  /** Sends the board. Always whole, because the next move may be there before this one is drawn. */
-  async function show(chat, game, text, people, { turn = null, line = null } = {}) {
-    const cells = [...game.cells], message = await pictured({ text, mentions: about(people) }, draw, { cells, names: game.players.map(({ name }) => name), turn, line })
-    return say(chat, message.image ? message : { ...message, text: `${inText(cells)}\n\n${text}` })
+  /** Sends the board. Always the squares as they are now, because the next move may be there before this one is drawn. */
+  async function show(chat, game, people, { turn = null, line = null } = {}) {
+    const cells = [...game.cells], mentions = about(people)
+    const sticker = await Promise.resolve(draw({ cells, names: game.players.map(({ name }) => name), turn, line })).catch(error => { console.error('Could not draw a board:', error.message); return null })
+    return say(chat, sticker ? { sticker, mentions } : { text: `${inText(cells)}${turn === null ? '' : `\n\n${SIGNS[turn]} ${tag(mentions[0])}`}`, mentions })
   }
 
-  /** Someone's move. Their time only starts once they can see the board. */
+  /** Someone's move. The sticker says whose it is, and their time only starts once they can see it. */
   async function ask(chat, game) {
     const { step, turn } = game, player = game.players[turn], count = game.cells.filter(cell => cell !== null).length
-    await show(chat, game, LINES.tttTurn(SIGNS[turn], tag(player.ids[0]), MOVE_MS / 1000, !count), [player], { turn })
+    if (!count) await say(chat, { text: LINES.tttStart(SIGNS[0], tag(player.ids[0]), MOVE_MS / 1000), mentions: about([player]) })
+    if (games.get(chat) !== game || game.step !== step) return
+    await show(chat, game, [player], { turn })
     if (game.step === step) after(chat, game, MOVE_MS, () => {
       const winner = game.players[1 - turn], isReal = count >= REAL_GAME
       games.delete(chat)
@@ -169,8 +162,8 @@ export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, random 
       const line = lineOf(cells), isFull = !cells.includes(null)
       if (line || isFull) {
         games.delete(chat)
-        if (line) show(chat, game, LINES.tttWon(tag(players[turn].ids[0]), won(chat, game, players[turn])), [players[turn]], { line })
-        else show(chat, game, LINES.tttDraw, [])
+        const text = line ? LINES.tttWon(tag(players[turn].ids[0]), won(chat, game, players[turn])) : LINES.tttDraw
+        show(chat, game, [], { line }).then(() => say(chat, { text, ...(line && { mentions: about([players[turn]]) }) }))
         return null
       }
       game.turn = 1 - turn

@@ -147,7 +147,7 @@ anime stickers, in weeb mode:
 \`/bomb\` name things before it blows
 \`/wyr\` friends guess what you'd pick
 \`/imposter\` one of you has a different word
-\`/ttt @someone\` tic tac toe, on a drawn board
+\`/ttt @someone\` tic tac toe, on a sticker
 \`/cancel\` stops the game
 \`/rules\` every game and coin limit
 > one game in detail: \`/help zoom\``,
@@ -791,7 +791,7 @@ export const LINES = {
   tttStopped: 'ok, tic tac toe is off',
   tttSelf: "you can't play yourself. tag someone else",
   tttMe: "i only draw the board. tag a person",
-  tttTurn: (sign, who, seconds, isFirst) => `${sign} ${who}, your move. ${isFirst ? `text a number from 1 to 9, ${seconds} seconds` : `${seconds} seconds`}`,
+  tttStart: (sign, who, seconds) => `${sign} ${who} starts. text a number from 1 to 9 to pick a square, ${seconds} seconds a move`,
   tttWon: (who, coins) => `🏆 ${who} wins${coins ? ` +${coins} 🪙` : ', just for fun. no paid games left today'}`,
   tttDraw: 'draw. nobody wins, nobody learns',
   tttLeft: (who, winner, coins) => `${who} took too long${coins === null ? ', so this one is off' : `, so ${winner} wins${coins ? ` +${coins} 🪙` : ''}`}`,

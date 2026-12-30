@@ -21,7 +21,7 @@ function setup({ coins = 30, draw = async () => Buffer.from('board') } = {}) {
   return { ttt, sent, paid, marks, drawn, start, play, late: async () => { timers.at(-1).act(); await settle() }, last: () => sent.at(-1), says: () => sent.at(-1).caption ?? sent.at(-1).text }
 }
 
-test('ttt: only the one who was asked can take it, and every move comes as a picture', async () => {
+test('ttt: only the one who was asked can take it, and every move comes as one sticker', async () => {
   const { ttt, sent, paid, marks, drawn, play, last, says } = setup()
   ttt.challenge('g', A, 'Asha', B)
   await settle()
@@ -29,7 +29,7 @@ test('ttt: only the one who was asked can take it, and every move comes as a pic
   assert.deepEqual([ttt.reacted('g', C, 'Cy', 'm1', '👍'), ttt.reacted('g', A, 'Asha', 'm1', '👍'), ttt.reacted('g', B, 'Bo', 'mx', '👍'), ttt.reacted('g', B, 'Bo', 'm1', '')], [false, false, false, false])
   assert.equal(ttt.reacted('g', B, '*Bo*', 'm1', '👍'), true)
   await settle()
-  assert.deepEqual([last().image.toString(), last().mentions, drawn[0].turn, drawn[0].names], ['board', ['a@lid'], 0, ['Asha', 'Bo']])
+  assert.deepEqual([last().sticker.toString(), last().mentions, drawn[0].turn, drawn[0].names], ['board', ['a@lid'], 0, ['Asha', 'Bo']])
   assert.deepEqual([ttt.isMove('g', A, '5'), ttt.isMove('g', B, '5'), ttt.isMove('g', A, '10'), ttt.isMove('g', A, '0'), ttt.isMove('g', A, '5 bro'), ttt.isMove('g', C, '5')], [true, false, false, false, false, false])
   await play('1')
   assert.equal(ttt.move('g', B, '1'), '❌')
@@ -38,8 +38,9 @@ test('ttt: only the one who was asked can take it, and every move comes as a pic
   await play('253')
   assert.deepEqual([ttt.isOn('g'), says(), drawn.at(-1).line, drawn.at(-1).turn], [false, LINES.tttWon('@a', 30), [0, 1, 2], null])
   assert.deepEqual([paid, marks.sort()], [[['a@lid', 30]], ['Asha played:ttt', 'Asha tttWins', 'Asha won:ttt', 'Bo played:ttt']])
-  // The first message, the empty board and one for each of the five moves.
-  assert.equal(sent.filter(({ image }) => image).length, 6)
+  // The empty board and one for each of the five moves. In words there's only the question, how it works and who won.
+  assert.deepEqual([sent.filter(({ sticker }) => sticker).length, sent.length], [6, 9])
+  assert.match(sent[1].text, /@a starts\. text a number/)
 })
 
 test('ttt: a draw pays nothing, and a win without paid games left does not count', async () => {
@@ -72,20 +73,20 @@ test('ttt: being too slow loses a game that had really begun, and nothing before
   assert.deepEqual([nobody.says(), nobody.ttt.isOn('g')], [LINES.tttNobody('Asha'), false])
 })
 
-test('ttt: without a picture the board comes in letters', async () => {
+test('ttt: without a sticker the board comes in letters', async () => {
   const { start, play, last } = setup({ draw: async () => { throw new Error('no fonts') } })
   await start()
   await play('5')
   assert.match(last().text, /^1️⃣2️⃣3️⃣\n4️⃣❌6️⃣\n7️⃣8️⃣9️⃣\n\n⭕ @b/)
 })
 
-test('ttt: every line wins, and the picture is one', async () => {
+test('ttt: every line wins, and the sticker is one', async () => {
   assert.equal(lineOf([0, 1, 0, 1, 0, 1, 1, 0, 1]), null)
   assert.deepEqual(lineOf([1, 0, 0, 0, 1, 0, null, null, 1]), [0, 4, 8])
   assert.equal(lineOf(Array(9).fill(null)), null)
-  for (const data of [{ cells: Array(9).fill(null), names: ['Asha', 'Bo'], turn: 0 }, { cells: [0, 0, 0, 1, 1, null, null, null, null], names: ['', '😀'], line: [0, 1, 2] }]) {
+  for (const data of [{ cells: Array(9).fill(null), names: ['Asha', 'Bo'], turn: 0 }, { cells: [0, 0, 0, 1, 1, null, null, null, null], names: ['', '😀'], line: [0, 1, 2] }, { cells: [0, 1, 0, 0, 1, 1, 1, 0, 0], names: ['a', 'b'] }]) {
     const { format, width, height } = await sharp(await renderTtt(data)).metadata()
-    assert.deepEqual([format, width, height], ['jpeg', 900, 1040])
+    assert.deepEqual([format, width, height], ['webp', 512, 512])
   }
 })
 
