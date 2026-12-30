@@ -35,7 +35,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, dice = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, usage = null, reminders = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, scramble = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, dice = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, usage = null, reminders = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -189,7 +189,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       if (claimsHuman(reply, prompt)) return oneOf(LINES.bot)
       // The AI can read the board and is good at it. For a flag, telling ends the round.
       if (hangman.isSpoiled(chatId, reply)) return LINES.hangNoHelp
-      if (pokeGuess?.isSpoiled(chatId, reply) || pokeZoom?.isSpoiled(chatId, reply) || closest?.isSpoiled(chatId, reply) || math?.isSpoiled(chatId, reply) || (flags.race?.isOn(chatId) && flags.isSpoiled(chatId, reply))) return LINES.raceNoHelp
+      if (pokeGuess?.isSpoiled(chatId, reply) || pokeZoom?.isSpoiled(chatId, reply) || closest?.isSpoiled(chatId, reply) || math?.isSpoiled(chatId, reply) || scramble?.isSpoiled(chatId, reply) || (flags.race?.isOn(chatId) && flags.isSpoiled(chatId, reply))) return LINES.raceNoHelp
       if (flags.isSpoiled(chatId, reply)) return `${reply}\n\n${LINES.flagTold(flags.giveUp(chatId))}`
       if (cards?.isSpoiled(chatId, reply)) return LINES.cardNoHelp
       // With every part that can be in there. What it remembers about people is no secret, only how it's introduced.
@@ -265,7 +265,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
@@ -279,7 +279,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       }
     }
 
-    const otherGame = () => runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb, imposter, ttt }, chatId, 'bomb')
+    const otherGame = () => runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt }, chatId, 'bomb')
     // "play with me", as a reply to the bot's own game or while people can still join it. That's never about the other bot's.
     if (chat?.isGroup && bomb && wantsCompany(prompt) && (request.quotedKey ? request.quotedKey.fromMe && (bomb.isLobby(chatId) || isBombMessage(quotedText)) : addressed && bomb.isLobby(chatId))) {
       if (bomb.isLobby(chatId)) return bomb.addBot(chatId)
@@ -302,7 +302,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
 
     // In a race that would spoil it for everyone who joined. The AI could also just look at the picture.
     if (flags.race?.isOn(chatId) && asksForAnswer(prompt)) return send({ text: LINES.raceNoHelp })
-    if (closest?.asksForHelp(chatId, prompt) || math?.asksForHelp(chatId, prompt)) return send({ text: LINES.raceNoHelp })
+    if (closest?.asksForHelp(chatId, prompt) || math?.asksForHelp(chatId, prompt) || scramble?.asksForHelp(chatId, prompt)) return send({ text: LINES.raceNoHelp })
     if (pokeGuess?.isOn(chatId) || pokeZoom?.isOn(chatId)) {
       const asks = asksForAnswer(prompt) || /\b(?:pok[eé]mon|silhouette|hint)\b|\b(?:who|whos|kaun|kon)\b.{0,12}\b(?:that|this|it|he|she|ye|yeh|hai)\b/i.test(prompt.replace(/['’]/g, ''))
       if (asks || (request.quotedKey?.fromMe && attachments.some(isVisual) && !readStickerRequest(prompt))) return addressed || asks ? send({ text: LINES.raceNoHelp }) : undefined

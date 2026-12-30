@@ -150,6 +150,7 @@ anime stickers, in weeb mode:
 \`/zoom\` name pokemon from way too close
 \`/closest\` the nearest number wins
 \`/math\` first right answer scores
+\`/scramble\` unjumble the word first
 \`/bomb\` name things before it blows
 \`/wyr\` friends guess what you'd pick
 \`/imposter\` one of you has a different word
@@ -278,6 +279,15 @@ const GAME_HELP = {
 > 22 seconds each
 > 3 wrong ones and you're out of that round
 > 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
+  scramble: `*🔤 SCRAMBLE*
+\`/scramble\` 10 words with the letters mixed up
+
+> react to join, 30 seconds
+> text the word. first right one scores
+> 22 seconds each, a hint comes at 10
+> the words get longer
+> 3 wrong ones and you're out of that word
+> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
   math: `*➗ MATH RACE*
 \`/math\` 10 sums, they get harder
 
@@ -388,7 +398,7 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -724,6 +734,20 @@ export const LINES = {
     none: 'no pokemon quiz here. `/pokeguess` starts one',
     stopped: 'pokemon quiz stopped, nobody gets coins',
     broken: "couldn't get the pokemon pictures right now. try again in a bit"
+  },
+  scrambleRace: {
+    title: '*🏁 SCRAMBLE OVER*',
+    lobby: (rounds, prizes) => raceLobby(`🔤 SCRAMBLE, ${rounds} words`, prizes),
+    empty: 'nobody reacted. the letters stay a mess then',
+    begin: (names, rounds) => `${names.join(', ')}. ${rounds} words, they get longer. put the letters in order`,
+    round: (letters, topic, round, total) => `*${round}/${total}* ${topic}\n\n*${letters}*`,
+    point: (word, who, score, round, total) => `*${word}*, point for ${who} (${score} so far) [${round}/${total}]`,
+    late: (word, round, total) => `time's up [${round}/${total}], it was *${word}*`,
+    out: who => `3 wrong ones. ${who} is out of this word`,
+    on: "there's already a scramble running",
+    none: 'no scramble here. `/scramble` starts one',
+    stopped: 'scramble stopped, nobody gets coins',
+    broken: 'ran out of words somehow. try again'
   },
   mathRace: {
     title: '*🏁 MATH OVER*',
@@ -1179,6 +1203,10 @@ export const LINES = {
 
 *➗ MATH*
 > react to join, 10 sums, first right answer scores
+> same prizes as zoom
+
+*🔤 SCRAMBLE*
+> react to join, 10 words, first right one scores
 > same prizes as zoom
 
 *🤔 WYR*

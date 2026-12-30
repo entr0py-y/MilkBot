@@ -3,7 +3,8 @@ import { WORDS } from './content.js'
 
 const LIVES = 6
 const IDLE_MS = 15 * 60_000
-const REMEMBER = 60
+/** How many of the words have to come up in a group before one may come again. */
+const REST = 0.7
 const WAIT_MS = 10_000
 
 const DRAWING = [
@@ -25,6 +26,7 @@ export function createHangman({ store = { data: {}, save() {} }, now = Date.now,
     store.save()
   }
   const all = Object.entries(WORDS).flatMap(([hint, words]) => words.split(' ').map(word => ({ hint, word })))
+  const remember = Math.floor(all.length * REST)
 
   const current = chat => {
     const game = games.get(chat)
@@ -42,7 +44,7 @@ export function createHangman({ store = { data: {}, save() {} }, now = Date.now,
     start(chat, starter) {
       const recent = used.get(chat) ?? []
       const { word, hint } = pick(all.filter(({ word }) => !recent.includes(word)))
-      used.set(chat, [...recent, word].slice(-REMEMBER))
+      used.set(chat, [...recent, word].slice(-remember))
       games.set(chat, { word, hint, starter, right: new Set(), wrong: new Set(), waiting: new Map(), at: now(), started: now() })
       save()
       return show(games.get(chat))

@@ -12,6 +12,7 @@ import { personOf, prizesFor, ROUNDS } from './race.js'
 import { DUEL_MAX, DUEL_MIN } from './duel.js'
 import { MOST_TICKETS, TICKET } from './lottery.js'
 import { MATH_ROUNDS } from './math.js'
+import { SCRAMBLE_ROUNDS } from './scramble.js'
 import { LEAST } from './imposter.js'
 import { LINES } from './voice.js'
 
@@ -40,14 +41,14 @@ export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
 /** What each game is called on a leaderboard. */
-export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', cards: 'card fights', poke: 'poke battles' }
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', imposter: 'imposter', ttt: 'ttt' }
+export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', scramble: 'scramble', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', cards: 'card fights', poke: 'poke battles' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', scramble: 'scramble', imposter: 'imposter', ttt: 'ttt' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -61,7 +62,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb, imposter, ttt }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** A lobby, many questions, and coins for the best. `lines` and `win` are the ones of that game. */
   const race = async ({ game, name, lines, win, question, hint = ({ hint }, number, total) => ({ text: LINES.raceHint(hint, number, total) }), rounds = ROUNDS }) => {
@@ -242,6 +243,12 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       game: math, name: 'math', win: 'mathWins', rounds: MATH_ROUNDS,
       lines: { ...LINES.mathRace, late: ({ question, answer }, number, total) => ({ text: LINES.mathRace.late(question, answer, number, total) }) },
       question: ({ question }, number, total) => ({ text: LINES.mathRace.round(question, number, total) })
+    }),
+
+    scramble: () => race({
+      game: scramble, name: 'scramble', win: 'scrambleWins', rounds: SCRAMBLE_ROUNDS,
+      lines: { ...LINES.scrambleRace, late: ({ word }, number, total) => ({ text: LINES.scrambleRace.late(word, number, total) }) },
+      question: ({ letters, topic }, number, total) => ({ text: LINES.scrambleRace.round(letters, topic, number, total) })
     }),
 
     /** Ends whatever game is running. */
@@ -527,6 +534,12 @@ export function playPokeGuess({ pokeGuess, chatId, sender, name, text }) {
   return question ? { image: question.picture, caption: LINES.pokeRace.point(question.title, who, score, number, total) } : null
 }
 
+/** Plays an answer to /scramble. Returns what to say, or nothing. */
+export function playScramble({ scramble, chatId, sender, name, text }) {
+  const { question, out, number, total, score } = scramble.guess(chatId, sender, text) ?? {}, who = name.replace(/[*_~]/g, '').trim() || 'someone'
+  if (out) return LINES.scrambleRace.out(who)
+  return question ? LINES.scrambleRace.point(question.word, who, score, number, total) : ''
+}
 /** Plays an answer to /math. Returns what to say, or nothing. */
 export function playMath({ math, chatId, sender, name, text }) {
   const { question, out, number, total, score } = math.guess(chatId, sender, text) ?? {}, who = name.replace(/[*_~]/g, '').trim() || 'someone'

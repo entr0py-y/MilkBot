@@ -75,7 +75,7 @@ test('/globalstat adds everything up, names nobody, and only counts people who m
   await run('/ping')
   const { text } = await run('/globalstats')
   // me, a, p and the trainer. Not who was only robbed, only wrote, or isn't allowed.
-  for (const line of ['people used me: *4*', 'groups: *1*', 'commands run: *2*', 'games to play: *13*', 'coins going around: *1,600*']) assert.ok(text.includes(line), `${line}\n${text}`)
+  for (const line of ['people used me: *4*', 'groups: *1*', 'commands run: *2*', 'games to play: *14*', 'coins going around: *1,600*']) assert.ok(text.includes(line), `${line}\n${text}`)
   assert.doesNotMatch(text, /Priya|Quiet|Secret|@|stickers|messages seen/)
 
   for (const line of text.split('\n').slice(1, 6)) assert.match(line, /^\p{Extended_Pictographic}/u)

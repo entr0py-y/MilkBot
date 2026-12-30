@@ -6,7 +6,7 @@ import { readCommand } from '../src/commands.js'
 import { renderRulesCard } from '../src/rulecard.js'
 import { help, isGamePage } from '../src/voice.js'
 
-const GAMES = ['hangman', 'flag', 'pokeguess', 'zoom', 'closest', 'math', 'wyr', 'bet', 'dice', 'rob', 'daily', 'bomb', 'imposter', 'ttt', 'card', 'poke']
+const GAMES = ['hangman', 'flag', 'pokeguess', 'zoom', 'closest', 'math', 'scramble', 'wyr', 'bet', 'dice', 'rob', 'daily', 'bomb', 'imposter', 'ttt', 'card', 'poke']
 
 test('every game has a rules picture, taller when there is more to read', async () => {
   const sizes = {}
