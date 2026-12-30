@@ -158,6 +158,7 @@ anime stickers, in weeb mode:
 \`/roulette 100\` last one alive takes the pot
 \`/crash 100\` get out before it crashes
 \`/taboo\` a secret word nobody may say
+\`/draw\` draw a word, the others guess
 \`/cancel\` stops the game
 \`/rules\` every game and coin limit
 > one game in detail: \`/help zoom\``,
@@ -355,6 +356,19 @@ const GAME_HELP = {
 > 30 seconds a turn, then i pull for you
 > nobody joins? you play against me
 > only games with other people count for /lb`,
+  draw: `*🎨 DRAW*
+\`/draw\` starts one, 2 to 8 people
+\`/draw go\` doesn't wait for the full minute
+
+> react to join, then check my dm for your link
+> pick a word and draw it, 90 seconds
+> then your drawings come here one by one
+> first one to type the word: 3 points
+> after the hint: 2. the artist gets 2 too
+> best three win 60, 40 and 20 🪙 or more
+> one letter off? i react with fire
+> say your own word and nobody gets points
+> first time? you text me once in dm`,
   crash: `*🚀 CRASH*
 \`/crash 100\` bets 100, 10 to 500
 \`/crash go\` takes off early
@@ -425,7 +439,7 @@ const GAME_HELP = {
 > everyone can add more, it adds up
 > counts: flag, pokeguess, zoom, closest,
 > math, scramble, bomb, imposter, ttt,
-> roulette, crash, duels, card fights, poke
+> roulette, crash, draw, duels, cards, poke
 > you have to win it, second place gets nothing
 > several winners share it
 > nobody collects in a week? you get it back
@@ -453,7 +467,7 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -867,6 +881,24 @@ export const LINES = {
     votes.length ? `votes: ${votes.map(({ name, count }) => `${name} ${count}`).join(', ')}` : 'nobody voted',
     paid.map(({ name, coins }) => coins ? `${name} +${coins} 🪙` : `${name} wins for fun, no paid games left today`).join('\n')
   ].join('\n'),
+  sketchLobby: ({ names, seconds, least, most, open }) => `*🎨 DRAW*\n\neveryone gets a link in dm and draws a secret word. then the drawings come here and the others guess\n\n${open ? `react to this message to join, ${seconds} seconds. ${least} to ${most} people\n\n` : ''}*in:* ${names.join(', ')}${open ? '' : `\n${names.length} playing, no more joining`}`,
+  sketchWrite: (who, seconds, link) => `${who.join(', ')} text me anything in private to get your link, ${seconds} seconds. only needed once${link ? `\n${link}` : ''}`,
+  sketchReady: "you're in. your link comes in a moment",
+  sketchDraw: seconds => `🎨 check my dm, your link is there. you have *${seconds}* seconds to draw. i'll post them all here after`,
+  sketchLink: url => `🎨 pick a word and draw it. it's only for you, so don't tell\n${url}`,
+  sketchShow: ({ artist, blanks, number, total, seconds }) => `*🎨 ${number}/${total}* by ${artist}\n\n\`${blanks}\`\n\nwhat is it? ${seconds} seconds`,
+  sketchHint: hint => `hint: \`${hint}\``,
+  sketchRight: ({ name, word, points, artist, drawn }) => `✅ ${name} got it, *${word}*. +${points}, and +${drawn} for ${artist}`,
+  sketchLate: word => `⏰ nobody. it was *${word}*. use your imagination next time`,
+  sketchGaveAway: (artist, word) => `${artist} just said it. it was *${word}*, and nobody gets points`,
+  sketchTitle: '*🎨 DRAW OVER*',
+  sketchFew: least => `drawing takes at least ${least} people. try again when more are around`,
+  sketchNoDm: "couldn't get the links to anyone, so this one is off. try again in a bit",
+  sketchBlank: "nobody drew anything. modern art, i guess. game's off",
+  sketchBroken: "couldn't get the drawings from the page, so this one is off. sorry",
+  sketchJoin: 'react to the draw message to join. whoever started it can say `/draw go`',
+  sketchOn: "there's already a drawing game going",
+  sketchNone: 'nobody is drawing here. `/draw` starts one',
   crashLobby: ({ bets, stake, seconds, most, open }) => `*🚀 CRASH*\n\nit climbs until it crashes. get out before that and your bet is worth what it shows\n\n${open ? `leaves in ${seconds} seconds. react to this message to bet ${stake} too, or \`/crash 50\` for your own bet. up to ${most} people\n\n` : ''}*in:* ${bets.join(', ')}${open ? '' : `\n${bets.length} on board, no more joining`}`,
   crashFlight: (mult, steps, players, mayLeave) => `🚀${'·'.repeat(steps)} *${mult}x*\n\n${players.map(({ name, stake, out }) => out ? `✅ ${name} out at ${out}x` : `🪑 ${name} ${mayLeave ? `${stake} is now ${Math.floor(stake * mult)}` : stake}`).join('\n')}\n\n${mayLeave ? 'text *out* to take it' : 'taking off. text *out* once it climbs'}`,
   crashBoom: mult => mult ? `💥 *CRASHED* right after ${mult}x` : '💥 *CRASHED* on takeoff. rip',
@@ -1347,6 +1379,11 @@ export const LINES = {
 > everyone bets the same, 10 to 500
 > last one alive takes it all
 > running gives half back, the rest goes to the lottery
+
+*🎨 DRAW*
+> 2 to 8 people draw, then guess each other's
+> 3 points before the hint, 2 after, 2 for the artist
+> same prizes as zoom
 
 *🚀 CRASH*
 > bet 10 to 500, everyone their own

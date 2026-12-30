@@ -22,3 +22,12 @@ export function unseal(kind, sealed) {
 }
 /** Who asks, without keeping their address. */
 export const visitor = request => mac('visitor', String(request.headers['x-real-ip'] ?? request.headers['x-forwarded-for'] ?? '').split(',')[0].trim()).slice(0, 16)
+
+/** Where a drawing for /draw waits for the bot, and for how long. */
+export const DRAW_S = 600, drawKey = id => `milkbot:draw:${id}`
+/** What's in a link to the drawing page, { i: id, w: words, u: until }, or null when the bot didn't make it. */
+export function readLink(link) {
+  const [, text, signature] = /^([\w-]{20,600})\.([\w-]{43})$/.exec(typeof link === 'string' ? link : '') ?? []
+  if (!text || !same(signature, mac('draw', text))) return null
+  try { return JSON.parse(Buffer.from(text, 'base64url')) } catch { return null }
+}

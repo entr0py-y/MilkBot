@@ -1,5 +1,5 @@
 {
-  "rewrites": [{ "source": "/p/:id", "destination": "/player.html" }],
+  "rewrites": [{ "source": "/p/:id", "destination": "/player.html" }, { "source": "/draw", "destination": "/draw.html" }],
   "headers": [{
     "source": "/(.*)",
     "headers": [

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Draw for MilkBot</title>
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f8f7f4">
+<meta property="og:title" content="Your turn to draw">
+<meta property="og:description" content="Only you can see the word. The group guesses.">
+<meta property="og:image" content="https://milk.sylk.monster/share.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/draw.css">
+<link rel="modulepreload" href="/ink.js">
+</head>
+<body class="drawing-page">
+<main>
+  <header class="bar">
+    <h1 id="title">Pick one to draw</h1>
+    <span class="time" id="time" role="timer" aria-label="Time left"></span>
+    <button class="main" id="done" type="button" hidden>Done</button>
+  </header>
+
+  <section id="pick" hidden>
+    <p class="muted">Only you can see these. You draw it, the group guesses it.</p>
+    <div class="words" id="words"></div>
+  </section>
+
+  <section id="studio" hidden>
+    <canvas id="paper" aria-label="Your drawing">Your browser can't draw here. Try opening the link in Chrome or Safari.</canvas>
+    <div class="tools">
+      <div class="colours" id="colours" role="radiogroup" aria-label="Colour"></div>
+      <div class="row">
+        <div class="sizes" id="sizes" role="radiogroup" aria-label="Brush size"></div>
+        <button id="undo" type="button">Undo</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="end" hidden>
+    <canvas id="copy" aria-label="What you drew"></canvas>
+    <p id="after"></p>
+  </section>
+  <p class="notice" id="notice" role="status" hidden></p>
+</main>
+<script type="module" src="/draw.js"></script>
+</body>
+</html>

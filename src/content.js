@@ -32,6 +32,34 @@ export const SCRAMBLES = {
   colours: 'black white brown pink beige ivory khaki purple orange yellow violet indigo maroon crimson lavender turquoise'
 }
 
+/** For /draw: things people can draw in a minute, and others can recognise. */
+export const DRAWINGS = [
+  'apple', 'banana', 'mango', 'watermelon', 'pineapple', 'strawberry', 'grapes', 'carrot', 'mushroom', 'onion', 'corn', 'egg', 'burger', 'pizza', 'samosa', 'jalebi',
+  'donut', 'cake', 'ice cream', 'popcorn', 'noodles', 'sandwich', 'french fries', 'lollipop', 'birthday cake', 'coffee cup', 'tea pot', 'milk', 'cat', 'dog', 'fish', 'elephant',
+  'giraffe', 'snake', 'spider', 'butterfly', 'rabbit', 'penguin', 'turtle', 'octopus', 'shark', 'crocodile', 'monkey', 'owl', 'duck', 'frog', 'bee', 'camel',
+  'peacock', 'snail', 'crab', 'whale', 'lion', 'cow', 'pig', 'horse', 'scorpion', 'bat', 'house', 'door', 'window', 'chair', 'bed', 'table',
+  'lamp', 'sofa', 'fan', 'toilet', 'bathtub', 'mirror', 'clock', 'key', 'lock', 'candle', 'umbrella', 'bucket', 'broom', 'toothbrush', 'television', 'fridge',
+  'washing machine', 'stairs', 'ladder', 'pillow', 'car', 'bus', 'train', 'bicycle', 'rocket', 'airplane', 'helicopter', 'boat', 'truck', 'auto rickshaw', 'scooter', 'traffic light',
+  'tractor', 'submarine', 'hot air balloon', 'parachute', 'anchor', 'sun', 'moon', 'star', 'rainbow', 'cloud', 'rain', 'lightning', 'snowman', 'tree', 'flower', 'cactus',
+  'mountain', 'volcano', 'island', 'beach', 'waterfall', 'river', 'fire', 'leaf', 'sunflower', 'cave', 'desert', 'phone', 'laptop', 'camera', 'headphones', 'guitar',
+  'drum', 'piano', 'microphone', 'book', 'pencil', 'scissors', 'backpack', 'glasses', 'hat', 'shoe', 'sock', 'tshirt', 'crown', 'ring', 'necklace', 'balloon',
+  'kite', 'gift', 'flag', 'bell', 'magnet', 'battery', 'hammer', 'axe', 'sword', 'bomb', 'telescope', 'robot', 'ghost', 'skeleton', 'pirate', 'ninja',
+  'witch', 'wizard', 'king', 'angel', 'alien', 'zombie', 'vampire', 'mermaid', 'dragon', 'unicorn', 'clown', 'eye', 'ear', 'nose', 'hand', 'foot',
+  'tooth', 'heart', 'brain', 'moustache', 'beard', 'skull', 'cricket bat', 'football', 'basketball', 'trophy', 'dice', 'chess', 'swimming', 'skateboard', 'boxing', 'castle',
+  'bridge', 'tent', 'temple', 'school', 'hospital', 'taj mahal', 'pyramid', 'eiffel tower', 'lighthouse', 'windmill', 'igloo', 'sleeping', 'dancing', 'crying', 'fishing', 'cooking',
+  'running', 'wedding', 'sandcastle', 'treasure chest', 'spider web', 'shopping cart', 'fireworks', 'campfire', 'playground', 'bus stop', 'night sky', 'magic wand', 'jellyfish', 'dinosaur', 'kangaroo', 'hedgehog',
+  'bird nest', 'pancake'
+]
+
+/** What else is right when someone guesses one of those. */
+export const ALSO_DRAWN = {
+  television: ['tv'], airplane: ['plane', 'aeroplane'], bicycle: ['cycle', 'bike'], phone: ['mobile', 'cellphone', 'mobile phone'], fridge: ['refrigerator'], tshirt: ['shirt'], 'auto rickshaw': ['auto', 'rickshaw'],
+  lightning: ['thunder'], moustache: ['mustache'], football: ['soccer'], glasses: ['specs', 'spectacles', 'sunglasses'], sofa: ['couch'], donut: ['doughnut'], crocodile: ['alligator'], 'hot air balloon': ['air balloon'], stairs: ['staircase'],
+  boat: ['ship'], necklace: ['chain'], bathtub: ['tub'], broom: ['jhadu'], gift: ['present'], 'tea pot': ['kettle'], 'coffee cup': ['coffee', 'cup', 'mug', 'tea cup'], king: ['raja'], sandcastle: ['sand castle'], sleeping: ['sleep'], dancing: ['dance'],
+  crying: ['cry'], fishing: ['fisherman'], running: ['run'], cooking: ['cook', 'chef'], 'cricket bat': ['cricket'], swimming: ['swim'], 'birthday cake': ['birthday'], fireworks: ['firecrackers', 'crackers'], campfire: ['bonfire'], 'french fries': ['fries'], 'night sky': ['night'],
+  'spider web': ['web'], 'shopping cart': ['cart', 'trolley'], 'treasure chest': ['treasure'], 'magic wand': ['wand'], 'bird nest': ['nest']
+}
+
 /** For /taboo: words people say all the time, each with the other ways to write it. */
 export const TABOOS = [
   'food', 'sleep slept sleeping', 'tomorrow tmrw tmr', 'today', 'money', 'phone', 'school', 'college clg', 'exam exams', 'study studying', 'home', 'party', 'movie movies', 'song songs', 'music', 'game games', 'play playing',

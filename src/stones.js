@@ -84,7 +84,7 @@ function merge(player, other) {
 /** The counts that mean a game was won, and what that game is called. Wins at games that are gone, like act and whosaid, still count. */
 export const WINS = {
   flagWins: 'flag', pokeGuessWins: 'whosthat', zoomWins: 'zoom', closestWins: 'closest', mathWins: 'math', scrambleWins: 'scramble', words: 'hangman',
-  whoWins: 'whosaid', actWins: 'act', bombWins: 'bomb', imposterWins: 'imposter', tttWins: 'ttt', rouletteWins: 'roulette', crashWins: 'crash', cardWins: 'cards', pokeWins: 'poke'
+  whoWins: 'whosaid', actWins: 'act', bombWins: 'bomb', imposterWins: 'imposter', tttWins: 'ttt', rouletteWins: 'roulette', crashWins: 'crash', drawWins: 'draw', cardWins: 'cards', pokeWins: 'poke'
 }
 
 /**
