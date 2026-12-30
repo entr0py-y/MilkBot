@@ -12,6 +12,7 @@ import { personOf, prizesFor, ROUNDS } from './race.js'
 import { DUEL_MAX, DUEL_MIN } from './duel.js'
 import { MOST_TICKETS, TICKET } from './lottery.js'
 import { MATH_ROUNDS } from './math.js'
+import { LEAST } from './imposter.js'
 import { LINES } from './voice.js'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -39,14 +40,14 @@ export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
 /** What each game is called on a leaderboard. */
-export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', hangman: 'hangman', bomb: 'bomb', cards: 'card fights', poke: 'poke battles' }
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math' }
+export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', cards: 'card fights', poke: 'poke battles' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', imposter: 'imposter', ttt: 'ttt' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, stones, lottery = null, duels = null, matchBets = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -60,7 +61,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb, imposter, ttt }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** A lobby, many questions, and coins for the best. `lines` and `win` are the ones of that game. */
   const race = async ({ game, name, lines, win, question, hint = ({ hint }, number, total) => ({ text: LINES.raceHint(hint, number, total) }), rounds = ROUNDS }) => {
@@ -144,6 +145,46 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (!await chat.dm(me, LINES.wyrAsk(wyr.start(chatId, me, who)))) { wyr.stop(chatId); return say(LINES.dmFailed) }
       wyr.go(chatId)
       await say(LINES.wyrStart)
+    }),
+
+    imposter: inPrivate(async ({ group, me }) => {
+      if (!imposter) return say(LINES.inDevelopment)
+      const word = args.trim().toLowerCase(), isMine = imposter.isStarter(chatId, sender) || isOwner
+      if (isStop) {
+        if (!imposter.isOn(chatId)) return say(LINES.imposterNone)
+        if (!isMine && !group.isAdmin(sender)) return say(LINES.hangNotYours)
+        imposter.stop(chatId)
+        return say(LINES.imposterStopped)
+      }
+      if (imposter.isOn(chatId)) {
+        if (!imposter.isLobby(chatId)) return say(LINES.imposterOn)
+        if (!/^(?:go|start)$/.test(word) || !isMine) return say(LINES.imposterJoin)
+        return imposter.go(chatId) ? undefined : say(LINES.imposterFew(LEAST))
+      }
+      const other = otherGame('imposter')
+      if (other) return say(LINES.finishFirst(other))
+      imposter.open(chatId, me, who)
+    }),
+
+    ttt: inGroup(async ({ group, idsOf, me }) => {
+      if (!ttt) return say(LINES.inDevelopment)
+      const word = args.trim().toLowerCase()
+      if (isStop) {
+        if (!ttt.isOn(chatId)) return say(LINES.tttNone)
+        if (!ttt.isStarter(chatId, me) && !isOwner && !group.isAdmin(sender)) return say(LINES.hangNotYours)
+        ttt.stop(chatId)
+        return say(LINES.tttStopped)
+      }
+      if (/^(?:yes|y|accept|ok|okay|haan|ha)$/.test(word)) return ttt.accept(chatId, me, who) ? undefined : say(LINES.tttNotAsked)
+      if (/^(?:no|n|nah|nope|decline|nahi)$/.test(word)) return say(ttt.refuse(chatId, me) ? LINES.tttRefused : LINES.tttNotAsked)
+      if (ttt.isOn(chatId)) return say(LINES.tttOn)
+      const other = otherGame('ttt')
+      if (other) return say(LINES.finishFirst(other))
+      if (!targets.length && request.tagsMe) return say(LINES.tttMe)
+      const them = targets.length ? idsOf(targets[0]) : null
+      if (targets.length && !them) return say(LINES.coinsNobody)
+      if (them?.some(id => me.includes(id))) return say(LINES.tttSelf)
+      ttt.challenge(chatId, me, who, them)
     }),
 
     rules: () => say(LINES.rules),

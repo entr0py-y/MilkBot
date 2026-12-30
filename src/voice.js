@@ -146,6 +146,8 @@ anime stickers, in weeb mode:
 \`/math\` first right answer scores
 \`/bomb\` name things before it blows
 \`/wyr\` friends guess what you'd pick
+\`/imposter\` one of you has a different word
+\`/ttt @someone\` tic tac toe, on a drawn board
 \`/cancel\` stops the game
 \`/rules\` every game and coin limit
 > one game in detail: \`/help zoom\``,
@@ -292,6 +294,31 @@ const GAME_HELP = {
 > the group gets 45 seconds to guess your pick
 > 20 🪙 for knowing you
 > you get 5 🪙 for everyone who got it wrong`,
+  imposter: `*🕵️ IMPOSTER*
+\`/imposter\` starts one, react to join
+\`/imposter go\` don't wait for the full minute
+
+> 3 to 10 people
+> everyone gets the same word in dm,
+> except one person. nobody knows who
+> never texted me? you have to do that first
+> on your turn, text a clue in the group,
+> 6 words at most. don't say the word itself
+> 2 clues each, only 1 with 5 or more people
+> then vote in the poll, or text their number
+> caught: 30 🪙 if you voted for them
+> got away: 60 🪙 for the imposter
+> lost your word? text me *word* in dm`,
+  ttt: `*⭕ TIC TAC TOE*
+\`/ttt @someone\` asks them
+\`/ttt\` the first one to react plays you
+
+> they react, or say \`/ttt yes\` or \`no\`
+> text 1 to 9 to pick a square
+> three in a row wins 30 🪙, a draw pays nothing
+> 60 seconds a move, or the other one wins
+> who starts is random
+> only wins that pay coins count for /lb`,
   bet: `*🎲 BET*
 \`/bet 50 up\` or \`/bet all down\`
 
@@ -355,7 +382,7 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -736,6 +763,38 @@ export const LINES = {
   bombEmpty: thing => `*${thing}* ✓\nthat was the last one there is. do you lot not have jobs`,
   bombBoom: (who, isBot, hearts) => `💥 *BOOM*\n${isBot ? (hearts ? `that was me. ${'❤️'.repeat(hearts)} left` : "that was me, and i'm out") : hearts ? `${who} blew up. ${'❤️'.repeat(hearts)} left` : `${who} blew up and is out`}`,
   bombWon: (who, isBot, paid) => `🏆 ${isBot ? 'i win. was that supposed to be hard' : `${who} wins`}${paid.some(({ coins }) => coins) ? `\n\n${paid.filter(({ coins }) => coins).map(({ tag, coins }) => `${tag} +${coins} 🪙`).join('\n')}` : ''}`,
+  imposterLobby: ({ names, seconds, least, most, open }) => `*🕵️ IMPOSTER*\n\neveryone gets the same secret word in dm, except one person. nobody knows who, not even them. give clues, then vote them out\n\n${open ? `react to this message to join, ${seconds} seconds. ${least} to ${most} people\n\n` : ''}*in:* ${names.join(', ')}${open ? '' : `\n${names.length} playing, no more joining`}`,
+  imposterOn: "there's already an imposter game going",
+  imposterJoin: 'one is about to start. react to the message above to join',
+  imposterNone: 'no imposter game here. `/imposter` starts one',
+  imposterStopped: 'ok, stopped. the imposter gets away with it',
+  imposterFew: least => `not enough people, it takes ${least}. try again when more are around`,
+  imposterWrite: (who, seconds, link) => `${who.join(', ')} text me anything in private to get your word, ${seconds} seconds${link ? `\n${link}` : ''}`,
+  imposterReady: "you're in. your word comes when everyone's ready",
+  imposterNoDm: "couldn't get everyone's word to them, so this one is off. try again in a bit",
+  imposterWord: word => `🕵️ your word is *${word}*\n\none person has a different one, and it could be you. give your clues in the group and don't say the word`,
+  imposterClue: ({ who, round, rounds, seconds, isFirst }) => `${isFirst ? '🕵️ check your dm, everyone has their word\n\n' : ''}${rounds > 1 ? `*clue ${round} of ${rounds}* ` : ''}${who}, give a clue about your word. ${seconds} seconds`,
+  imposterClues: (players, seconds) => `*🕵️ WHO IS IT?*\n\n${players.map(({ name, clues }, at) => `${at + 1}. *${name}*: ${clues.join(', ') || 'said nothing'}`).join('\n')}\n\nvote in the poll or text their number, ${seconds} seconds`,
+  imposterPoll: 'who has the different word?',
+  imposterEnd: ({ who, isCaught, word, other, votes, paid }) => [
+    isCaught ? `🕵️ caught. it was ${who}` : `🕵️ it was ${who}, and they got away with it`,
+    `they had *${other}*, everyone else had *${word}*\n`,
+    votes.length ? `votes: ${votes.map(({ name, count }) => `${name} ${count}`).join(', ')}` : 'nobody voted',
+    paid.map(({ name, coins }) => coins ? `${name} +${coins} 🪙` : `${name} wins for fun, no paid games left today`).join('\n')
+  ].join('\n'),
+  tttAsk: (from, to, seconds) => to ? `*⭕ TIC TAC TOE*\n${to}, ${from} wants to play you\nreact to this message to start, ${seconds} seconds` : `*⭕ TIC TAC TOE*\n${from} wants to play\nfirst one to react to this message is in, ${seconds} seconds`,
+  tttNobody: name => `nobody took ${name}'s tic tac toe. next time`,
+  tttOn: "there's already a tic tac toe going. wait for it, or `/cancel`",
+  tttNone: 'no tic tac toe here. `/ttt @someone` starts one',
+  tttNotAsked: "nobody asked you. `/ttt @someone` starts one",
+  tttRefused: 'ok, no game then',
+  tttStopped: 'ok, tic tac toe is off',
+  tttSelf: "you can't play yourself. tag someone else",
+  tttMe: "i only draw the board. tag a person",
+  tttTurn: (sign, who, seconds, isFirst) => `${sign} ${who}, your move. ${isFirst ? `text a number from 1 to 9, ${seconds} seconds` : `${seconds} seconds`}`,
+  tttWon: (who, coins) => `🏆 ${who} wins${coins ? ` +${coins} 🪙` : ', just for fun. no paid games left today'}`,
+  tttDraw: 'draw. nobody wins, nobody learns',
+  tttLeft: (who, winner, coins) => `${who} took too long${coins === null ? ', so this one is off' : `, so ${winner} wins${coins ? ` +${coins} 🪙` : ''}`}`,
   bombHelp: `*💣 BOMB*
 \`/bomb\` or \`/fuse\` start one, react to join
 \`/bomb go\` don't wait for the full minute
@@ -1108,6 +1167,14 @@ export const LINES = {
 > 2 hearts each, the last one left wins
 > 5 per answer, 50 for winning, 20 for beating me
 > /bomb help for the rest
+
+*🕵️ IMPOSTER*
+> 3 to 10 people, one has a different word
+> caught: 30 for everyone who voted for them
+> got away: 60 for the imposter
+
+*⭕ TIC TAC TOE*
+> 30 for winning, nothing for a draw
 
 *☠️ HANGMAN*
 > 5 per letter, +30 for finishing the word

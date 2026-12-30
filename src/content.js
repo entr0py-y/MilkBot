@@ -96,3 +96,143 @@ export const DILEMMAS = [
   ['trip on stage while collecting an award', 'clap alone in a silent auditorium'],
   ['fail a subject your best friend also failed', 'just pass a subject your best friend topped']
 ]
+
+/** For /imposter: two words that are close enough for the same clues to fit both. */
+export const WORD_PAIRS = `
+pizza / burger
+samosa / kachori
+biryani / pulao
+momos / dumplings
+maggi / pasta
+chai / coffee
+lassi / milkshake
+pani puri / bhel puri
+gulab jamun / rasgulla
+paneer / tofu
+dosa / uttapam
+ice cream / kulfi
+ketchup / mayonnaise
+popcorn / chips
+chocolate / toffee
+mango / papaya
+lemon / orange
+watermelon / muskmelon
+potato / onion
+honey / jam
+cricket / baseball
+football / rugby
+badminton / tennis
+chess / carrom
+messi / ronaldo
+kohli / dhoni
+swimming / surfing
+gym / yoga
+cycle / scooter
+bus / train
+metro / tram
+aeroplane / helicopter
+taxi / auto rickshaw
+ship / submarine
+car / jeep
+instagram / snapchat
+whatsapp / telegram
+youtube / netflix
+spotify / radio
+google / wikipedia
+laptop / tablet
+earphones / speaker
+keyboard / piano
+camera / mirror
+charger / power bank
+calculator / computer
+batman / superman
+spiderman / deadpool
+iron man / robot
+naruto / goku
+pikachu / eevee
+doraemon / shinchan
+tom and jerry / oggy
+harry potter / percy jackson
+joker / clown
+vampire / zombie
+ghost / witch
+minecraft / roblox
+free fire / pubg
+gta / subway surfers
+ludo / snakes and ladders
+diwali / christmas
+holi / new year
+birthday / wedding
+school / college
+exam / interview
+homework / project
+teacher / principal
+library / book shop
+classroom / office
+hospital / clinic
+hotel / hostel
+mall / supermarket
+cinema / theatre
+beach / desert
+mountain / volcano
+river / lake
+island / jungle
+moon / sun
+rain / snow
+winter / autumn
+cat / tiger
+dog / wolf
+horse / donkey
+crocodile / lizard
+eagle / owl
+penguin / duck
+shark / dolphin
+mosquito / fly
+butterfly / bee
+elephant / rhino
+pillow / blanket
+umbrella / raincoat
+shoes / slippers
+watch / bracelet
+jeans / shorts
+hoodie / jacket
+glasses / helmet
+perfume / deodorant
+toothbrush / comb
+soap / shampoo
+candle / torch
+fan / air conditioner
+fridge / cupboard
+spoon / fork
+knife / scissors
+pen / pencil
+notebook / diary
+wallet / school bag
+passport / aadhaar card
+lift / escalator
+door / window
+balcony / terrace
+doctor / dentist
+police / army
+chef / waiter
+barber / tailor
+pilot / astronaut
+king / prime minister
+boyfriend / best friend
+crush / ex
+neighbour / roommate
+grandma / aunty
+first date / job interview
+breakup / divorce
+gossip / secret
+dream / nightmare
+guitar / violin
+drums / tabla
+painting / photo
+novel / comic
+passport photo / selfie
+lottery / casino
+gold / diamond
+bank / atm
+traffic jam / long queue
+`.trim().split('\n').map(line => line.split(' / '))
