@@ -64,6 +64,11 @@ test('photos stay photos, in their own shape and the right way up', async () => 
   const dead = await look(await photoWithEffect('dead', photo)), red = { left: 0, middle: 0, right: 0, else: 0 }
   for (let y = 0; y < 900; y++) for (let x = 0; x < 600; x++) { const [r, g, b] = dead.at(x, y); if (r - Math.max(g, b) > 90) red[y < 645 ? 'else' : x < 236 ? 'left' : x > 363 ? 'right' : 'middle']++ }
   assert.ok(red.left > 2500 && red.middle > 2500 && red.right > 2500 && !red.else, JSON.stringify(red))
+  // Greys end up further apart on a photo than on a sticker.
+  const greys = [100, 160], halves = await sharp({ create: { width: 512, height: 512, channels: 3, background: { r: 100, g: 100, b: 100 } } }).composite([{ input: { create: { width: 256, height: 512, channels: 3, background: { r: 160, g: 160, b: 160 } } }, left: 256, top: 0 }]).png().toBuffer()
+  const gap = async image => { const { at } = await look(await sharp(image).removeAlpha().toBuffer()); return at(400, 60)[0] - at(100, 60)[0] }
+  const [onPhoto, onSticker] = [await gap(await photoWithEffect('dead', halves)), await gap(await withEffect('dead', 'sticker', await sharp(halves).webp({ lossless: true }).toBuffer()))]
+  assert.ok(onPhoto > onSticker + 40 && onSticker > greys[1] - greys[0], `${onPhoto} ${onSticker}`)
   const big = await sharp({ create: { width: 4000, height: 1000, channels: 3, background: '#888' } }).jpeg().toBuffer(), { format, width, height } = await sharp(await photoWithEffect('dead', big)).metadata()
   assert.deepEqual([format, width, height], ['jpeg', 2048, 512])
   await assert.rejects(photoWithEffect('reverse', photo), { why: 'still' })

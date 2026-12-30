@@ -68,15 +68,21 @@ function backwards(data) {
   return turned
 }
 
-/** Black and white with a lot of contrast: the darkest part becomes black, the brightest white, and what's between moves away from grey. */
-function noir(data) {
+/** How hard the black and white is. Photos are mostly greys in the middle, so they need more than stickers to look just as strong. */
+const STICKER_LOOK = { cut: 0.02, dark: 70, light: 195, bends: 1 }, PHOTO_LOOK = { cut: 0.06, dark: 100, light: 165, bends: 2 }
+
+/**
+ * Black and white with a lot of contrast: the darkest part becomes black, the brightest white, and what's between moves away from grey.
+ * `cut` is how much of the picture counts as darkest and brightest, and every one of the `bends` pushes the greys further apart.
+ */
+function noir(data, { cut, dark, light, bends }) {
   const counts = new Uint32Array(256), brightness = at => (data[at] * 299 + data[at + 1] * 587 + data[at + 2] * 114) / 1000 | 0
   let seen = 0
   for (let at = 0; at < data.length; at += 4) if (data[at + 3] > 40) { counts[brightness(at)]++; seen++ }
   const reach = part => { let sum = 0; return Math.max(0, counts.findIndex(count => (sum += count) > seen * part)) }
   // Never so far that a light colour turns white, or a dark one black, just because nothing on it is lighter or darker.
-  const low = Math.min(70, reach(0.02)), high = Math.max(195, reach(0.98))
-  const curve = Uint8Array.from({ length: 256 }, (_, value) => { const t = Math.min(1, Math.max(0, (value - low) / (high - low))), bent = t * t * (3 - 2 * t); return Math.round((bent * 0.8 + t * 0.2) * 255) })
+  const low = Math.min(dark, reach(cut)), high = Math.max(light, reach(1 - cut))
+  const curve = Uint8Array.from({ length: 256 }, (_, value) => { const t = Math.min(1, Math.max(0, (value - low) / (high - low))), bent = Array(bends).fill().reduce(x => x * x * (3 - 2 * x), t); return Math.round((bent * 0.8 + t * 0.2) * 255) })
   for (let at = 0; at < data.length; at += 4) data[at] = data[at + 1] = data[at + 2] = curve[brightness(at)]
   return data
 }
@@ -106,7 +112,7 @@ export async function withEffect(effect, kind, data) {
   const { data: pixels, open } = await pixelsOf(webp)
   if (effect === 'reverse') { const turned = backwards(pixels); return encode(() => open(turned), { ...options, delay: times.reverse() }, limit) }
   if (effect === 'invert') return encode(() => open(pixels).negate({ alpha: false }), options, limit)
-  const input = await hearts(webp), grey = noir(pixels)
+  const input = await hearts(webp), grey = noir(pixels, STICKER_LOOK)
   return encode(() => open(grey).composite([{ input, tile: true, gravity: 'northwest' }]), options, limit)
 }
 
@@ -118,5 +124,5 @@ export async function photoWithEffect(effect, photo) {
   const open = pixels => sharp(pixels, { raw: { width, height, channels: 4 } }), finish = picture => picture.removeAlpha().jpeg({ quality: 90 }).toBuffer()
   if (effect === 'invert') return finish(open(data).negate({ alpha: false }))
   const size = Math.min(width, height) * 0.17
-  return finish(open(noir(data)).composite([{ input: await sheet({ width, height, middle: width / 2, y: height - size * 2.3, size, count: ON_PHOTO }) }]))
+  return finish(open(noir(data, PHOTO_LOOK)).composite([{ input: await sheet({ width, height, middle: width / 2, y: height - size * 2.3, size, count: ON_PHOTO }) }]))
 }
