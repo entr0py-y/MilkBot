@@ -171,7 +171,7 @@ export function cardCommands({ request, args, chatId, send, say, chat, cards, co
         },
         buy: () => {
           const bought = cards.buy(chatId, sender, clean(name), numbers[0])
-          return say(bought.error ? bought.error === 'coins' ? LINES.cardBuyPoor(bought.price, coins.balance(chatId, sender)) : bought.error === 'new' ? LINES.cardBuyNew(duration(Math.ceil(bought.wait / 60_000) * 60)) : bought.error === 'limit' ? LINES.cardBuyLimit(bought.price, bought.left) : LINES.cardBuyGone : bought.own ? LINES.cardTookBack(heroOf(bought.n).name) : LINES.cardBought(heroOf(bought.n).name, bought.price, bought.name))
+          return say(bought.error ? bought.error === 'coins' ? LINES.cardBuyPoor(bought.price, coins.balance(chatId, sender)) : bought.error === 'owes' ? LINES.giveOwes(bought.owes) : bought.error === 'new' ? LINES.cardBuyNew(duration(Math.ceil(bought.wait / 60_000) * 60)) : bought.error === 'limit' ? LINES.cardBuyLimit(bought.price, bought.left) : LINES.cardBuyGone : bought.own ? LINES.cardTookBack(heroOf(bought.n).name) : LINES.cardBought(heroOf(bought.n).name, bought.price, bought.name))
         },
         squad: () => {
           if (rest.length && !cards.setSquad(chatId, sender, numbers)) return say(LINES.cardSquadHow)

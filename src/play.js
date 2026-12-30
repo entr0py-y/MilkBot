@@ -18,6 +18,7 @@ import { ROULETTE_MAX, ROULETTE_MIN } from './roulette.js'
 import { CRASH_MAX, CRASH_MIN } from './crash.js'
 import { FINE, FINE_MAX, FINE_MIN } from './taboo.js'
 import { BOUNTY_MIN } from './bounty.js'
+import { createLoans, INTEREST, LOAN_MIN } from './loan.js'
 import { LEAST as LEAST_DRAWING } from './sketch.js'
 import { LEAST as LEAST_SURVIVING } from './survive.js'
 import { LINES } from './voice.js'
@@ -138,6 +139,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
   }
   const nameOf = ids => activity.nameOf(chatId, ids) || tag(ids[0])
   const balance = ids => coins.balance(chatId, ids)
+  const loans = createLoans({ coins, now })
   /** A sheet about one person: whoever is tagged or replied to, and otherwise the one asking. */
   const sheet = (title, rowsOf) => inGroup(async ({ idsOf, me }) => {
     const { quotedKey, quotedAuthor = [] } = request
@@ -368,7 +370,10 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     }),
 
     coins: inGroup(async ({ idsOf, me }) => {
-      if (!targets.length) return say(LINES.coinsYours(balance(me)))
+      if (!targets.length) {
+        const loan = loans.of(me)
+        return say(LINES.coinsYours(balance(me)) + (loan ? `\n${LINES.coinsOwed({ ...loan, when: kickoff(loan.due) })}` : ''))
+      }
       const person = idsOf(targets[0])
       if (!person) return say(LINES.coinsNobody)
       await say(LINES.coinsTheirs(nameOf(person).replace(/^@.*/, 'they'), balance(person)))
@@ -381,7 +386,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const streak = last === dayOf(now() - DAY_MS) ? (coins.get(chatId, me, 'streak') ?? 1) + 1 : 1
       const amount = DAILY + (Math.min(streak, MAX_STREAK) - 1) * STREAK_BONUS
       coins.set(chatId, me, { daily: today, streak })
-      await say(LINES.daily(amount, streak, coins.add(chatId, me, amount)))
+      const total = coins.add(chatId, me, amount), taken = loans.garnish(me, amount)
+      await say(LINES.daily(amount, streak, taken?.balance ?? total) + (taken ? `\n${LINES.loanGarnish(taken)}` : ''))
     }),
 
     bet: inGroup(async ({ me }) => {
@@ -452,6 +458,30 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       await say(LINES.matchPlaced({ ...placed.bet, pays: paysOf(stake, placed.bet.odds), when: kickoff(match.at), balance: placed.balance }))
     }),
 
+    /** Coins from the bank: "/loan 100" borrows, "/loan pay" pays it back, or a part of it with a number. */
+    loan: inGroup(async ({ me }) => {
+      if (/@/.test(args)) return say(LINES.loanFriend)
+      const loan = loans.of(me), limit = loans.limitOf(me)
+      const [, paying, stated] = /^(pay|repay|return|back)?\s*(?:back\s*)?(\d{1,6}|all|max)?$/i.exec(String(args ?? '').trim().replace(/\s+/g, ' ')) ?? [null, null, 'odd']
+      if (stated === 'odd') return say(LINES.loanHow)
+      if (paying) {
+        if (!loan) return say(LINES.loanNone)
+        const have = balance(me), amount = /^\d/.test(stated ?? '') ? Math.min(Number(stated), loan.owes) : loan.owes
+        if (!amount) return say(LINES.loanHow)
+        if (amount > have) return say(LINES.loanPayPoor(loan.owes, have))
+        return say(LINES.loanPaid(loans.pay(me, amount)))
+      }
+      if (loan) return say(LINES.loanOpen({ ...loan, when: kickoff(loan.due) }))
+      if (!stated) return say(LINES.loanShow({ limit, min: LOAN_MIN, interest: INTEREST }))
+      const amount = /^\d/.test(stated) ? Number(stated) : limit
+      if (amount < LOAN_MIN) return say(LINES.loanMin(LOAN_MIN))
+      const got = loans.take(chatId, me, amount)
+      if (got.error === 'new') return say(LINES.loanNew(duration(Math.ceil(got.wait / 60_000) * 60)))
+      if (got.error === 'limit') return say(LINES.loanLimit(got.limit))
+      if (got.error) return say(LINES.loanToday)
+      await say(LINES.loanGot({ amount, ...got, when: kickoff(got.due) }))
+    }),
+
     beg: inGroup(async ({ me }) => {
       const have = balance(me), today = dayOf(now())
       if (have >= BEG) return say(LINES.begRich(have))
@@ -510,7 +540,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (amount < BOUNTY_MIN) return say(LINES.bountyMin(BOUNTY_MIN))
       if (amount > balance(me)) return say(LINES.betTooMuch(balance(me)))
       // A friend could collect it, so it counts as giving coins away, with the same limits.
-      const spare = balance(me) - KEPT, day = dayOf(now()), { wait, left } = coins.handing(chatId, me, day)
+      const spare = balance(me) - KEPT, day = dayOf(now()), { wait, left, owes } = coins.handing(chatId, me, day)
+      if (owes) return say(LINES.giveOwes(owes))
       if (amount > spare) return say(LINES.givePoor(Math.max(0, spare), KEPT))
       if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
       if (amount > left) return say(LINES.giveMax(GIVE_A_DAY, left))
@@ -563,9 +594,9 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const them = idsOf(targets[0])
       if (!them) return say(LINES.coinsNobody)
       if (them.some(id => me.includes(id))) return say(LINES.giveSelf)
-      const spare = balance(me) - KEPT
+      const spare = balance(me) - KEPT, { wait, left, owes } = coins.handing(chatId, me, dayOf(now()))
+      if (owes) return say(LINES.giveOwes(owes))
       if (amount > spare) return say(LINES.givePoor(Math.max(0, spare), KEPT))
-      const { wait, left } = coins.handing(chatId, me, dayOf(now()))
       if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
       if (amount > left) return say(LINES.giveMax(GIVE_A_DAY, left))
       coins.pass(chatId, me, them, amount, dayOf(now()))

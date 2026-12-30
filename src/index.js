@@ -62,6 +62,7 @@ import { createRoulette } from './roulette.js'
 import { createCrash } from './crash.js'
 import { createTaboo } from './taboo.js'
 import { createBounties } from './bounty.js'
+import { createLoans } from './loan.js'
 import { createDrawPage, createSketch } from './sketch.js'
 import { createSurvive } from './survive.js'
 import { batteryLevel, createLive, snapshotOf } from './live.js'
@@ -127,6 +128,7 @@ const reminders = createReminders({ store: openStore(path.join(DATA_DIR, 'remind
 const matchBets = createMatchBets({ store: openStore(path.join(DATA_DIR, 'matchbets.json')), coins, lottery, mark: (...about) => mark(...about) })
 /** Like sayInGame, for anything that can be sent. Returns the sent message, or null when that didn't work. */
 const sendInGame = (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content))))
+const loans = createLoans({ coins })
 const bounties = createBounties({ store: openStore(path.join(DATA_DIR, 'bounties.json')), coins, say: sendInGame }), { beat } = bounties
 const bomb = createBomb({
   beat,
@@ -590,6 +592,7 @@ const reminding = new Set()
 function remind() {
   if (!online) return
   for (const { chat, name, total } of bounties.expired()) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.bountyOver(name, total) }))
+  for (const { chat, ids, ...found } of loans.visit()) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.loanVisit({ who: tag(ids[0]), ...found }), mentions: [ids[0]] }))
   for (const { chat, word } of taboo.over()) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.tabooSafe(word) }))
   for (const entry of reminders.due()) {
     const { chat, quoted } = entry

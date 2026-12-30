@@ -181,6 +181,7 @@ anime stickers, in weeb mode:
 \`/match arsenal 50\` bet on football
 \`/give @someone 50\` send them coins
 \`/beg\` broke? 25 coins, once a day
+\`/loan 100\` borrow, pay back in 3 days
 \`/coins\` your balance
 \`/shop\` new looks for your /profile
 \`/lb coins\` richest, from every group
@@ -462,6 +463,19 @@ const GAME_HELP = {
 > several winners share it
 > nobody collects in a week? you get it back
 > counts as giving: 500 a day, first 100 stay`,
+  loan: `*🏦 LOAN*
+\`/loan 100\` borrow from the bank
+\`/loan pay\` pay it back, or \`/loan pay 50\`
+\`/loan\` what you owe, or can borrow
+
+> you pay back 20% more, within 3 days
+> your first one is 50 to 100 coins
+> each one paid in time: 100 more, up to 500
+> one at a time, and one a day
+> no giving coins away until it's paid
+> not paid? i take it from your wallet
+> still short? 20% more, and i come every day
+> then your /daily goes to me first too`,
   lottery: `*🎟️ LOTTERY*
 \`/ticket\` or \`/ticket 3\`, 20 coins each
 \`/lottery\` the pot and your tickets
@@ -485,13 +499,13 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', loans: 'loan', borrow: 'loan', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
-const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'bounty', 'lottery', 'match'].includes(name)).length
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'bounty', 'loan', 'lottery', 'match'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -1245,6 +1259,7 @@ export const LINES = {
   flacAac: 'the source only had aac, so this one is m4a and not flac',
   songTooBig: size => `that file is ${size}, too big to send. try a shorter one`,
   coinsYours: amount => amount ? `you have *${amount}* 🪙` : 'you have nothing. try `/daily`',
+  coinsOwed: ({ owes, when, late }) => `> you owe the bank ${owes} 🪙, ${late ? 'and you\'re late' : `due ${when}`}. \`/loan pay\``,
   coinsTheirs: (name, amount) => `${name === 'they' ? 'they have' : `${name} has`} *${amount}* 🪙`,
   coinsNobody: "they're not in this group",
   dailyDone: 'you already got yours today. greedy. come back tomorrow',
@@ -1288,6 +1303,20 @@ export const LINES = {
     (coins, total) => `here's ${coins} 🪙. this is embarrassing for both of us. you have *${total}*`,
     (coins, total) => `+${coins} 🪙 out of pity. you have *${total}*`
   ],
+  loanShow: ({ limit, min, interest }) => `*🏦 THE BANK*\nyou can borrow ${min} to *${limit}* 🪙. like \`/loan ${limit}\`\n> pay back ${interest}% more within 3 days\n> or i come and take it`,
+  loanGot: ({ amount, owes, when, balance }) => `🏦 *${amount}* 🪙 for you. you have *${balance}*\n> pay back *${owes}* by ${when}, with \`/loan pay\`\n> or i come and take it myself`,
+  loanOpen: ({ owes, when, late }) => `🏦 you owe *${owes}* 🪙, ${late ? `and you're late. i'm back ${when}` : `due ${when}`}\n> \`/loan pay\` pays it, \`/loan pay 50\` a part of it`,
+  loanPaid: ({ paid, owes, balance, limit, isMore }) => owes ? `🏦 got ${paid} 🪙. still *${owes}* to go, and you have ${balance}` : `🏦 paid off, you're free. you have *${balance}* 🪙${isMore ? `\n> on time too. you can borrow up to *${limit}* now` : ''}`,
+  loanPayPoor: (owes, have) => `you owe ${owes} 🪙 and have ${have}. ${have ? `\`/loan pay ${have}\` is a start` : 'go win something'}`,
+  loanVisit: ({ who, paid, owes, fee }) => owes ? `🏦 ${who}, the bank was here. ${paid ? `i took *${paid}* 🪙` : 'your wallet is empty'} and you still owe *${owes}*${fee ? `, ${fee} of that for being late` : ''}\n> i'm back tomorrow, and your \`/daily\` goes to me first` : `🏦 ${who}, time's up. i took *${paid}* 🪙 from your wallet and we're even`,
+  loanGarnish: ({ paid, owes }) => `> ${paid} 🪙 of it went to the bank, ${owes ? `${owes} to go` : "and your loan is paid off"}`,
+  loanHow: 'like this: `/loan 100`, or `/loan pay`',
+  loanMin: min => `at least ${min} 🪙. this is a bank`,
+  loanLimit: limit => `i trust you with *${limit}* 🪙 right now. pay one back in time and it's more`,
+  loanNew: wait => `your wallet is brand new. ask again in ${wait}`,
+  loanToday: 'one loan a day. come back tomorrow',
+  loanNone: "you don't owe anything. suspicious",
+  loanFriend: 'loans only come from me. to help someone out: `/give @someone 50`',
   bountyPlaced: ({ who, by, amount, total }) => `🎯 ${who}, ${by} put *${amount}* 🪙 on your head${total > amount ? `. that makes *${total}*` : ''}\n> whoever beats you in a game gets it`,
   bountyTaken: ({ who, beaten, game, total, share }) => `🎯 *BOUNTY COLLECTED*\n${who.join(', ')} beat ${beaten} in ${game} and ${who.length > 1 ? `split *${total}* 🪙, ${share} each` : `gets *${total}* 🪙`}`,
   bountyBoard: people => people.length ? `*🎯 WANTED HERE*\n${people.map(({ name, total, by }, at) => `${at + 1}. ${name}, *${total}* 🪙 from ${by.join(', ')}`).join('\n')}\n> beat them in a game and it's yours` : 'nobody is wanted here. `/bounty @someone 100` changes that',
@@ -1356,6 +1385,7 @@ export const LINES = {
 > /duel 10 to 500, winner takes it
 > /ticket 20 each, 5 a day, drawn sundays 10 pm
 > /beg 25 when you're broke, once a day
+> /loan costs 20%, due in 3 days, first one up to 100
 > /give up to 500 a day, you keep your first 100
 > buying cards from others and /bounty count as giving
 > a new wallet can't give for 24 hours
@@ -1555,6 +1585,7 @@ export const LINES = {
   giveSelf: 'moving coins from one pocket to the other. impressive',
   givePoor: (spare, kept) => `you can give ${spare} 🪙 right now. the first ${kept} stay with you`,
   giveMax: (most, left) => `${most} 🪙 a day is the limit, card market included. ${left} left today`,
+  giveOwes: owes => `you owe the bank ${owes} 🪙. pay that first, with \`/loan pay\``,
   giveNew: wait => `your wallet is brand new. you can give coins in ${wait}`,
   gave: (who, amount) => `🎁 ${who} got ${amount} 🪙. someone's generous`,
   sheetEmpty: who => `nothing on ${who} yet. i only started counting just now`,

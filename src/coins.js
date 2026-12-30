@@ -21,6 +21,9 @@ function merge(wallet, other) {
   facts.since = wallet.since && other.since ? Math.min(wallet.since, other.since) : undefined
   for (const when of ['robbed', 'robbedAt', 'betAt']) if (wallet[when] || other[when]) facts[when] = Math.max(wallet[when] ?? 0, other[when] ?? 0)
   if (wallet.games && other.games) facts.games = wallet.games.day === other.games.day ? { day: wallet.games.day, count: (wallet.games.count ?? 0) + (other.games.count ?? 0), keys: [...wallet.games.keys ?? [], ...other.games.keys ?? []] } : wallet.games.day > other.games.day ? wallet.games : other.games
+  // Both loans are still owed, and the bank comes when the first one is due.
+  if (wallet.loan && other.loan) facts.loan = { ...wallet.loan, owes: wallet.loan.owes + other.loan.owes, due: Math.min(wallet.loan.due, other.loan.due), late: Boolean(wallet.loan.late || other.loan.late) }
+  else facts.loan = wallet.loan ?? other.loan
   Object.assign(wallet, { ...other, ...wallet, ...facts })
 }
 
@@ -86,11 +89,13 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
       save()
       return { paid: prize, full: last }
     },
-    /** What someone may still hand to others today, as { wait, left }. `wait` is how long a new wallet has to, in milliseconds. */
+    /** What someone may still hand to others today, as { wait, left, owes }. `wait` is how long a new wallet has to, in milliseconds. With a loan open they can't, or the bank would find nothing. */
     handing(group, ids, day) {
       const wallet = find(group, ids)
-      return { wait: wallet ? Math.max(0, (wallet.since ?? 0) + NEW_MS - now()) : NEW_MS, left: GIVE_A_DAY - (wallet?.givenOn === day ? wallet.given ?? 0 : 0) }
+      return { wait: wallet ? Math.max(0, (wallet.since ?? 0) + NEW_MS - now()) : NEW_MS, left: GIVE_A_DAY - (wallet?.givenOn === day ? wallet.given ?? 0 : 0), owes: wallet?.loan?.owes ?? 0 }
     },
+    /** Everyone with a loan. */
+    owing: () => wallets.filter(({ loan }) => loan).map(({ ids, loan }) => ({ ids, loan })),
     /** Hands coins from one person to another, and counts it for today. */
     pass(group, from, to, amount, day) {
       const giver = open(group, from), given = giver.givenOn === day ? giver.given ?? 0 : 0

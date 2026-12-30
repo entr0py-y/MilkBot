@@ -344,7 +344,8 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
       if (!own && coins.balance(chat, ids) < listing.price) return { error: 'coins', price: listing.price }
       if (!own) {
         // Otherwise a cheap card for a lot of coins would be a way around the limit on /give.
-        const { wait, left } = coins.handing(chat, ids, today())
+        const { wait, left, owes } = coins.handing(chat, ids, today())
+        if (owes) return { error: 'owes', owes }
         // Their day starts now, also when they never used a coin before.
         if (wait) { coins.set(chat, ids, {}); return { error: 'new', wait } }
         if (listing.price > left) return { error: 'limit', price: listing.price, left }

@@ -248,6 +248,10 @@ test('selling, levels and the market move cards and coins correctly', async () =
   assert.equal(await run(`market batman 60`), LINES.cardListed('Batman', 60, 1))
   assert.equal(cards.card('g', A, n('Batman')).count, 1)
   assert.match(await run('market', { who: B }), /\*1\.\* Batman ★★★★★★ \*60\* 🪙 from Asha/)
+  // Someone with a loan can't hand their coins to a friend this way.
+  coins.set('g', B, { loan: { owes: 120, due: Infinity, chat: 'g' } })
+  assert.equal(await run('buy 1', { who: B }), LINES.giveOwes(120))
+  coins.set('g', B, { loan: undefined })
   assert.equal(await run('buy 1', { who: B }), LINES.cardBought('Batman', 60, 'Asha'))
   assert.deepEqual([coins.balance('g', A), coins.balance('g', B), cards.card('g', B, n('Batman')).count], [140, 40, 1])
   assert.equal(await run('buy 1', { who: C }), LINES.cardBuyGone)
