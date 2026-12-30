@@ -59,6 +59,8 @@ import { LINES } from './voice.js'
 import { createUsage } from './usage.js'
 import { createTtt } from './ttt.js'
 import { createRoulette } from './roulette.js'
+import { createCrash } from './crash.js'
+import { createTaboo } from './taboo.js'
 import { batteryLevel, createLive, snapshotOf } from './live.js'
 import { createWaits } from './waits.js'
 import { createWelcome, joinedIn } from './welcome.js'
@@ -137,6 +139,8 @@ const imposter = createImposter({
 })
 const ttt = createTtt({ say: sendInGame, pay, mark: (...about) => mark(...about) })
 const roulette = createRoulette({ store: openStore(path.join(DATA_DIR, 'roulette.json')), say: sendInGame, coins, lottery, mark: (...about) => mark(...about) })
+const crashes = createCrash({ store: openStore(path.join(DATA_DIR, 'crash.json')), say: sendInGame, coins, lottery, mark: (...about) => mark(...about) })
+const taboo = createTaboo({ store: openStore(path.join(DATA_DIR, 'taboo.json')), coins, lottery })
 const fuse = createFuse({
   say: async (jid, text) => (await tell(jid, { text }))?.key.id,
   react: (jid, key, text) => tell(jid, { react: { text, key } }),
@@ -185,7 +189,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash: crashes, taboo, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -567,6 +571,7 @@ const reminding = new Set()
 /** Sends every reminder whose time has come, as a reply to the message it was about. */
 function remind() {
   if (!online) return
+  for (const { chat, word } of taboo.over()) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.tabooSafe(word) }))
   for (const entry of reminders.due()) {
     const { chat, quoted } = entry
     if (reminding.has(entry) || (isGroup(chat) && !state.isGroupOn(chat)) || pace.breakFor(chat)) continue
@@ -646,7 +651,7 @@ async function respond(message, request) {
     show: view => showScreen(chat, view, message),
     group: options => groupInfo(chat, options),
     /** For the owner, who looks after the groups from the private chat. */
-    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette }, jid) } },
+    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette, crash: crashes }, jid) } },
     leaveBehind,
     modLink: () => portal.link(),
     /** It copies the language of its own last messages, so after a switch those have to go. */
@@ -695,7 +700,8 @@ function leaveBehind(chat) {
   gemini.forget(chat)
   seenTexts.drop(chat)
   reminders.drop(chat)
-  stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette }, chat)
+  stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette, crash: crashes }, chat)
+  taboo.drop(chat)
 }
 
 /** Everything the bot sends goes through here, at a pace that doesn't look like spam. With `isUrgent` it doesn't wait. */
@@ -905,7 +911,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     const answered = tooOld ? null : people.answer(chat, reactor, people.readReaction(reaction.text ?? ''), reaction.key.id, who.replace(/[*_~`]/g, '').trim())
     if (answered) inOrder(chat, () => tell(chat, answerLine(answered)))
     // Only people who may use the bot can play, and one from before the bot was away would count as still wanting to.
-    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, pokeZoom.race, closest.race, math.race, scramble.race, bomb, imposter, ttt, roulette]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
+    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, pokeZoom.race, closest.race, math.race, scramble.race, bomb, imposter, ttt, roulette, crashes]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
     return false
   }
   const { text, media, context } = readMessage(message)
@@ -927,6 +933,9 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     key: { remoteJid: chat, id: key.id, fromMe: false, participant: key.participant }
   })) return true
   const mayPlay = state.isOpen(chat) || state.isRegistered(sender) || sender.some(id => owner.includes(id))
+  // Whatever else it is, a guess or just talking: saying the word costs. Commands and what somebody else wrote don't count.
+  const caught = !tooOld && text && mayPlay && !context?.isForwarded && !text.startsWith('/') ? taboo.hear(chat, sender, text) : null
+  if (caught) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.tabooCaught(tag(sender[0]), caught.word, caught.paid), mentions: [sender[0]] }, { quoted: { key, message } }))
   // A number that answers somebody else's message isn't a move.
   const isForOthers = Boolean(context?.stanzaId) && !userIds(context.participant).some(id => userIds(sock.user.id, sock.user.lid).includes(id)), isPlain = !tooOld && !media && !isForOthers
   // In a card fight there's only a minute for each number, while a /poke screen can wait.
@@ -940,9 +949,10 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     return true
   }
   const asMove = withoutTag(text, userIds(sock.user.id, sock.user.lid))
-  if (isPlain && mayPlay && !fights && roulette.isMove(chat, sender, asMove)) {
+  const table = isPlain && mayPlay && !fights ? [roulette, crashes].find(game => game.isMove(chat, sender, asMove)) : null
+  if (table) {
     wroteAt.set(chat, Date.now())
-    const emoji = roulette.move(chat, sender, asMove)
+    const emoji = table.move(chat, sender, asMove)
     if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } }))
     return true
   }

@@ -32,6 +32,15 @@ export const SCRAMBLES = {
   colours: 'black white brown pink beige ivory khaki purple orange yellow violet indigo maroon crimson lavender turquoise'
 }
 
+/** For /taboo: words people say all the time, each with the other ways to write it. */
+export const TABOOS = [
+  'food', 'sleep slept sleeping', 'tomorrow tmrw tmr', 'today', 'money', 'phone', 'school', 'college clg', 'exam exams', 'study studying', 'home', 'party', 'movie movies', 'song songs', 'music', 'game games', 'play playing',
+  'love', 'hate', 'sorry', 'please pls plz', 'thanks thank thx', 'wait', 'really', 'actually', 'literally', 'bored boring', 'tired', 'hungry', 'crazy', 'cute', 'funny', 'joke jokes', 'weird', 'stupid', 'smart',
+  'friend friends', 'guys', 'dude', 'bruh', 'brother', 'mom mummy', 'dad papa', 'girl girls', 'group', 'photo pic pics', 'video videos', 'call', 'online', 'reply', 'message msg', 'night', 'morning', 'late', 'soon', 'never', 'always', 'maybe',
+  'water', 'coffee', 'chai tea', 'pizza', 'cricket', 'football', 'work', 'time', 'good', 'happy', 'nice', 'same', 'true', 'fake', 'news', 'weather', 'plan plans', 'trip', 'birthday bday', 'coins', 'yesterday', 'weekend', 'sunday', 'monday', 'busy',
+  'yaar yar', 'bhai bhaiya', 'kal', 'aaj', 'nahi nhi nai', 'accha acha achha', 'sahi', 'matlab mtlb', 'pagal', 'khana', 'paisa paise', 'ghar', 'scene', 'pata', 'chalo'
+]
+
 /** Would you rather, as [this, that]. */
 export const DILEMMAS = [
   ['third wheel a couple that keeps fighting', 'third wheel a couple that baby talks'],

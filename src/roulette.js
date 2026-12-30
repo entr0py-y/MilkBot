@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { tag } from './fun.js'
+import { createStakes } from './stakes.js'
 import { LINES } from './voice.js'
 
 export const ROULETTE_MIN = 10, ROULETTE_MAX = 500
@@ -20,21 +21,11 @@ const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
 /**
  * Russian roulette for coins: everyone puts in the same bet, one bullet goes around, and the last one alive takes it all.
  * Running away gives half the bet back. The other half goes into the lottery and never to the winner, or running would be a way around the limit on /give.
- * Coins leave a wallet when someone joins. The `store` knows about them until the game is over, so a restart in the middle gives them back.
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`.
  */
-export function createRoulette({ store = { data: {}, save() {} }, say, coins, lottery = null, mark = () => {}, random = randomInt, later = setTimeout }) {
+export function createRoulette({ store, say, coins, lottery = null, mark = () => {}, random = randomInt, later = setTimeout }) {
   const games = new Map()
-  let held = store.data.held ?? []
-  const keep = list => { held = store.data.held = list; store.save() }
-  /** Gives back what people put in and nobody won. */
-  function refund(isBack) {
-    const back = held.filter(isBack)
-    if (!back.length) return
-    keep(held.filter(each => !back.includes(each)))
-    for (const { chat, ids, amount } of back) coins.add(chat, ids, amount)
-  }
-  refund(() => true)
+  const stakes = createStakes({ store, coins })
 
   /** Does something later, unless something else happened in the game by then. */
   const after = (chat, game, ms, act) => {
@@ -48,8 +39,7 @@ export function createRoulette({ store = { data: {}, save() {} }, say, coins, lo
   const repaint = (chat, game) => game.post?.then(sent => sent?.key && say(chat, { text: poster(game), edit: sent.key })).catch(error => console.error('Could not change a message:', error.message))
 
   function enter(chat, game, ids, name) {
-    coins.add(chat, ids, -game.stake)
-    keep([...held, { chat, ids, amount: game.stake }])
+    stakes.put(chat, ids, game.stake)
     game.players.push({ ids, name: clean(name) })
   }
   const load = game => { game.left = CHAMBERS; game.bullet = random(CHAMBERS) + 1 }
@@ -99,10 +89,10 @@ export function createRoulette({ store = { data: {}, save() {} }, say, coins, lo
   }
 
   function run(chat, game) {
-    const player = game.turn, back = Math.floor(game.stake / 2), mine = held.find(each => each.chat === chat && same(each.ids, player.ids))
+    const player = game.turn, back = Math.floor(game.stake / 2)
     player.isOut = true
     game.turn = nextAfter(game, player)
-    keep(held.filter(each => each !== mine))
+    stakes.settle(chat, player.ids)
     coins.add(chat, player.ids, back)
     lottery?.feed(chat, game.stake - back)
     const news = LINES.rouletteRan(nameOf(player), back, game.stake - back)
@@ -114,7 +104,7 @@ export function createRoulette({ store = { data: {}, save() {} }, say, coins, lo
     const [winner] = alive(game), dead = game.players.filter(({ isDead }) => isDead), humans = people(game)
     const pot = game.stake * (1 + dead.length)
     games.delete(chat)
-    keep(held.filter(each => each.chat !== chat))
+    stakes.settle(chat)
     if (winner.bot) {
       // Like a lost /bet: half of it comes back to someone. The other half is gone for good.
       if (dead.length) lottery?.feed(chat, Math.floor(game.stake / 2))
@@ -155,7 +145,7 @@ export function createRoulette({ store = { data: {}, save() {} }, say, coins, lo
       if (!emoji) {
         if (!mine || same(game.starter, ids)) return true
         game.players = game.players.filter(player => player !== mine)
-        refund(each => each.chat === chat && same(each.ids, ids))
+        stakes.refund(chat, ids)
         repaint(chat, game)
         return true
       }
@@ -175,7 +165,7 @@ export function createRoulette({ store = { data: {}, save() {} }, say, coins, lo
     /** Ends it without a winner, so everyone gets back what's still in. */
     stop(chat) {
       games.delete(chat)
-      refund(each => each.chat === chat)
+      stakes.refund(chat)
     },
     /** Whether a plain message is a move: "pull" or "run" from whoever has the gun. */
     isMove(chat, ids, text) {

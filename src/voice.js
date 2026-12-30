@@ -156,6 +156,8 @@ anime stickers, in weeb mode:
 \`/imposter\` one of you has a different word
 \`/ttt @someone\` tic tac toe, on a sticker
 \`/roulette 100\` last one alive takes the pot
+\`/crash 100\` get out before it crashes
+\`/taboo\` a secret word nobody may say
 \`/cancel\` stops the game
 \`/rules\` every game and coin limit
 > one game in detail: \`/help zoom\``,
@@ -167,6 +169,7 @@ anime stickers, in weeb mode:
 \`/rob @someone\` steal coins, can backfire
 \`/duel @someone 100\` dice off, winner takes it
 \`/roulette 100\` bet on not getting shot
+\`/crash 100\` it climbs until it doesn't
 \`/ticket\` weekly lottery, drawn sundays
 \`/match arsenal 50\` bet on football
 \`/give @someone 50\` send them coins
@@ -351,6 +354,28 @@ const GAME_HELP = {
 > 30 seconds a turn, then i pull for you
 > nobody joins? you play against me
 > only games with other people count for /lb`,
+  crash: `*🚀 CRASH*
+\`/crash 100\` bets 100, 10 to 500
+\`/crash go\` takes off early
+
+> it leaves after 30 seconds
+> react to bet the same, or say \`/crash 50\`
+> it climbs: 1.2x, 1.5x, 2x, up to 20x
+> text *out* to take your bet times that
+> still in when it crashes? your bet is gone
+> half of what's lost goes in the lottery pot
+> it gets to 2x a bit under half the time
+> last one out wins, for /lb with 2 or more`,
+  taboo: `*🤐 TABOO*
+\`/taboo\` i pick a word you all say a lot
+\`/taboo 50\` sets the fine, 10 to 100
+
+> it's secret, and it lasts an hour
+> the first one to say it pays the fine
+> the coins go in the lottery pot
+> other games still work while it runs
+> commands and forwarded messages don't count
+> \`/taboo stop\` ends it and tells the word`,
   bet: `*🎲 BET*
 \`/bet 50 up\` or \`/bet all down\`
 
@@ -414,7 +439,7 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -828,6 +853,27 @@ export const LINES = {
     votes.length ? `votes: ${votes.map(({ name, count }) => `${name} ${count}`).join(', ')}` : 'nobody voted',
     paid.map(({ name, coins }) => coins ? `${name} +${coins} 🪙` : `${name} wins for fun, no paid games left today`).join('\n')
   ].join('\n'),
+  crashLobby: ({ bets, stake, seconds, most, open }) => `*🚀 CRASH*\n\nit climbs until it crashes. get out before that and your bet is worth what it shows\n\n${open ? `leaves in ${seconds} seconds. react to this message to bet ${stake} too, or \`/crash 50\` for your own bet. up to ${most} people\n\n` : ''}*in:* ${bets.join(', ')}${open ? '' : `\n${bets.length} on board, no more joining`}`,
+  crashFlight: (mult, steps, players, mayLeave) => `🚀${'·'.repeat(steps)} *${mult}x*\n\n${players.map(({ name, stake, out }) => out ? `✅ ${name} out at ${out}x` : `🪑 ${name} ${mayLeave ? `${stake} is now ${Math.floor(stake * mult)}` : stake}`).join('\n')}\n\n${mayLeave ? 'text *out* to take it' : 'taking off. text *out* once it climbs'}`,
+  crashBoom: mult => mult ? `💥 *CRASHED* right after ${mult}x` : '💥 *CRASHED* on takeoff. rip',
+  crashTop: mult => `🌕 *${mult}x.* that's as far as it goes, everyone gets paid`,
+  crashEmpty: (mult, isLast) => isLast ? `🪂 everyone's out, and it blew up right after ${mult}x. perfect timing` : `🪂 everyone's out. it would've made it to *${mult}x*`,
+  crashOver: (news, rows, toPot) => `${news}\n\n${rows.map(({ who, stake, out, gain }) => out ? `✅ ${who} out at ${out}x, +${gain} 🪙` : `❌ ${who} -${stake} 🪙`).join('\n')}${toPot ? `\n> ${toPot} 🪙 of it went into the lottery pot` : ''}`,
+  crashPoor: (who, have, min) => `${who}, you only have ${have} 🪙. ${have >= min ? `\`/crash ${have}\` bets what you have` : '`/daily` has some'}`,
+  crashHow: 'how much do you want to bet. like `/crash 100`',
+  crashRange: (min, max) => `crash is ${min} to ${max} 🪙`,
+  crashIn: "you're on it already. whoever started it can say `/crash go`",
+  crashNotYours: 'only whoever started it can send it off early',
+  crashOn: "it already left. next one's yours",
+  crashNone: 'nothing is flying here. `/crash 100` starts one',
+  crashNoStop: "it's in the air. nobody calls it off now",
+  tabooStart: ({ letters, fine }) => `*🤐 TABOO*\n\ni picked a word you all say way too much. for the next hour, the first one to say it pays *${fine}* 🪙\n\nhint: ${letters} letters. that's all you get`,
+  tabooOn: ({ letters, fine, minutes }) => `there's already a secret word. ${letters} letters, ${fine} 🪙, ${minutes} more ${minutes === 1 ? 'minute' : 'minutes'}`,
+  tabooCaught: (who, word, paid) => `🚨 ${who} said it. the word was *${word}*\n${paid ? `-${paid} 🪙, into the lottery pot` : "and has 0 🪙, so you're paying with your dignity"}\n> \`/taboo\` for a new one`,
+  tabooSafe: word => `🤐 an hour, and nobody said it. the word was *${word}*. suspicious`,
+  tabooStopped: word => `ok, talk normally again. it was *${word}*`,
+  tabooNone: 'no secret word here. `/taboo` starts one',
+  tabooHow: (min, max) => `the fine is ${min} to ${max} 🪙, like \`/taboo 50\`. i pick the word`,
   rouletteLobby: ({ stake, names, seconds, most, open }) => `*🔫 ROULETTE*\n\n*${stake}* 🪙 each. one bullet, six chambers, and the last one alive takes it all\n\n${open ? `react to this message to put in ${stake} and join, ${seconds} seconds. up to ${most} people\n\n` : ''}*in:* ${names.join(', ')}\n*pot:* ${stake * names.length} 🪙${open ? '' : `\n${names.length} playing, no more joining`}`,
   rouletteStart: pot => `*🔫 ROULETTE*\n*${pot}* 🪙 on the table. one bullet is in`,
   rouletteTurn: (who, left, isMe, back, seconds) => isMe ? (left === 1 ? 'my turn. 1 chamber left. oh' : `my turn. 1 in ${left}. watch this`)
@@ -1274,6 +1320,15 @@ export const LINES = {
 > everyone bets the same, 10 to 500
 > last one alive takes it all
 > running gives half back, the rest goes to the lottery
+
+*🚀 CRASH*
+> bet 10 to 500, everyone their own
+> out in time pays your bet times what it shows
+> too late and it's gone, half of it to the lottery
+
+*🤐 TABOO*
+> the first to say the secret word pays 25, or the set fine
+> it goes to the lottery
 
 *☠️ HANGMAN*
 > 5 per letter, +30 for finishing the word
