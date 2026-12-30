@@ -61,6 +61,7 @@ import { createTtt } from './ttt.js'
 import { createRoulette } from './roulette.js'
 import { createCrash } from './crash.js'
 import { createTaboo } from './taboo.js'
+import { createBounties } from './bounty.js'
 import { batteryLevel, createLive, snapshotOf } from './live.js'
 import { createWaits } from './waits.js'
 import { createWelcome, joinedIn } from './welcome.js'
@@ -124,7 +125,9 @@ const reminders = createReminders({ store: openStore(path.join(DATA_DIR, 'remind
 const matchBets = createMatchBets({ store: openStore(path.join(DATA_DIR, 'matchbets.json')), coins, lottery, mark: (...about) => mark(...about) })
 /** Like sayInGame, for anything that can be sent. Returns the sent message, or null when that didn't work. */
 const sendInGame = (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content))))
+const bounties = createBounties({ store: openStore(path.join(DATA_DIR, 'bounties.json')), coins, say: sendInGame }), { beat } = bounties
 const bomb = createBomb({
+  beat,
   draw: data => draw(data),
   say: sendInGame,
   pay,
@@ -132,14 +135,15 @@ const bomb = createBomb({
   check: (category, answer) => gemini.isOne(category, answer)
 })
 const imposter = createImposter({
+  beat,
   say: sendInGame, pay, dm: (ids, text) => dm(ids, text), knows: ids => ids.some(id => privateChats.has(id)),
   // Opens the chat with the bot with a word already typed.
   link: () => `https://wa.me/${sock.user.id.split(/[:@]/)[0]}?text=word`,
   mark: (...about) => mark(...about)
 })
-const ttt = createTtt({ say: sendInGame, pay, mark: (...about) => mark(...about) })
-const roulette = createRoulette({ store: openStore(path.join(DATA_DIR, 'roulette.json')), say: sendInGame, coins, lottery, mark: (...about) => mark(...about) })
-const crashes = createCrash({ store: openStore(path.join(DATA_DIR, 'crash.json')), say: sendInGame, coins, lottery, mark: (...about) => mark(...about) })
+const ttt = createTtt({ say: sendInGame, pay, beat, mark: (...about) => mark(...about) })
+const roulette = createRoulette({ store: openStore(path.join(DATA_DIR, 'roulette.json')), say: sendInGame, coins, lottery, beat, mark: (...about) => mark(...about) })
+const crashes = createCrash({ store: openStore(path.join(DATA_DIR, 'crash.json')), say: sendInGame, coins, lottery, beat, mark: (...about) => mark(...about) })
 const taboo = createTaboo({ store: openStore(path.join(DATA_DIR, 'taboo.json')), coins, lottery })
 const fuse = createFuse({
   say: async (jid, text) => (await tell(jid, { text }))?.key.id,
@@ -149,7 +153,7 @@ const fuse = createFuse({
 /** Counts towards someone's stones. */
 const mark = (...about) => stones.mark(...about)
 const poke = createPoke({
-  data: createPokedata(), store: openStore(path.join(DATA_DIR, 'poke.json')), coins, today: () => dayOf(Date.now()), mark,
+  data: createPokedata(), store: openStore(path.join(DATA_DIR, 'poke.json')), coins, today: () => dayOf(Date.now()), mark, beat,
   announce: (jid, text) => inOrder(jid, () => tell(jid, { text })),
   /** For a journey started in private: the first registered group this person is in. */
   async findGroup(ids) {
@@ -161,7 +165,7 @@ const poke = createPoke({
   }
 })
 const cards = createCards({
-  store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()), mark,
+  store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()), mark, beat,
   announce: (jid, text) => sayInGame(jid, text)
 })
 const portrait = createPortraits(), claimLimit = createLimit()
@@ -189,7 +193,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash: crashes, taboo, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash: crashes, taboo, bounties, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -571,6 +575,7 @@ const reminding = new Set()
 /** Sends every reminder whose time has come, as a reply to the message it was about. */
 function remind() {
   if (!online) return
+  for (const { chat, name, total } of bounties.expired()) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.bountyOver(name, total) }))
   for (const { chat, word } of taboo.over()) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.tabooSafe(word) }))
   for (const entry of reminders.due()) {
     const { chat, quoted } = entry
@@ -702,6 +707,7 @@ function leaveBehind(chat) {
   reminders.drop(chat)
   stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette, crash: crashes }, chat)
   taboo.drop(chat)
+  bounties.drop(chat)
 }
 
 /** Everything the bot sends goes through here, at a pace that doesn't look like spam. With `isUrgent` it doesn't wait. */

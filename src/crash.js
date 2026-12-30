@@ -24,7 +24,7 @@ export const chanceOf = step => step ? STEPS[step - 1] / STEPS[step] : RETURNS /
  * The flight is one message that changes, so a round is only a few messages long.
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`.
  */
-export function createCrash({ store, say, coins, lottery = null, mark = () => {}, random = randomInt, later = setTimeout }) {
+export function createCrash({ store, say, coins, lottery = null, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout }) {
   const games = new Map(), stakes = createStakes({ store, coins })
   const after = (chat, game, ms, act) => {
     const step = ++game.step
@@ -80,6 +80,8 @@ export function createCrash({ store, say, coins, lottery = null, mark = () => {}
       mark(chat, ids, name, 'played:crash')
       if (out && out === best) for (const what of ['crashWins', 'won:crash']) mark(chat, ids, name, what)
     }
+    // Whoever was out last beat all the others.
+    beat(chat, 'crash', players.filter(({ out }) => out && out === best), players.filter(({ out }) => out !== best))
     for (const { ids, name } of lost) if (!coins.balance(chat, ids)) mark(chat, ids, name, 'broke')
     const ranked = [...players].sort((a, b) => (b.out ?? 0) - (a.out ?? 0) || b.stake - a.stake)
     tell(chat, LINES.crashOver(news, ranked.map(({ ids, stake, out, pays }) => ({ who: tag(ids[0]), stake, out, gain: out ? pays - stake : 0 })), toPot), ranked).catch(() => null)

@@ -65,7 +65,7 @@ const inText = cells => [0, 3, 6].map(row => cells.slice(row, row + 3).map((play
  * Tic tac toe between two people in a group. One asks, the other one reacts, and then they text the number of a square.
  * `say(chat, content)` sends something and returns the sent message, or changes an earlier one with `edit: key`, and `pay(chat, ids, amount)` returns how many coins someone really got.
  */
-export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, random = randomInt, later = setTimeout }) {
+export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout }) {
   const games = new Map()
   /** Does something later, unless something else happened in the game by then. */
   const after = (chat, game, ms, act) => {
@@ -97,6 +97,7 @@ export function createTtt({ say, draw = renderTtt, pay, mark = () => {}, random 
   /** Two friends could play this all day for a win every 20 seconds, so only the ones that pay count for the boards. Returns the coins. */
   function won(chat, game, winner) {
     const coins = pay(chat, winner.ids, TTT_PRIZE)
+    beat(chat, 'tic tac toe', [winner], game.players.filter(player => player !== winner))
     if (coins) {
       for (const player of game.players) mark(chat, player.ids, player.name, 'played:ttt')
       mark(chat, winner.ids, winner.name, 'tttWins')

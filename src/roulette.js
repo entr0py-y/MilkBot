@@ -23,7 +23,7 @@ const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
  * Running away gives half the bet back. The other half goes into the lottery and never to the winner, or running would be a way around the limit on /give.
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`.
  */
-export function createRoulette({ store, say, coins, lottery = null, mark = () => {}, random = randomInt, later = setTimeout }) {
+export function createRoulette({ store, say, coins, lottery = null, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout }) {
   const games = new Map()
   const stakes = createStakes({ store, coins })
 
@@ -113,6 +113,7 @@ export function createRoulette({ store, say, coins, lottery = null, mark = () =>
     if (humans.length > 1) {
       for (const { ids, name } of humans) mark(chat, ids, name, 'played:roulette')
       if (dead.length) for (const what of ['rouletteWins', 'won:roulette']) mark(chat, winner.ids, winner.name, what)
+      if (dead.length) beat(chat, 'roulette', [winner], humans.filter(person => person !== winner))
     }
     for (const { ids, name } of humans) if (!coins.balance(chat, ids)) mark(chat, ids, name, 'broke')
     const end = winner.bot ? LINES.rouletteMe : dead.length ? LINES.rouletteWon(nameOf(winner), pot, pot - game.stake, coins.balance(chat, winner.ids)) : LINES.rouletteAlone(nameOf(winner), pot)

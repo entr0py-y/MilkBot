@@ -31,7 +31,7 @@ const tagOf = ({ ids, bot }) => bot ? 'me' : `@${ids[0].split('@')[0]}`
  * The lists decide, so it needs no AI. Only for things nobody can list, like movies, `check(category, answer)` has a last look at what isn't on them.
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`. `pay(chat, ids, amount)` returns how many coins someone really got.
  */
-export function createBomb({ say, draw, pay, check = async () => false, mark = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
+export function createBomb({ say, draw, pay, check = async () => false, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
   const games = new Map()
   /** Does something later, unless the game is over by then. */
   const after = (chat, game, ms, act) => { later(() => { if (games.get(chat) === game) act() }, ms)?.unref?.() }
@@ -159,6 +159,7 @@ export function createBomb({ say, draw, pay, check = async () => false, mark = (
     if (winner && !winner.bot && winner.right > 0) mark(chat, winner.ids, winner.name, 'bombWins')
     for (const person of people) mark(chat, person.ids, person.name, 'played:bomb')
     if (winner && !winner.bot) mark(chat, winner.ids, winner.name, 'won:bomb')
+    if (winner?.right > 0) beat(chat, 'bomb', [winner], people.filter(person => person !== winner))
     const ranked = [...game.players].sort((a, b) => (b === winner) - (a === winner) || b.right - a.right)
     tell(chat, LINES.bombWon(tagOf(winner), winner.bot, paid), [winner, ...people.filter(person => person !== winner)], winner && {
       title: 'bomb survivor', ids: winner.bot ? null : winner.ids,

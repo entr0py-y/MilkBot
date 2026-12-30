@@ -31,7 +31,7 @@ const hashOf = option => createHash('sha256').update(option).digest('hex')
  * didn't arrive, and `knows(ids)` is whether someone ever wrote to the bot in private: it never writes first, because WhatsApp limits numbers that do.
  * `pay(chat, ids, amount)` returns how many coins someone really got.
  */
-export function createImposter({ say, dm, knows = () => true, link = () => '', pay, mark = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
+export function createImposter({ say, dm, knows = () => true, link = () => '', pay, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout, now = Date.now }) {
   const games = new Map(), used = new Map()
   /** Does something later, unless the game is over or further along by then. */
   const after = (chat, game, ms, act) => {
@@ -123,6 +123,7 @@ export function createImposter({ say, dm, knows = () => true, link = () => '', p
     const paid = winners.map(player => ({ name: player.name, coins: pay(chat, player.ids, isCaught ? CAUGHT_PRIZE : ESCAPE_PRIZE) }))
     for (const player of players) mark(chat, player.ids, player.name, 'played:imposter')
     for (const player of winners) { mark(chat, player.ids, player.name, 'imposterWins'); mark(chat, player.ids, player.name, 'won:imposter') }
+    beat(chat, 'imposter', winners, isCaught ? [odd] : players.filter(player => player !== odd))
     tell(chat, LINES.imposterEnd({ who: tag(odd.ids[0]), isCaught, word, other, votes: players.map(player => ({ name: player.name, count: votesFor(player) })).filter(({ count }) => count).sort((a, b) => b.count - a.count), paid }), [odd])
   }
 

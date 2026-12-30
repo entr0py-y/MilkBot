@@ -84,7 +84,7 @@ export const upgradeCost = (hero, level) => 25 * hero.stars * level
  * Heroes that show up in a group, and who owns them. Every group is its own world.
  * `later(act, ms)` runs a timer, and `announce(chat, text)` says something nobody asked for right now.
  */
-export function createCards({ store, coins, random = randomInt, now = Date.now, today = () => '', later = setTimeout, announce = () => {}, mark = () => {} }) {
+export function createCards({ store, coins, random = randomInt, now = Date.now, today = () => '', later = setTimeout, announce = () => {}, mark = () => {}, beat = () => {} }) {
   const { data } = store
   /** When someone last wrote in each group. Not saved: after a restart, cards wait for the first message. */
   const talkedAt = new Map()
@@ -149,6 +149,7 @@ export function createCards({ store, coins, random = randomInt, now = Date.now, 
   function endDuel(chat, winner, loser) {
     duels.delete(chat)
     mark(chat, winner.ids, winner.name, 'cardWins')
+    beat(chat, 'a card fight', [winner], [loser])
     return { winner: winner.name, loser: loser.name, paid: coins.earn(chat, winner.ids, DUEL_PRIZE, today()).paid }
   }
   function watch(chat, duel, say) {

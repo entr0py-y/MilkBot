@@ -168,6 +168,7 @@ anime stickers, in weeb mode:
 \`/dice\` higher or lower, once a day
 \`/rob @someone\` steal coins, can backfire
 \`/duel @someone 100\` dice off, winner takes it
+\`/bounty @someone 100\` for who beats them
 \`/roulette 100\` bet on not getting shot
 \`/crash 100\` it climbs until it doesn't
 \`/ticket\` weekly lottery, drawn sundays
@@ -416,6 +417,19 @@ const GAME_HELP = {
 > the winner takes the other's coins
 > 10 to 500, and you both need the coins
 > \`/duel cancel\` takes it back`,
+  bounty: `*🎯 BOUNTY*
+\`/bounty @someone 100\` coins on their head
+\`/bounty\` who's wanted here
+
+> whoever beats them in a game collects
+> everyone can add more, it adds up
+> counts: flag, pokeguess, zoom, closest,
+> math, scramble, bomb, imposter, ttt,
+> roulette, crash, duels, card fights, poke
+> you have to win it, second place gets nothing
+> several winners share it
+> nobody collects in a week? you get it back
+> counts as giving: 500 a day, first 100 stay`,
   lottery: `*🎟️ LOTTERY*
 \`/ticket\` or \`/ticket 3\`, 20 coins each
 \`/lottery\` the pot and your tickets
@@ -439,13 +453,13 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
-const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'lottery', 'match'].includes(name)).length
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'bounty', 'lottery', 'match'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -1198,6 +1212,14 @@ export const LINES = {
     (coins, total) => `here's ${coins} 🪙. this is embarrassing for both of us. you have *${total}*`,
     (coins, total) => `+${coins} 🪙 out of pity. you have *${total}*`
   ],
+  bountyPlaced: ({ who, by, amount, total }) => `🎯 ${who}, ${by} put *${amount}* 🪙 on your head${total > amount ? `. that makes *${total}*` : ''}\n> whoever beats you in a game gets it`,
+  bountyTaken: ({ who, beaten, game, total, share }) => `🎯 *BOUNTY COLLECTED*\n${who.join(', ')} beat ${beaten} in ${game} and ${who.length > 1 ? `split *${total}* 🪙, ${share} each` : `gets *${total}* 🪙`}`,
+  bountyBoard: people => people.length ? `*🎯 WANTED HERE*\n${people.map(({ name, total, by }, at) => `${at + 1}. ${name}, *${total}* 🪙 from ${by.join(', ')}`).join('\n')}\n> beat them in a game and it's yours` : 'nobody is wanted here. `/bounty @someone 100` changes that',
+  bountyOver: (name, total) => `🎯 nobody beat ${name} in a week, so ${total} 🪙 went back to whoever put it there. impressive, or they just didn't play`,
+  bountyHow: 'on who, and how much. like `/bounty @someone 100`',
+  bountyMin: min => `at least ${min} 🪙. nobody gets out of bed for less`,
+  bountySelf: "a bounty on yourself. i'm not touching that one",
+  bountyMe: "on me? nobody here could collect it",
   duelHow: 'duel who, for how much. like `/duel @someone 100`',
   duelSelf: "you can't duel yourself. you'd still lose",
   duelRange: (min, max) => `duels are ${min} to ${max} 🪙`,
@@ -1259,7 +1281,7 @@ export const LINES = {
 > /ticket 20 each, 5 a day, drawn sundays 10 pm
 > /beg 25 when you're broke, once a day
 > /give up to 500 a day, you keep your first 100
-> buying cards from others counts as giving
+> buying cards from others and /bounty count as giving
 > a new wallet can't give for 24 hours
 
 *🥷 ROB*
@@ -1268,6 +1290,11 @@ export const LINES = {
 > you can't take more than you have yourself
 > someone who got robbed is safe for an hour
 > people who never played can't be robbed
+
+*🎯 BOUNTY*
+> 20 or more on someone's head, it adds up
+> whoever wins a game they played in collects
+> after a week it goes back
 
 *🏳️ FLAG, POKEGUESS & ZOOM*
 > react to join, 1 point each. 15 rounds, zoom has 10

@@ -38,7 +38,7 @@ const cleanName = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'trainer
  * `later(act, ms)` runs a timer, and `announce(chat, text)` says something nobody asked for right now.
  * `findGroup(ids)` looks for a group someone is in, for journeys started in private before they ever played in one.
  */
-export function createPoke({ data, store, coins, random = randomInt, now = Date.now, later = setTimeout, announce = () => {}, picture = teamPicture, today = () => '', mark = () => {}, findGroup = async () => null }) {
+export function createPoke({ data, store, coins, random = randomInt, now = Date.now, later = setTimeout, announce = () => {}, picture = teamPicture, today = () => '', mark = () => {}, beat = () => {}, findGroup = async () => null }) {
   const saves = store.data
   const duels = new Map(), trades = new Map()
   let invites = []
@@ -442,6 +442,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
   function endDuel(chat, winner, loser) {
     duels.delete(chat)
     mark(chat, winner.ids, winner.name, 'pokeWins')
+    beat(chat, 'a poke battle', [winner], [loser])
     const { paid } = coins.earn(chat, winner.ids, DUEL_PRIZE, today())
     return LINES.pokeWon(winner.name, loser.name, paid)
   }

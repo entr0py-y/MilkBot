@@ -17,6 +17,7 @@ import { LEAST } from './imposter.js'
 import { ROULETTE_MAX, ROULETTE_MIN } from './roulette.js'
 import { CRASH_MAX, CRASH_MIN } from './crash.js'
 import { FINE, FINE_MAX, FINE_MIN } from './taboo.js'
+import { BOUNTY_MIN } from './bounty.js'
 import { LINES } from './voice.js'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -51,7 +52,7 @@ export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(na
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, roulette = null, crash = null, taboo = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, roulette = null, crash = null, taboo = null, bounties = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -111,6 +112,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, win)
           rows.forEach((row, at) => mark(chatId, row.ids, row.name, `played:${name}`))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, `won:${name}`)
+          if (rows[0]?.score) bounties?.beat(chatId, GAME_TITLES[name], [rows[0]], rows.slice(1))
           const text = LINES.raceDone(lines.title, rows)
           if (!rows[0]?.score) return post({ text })
           return post(await pictured({ text }, chat.draw, {
@@ -446,6 +448,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         coins.add(chatId, loser, -amount)
         coins.add(chatId, winner, amount)
         mark(chatId, winner, winner === me ? request.name : duel.fromName, 'duelsWon')
+        bounties?.beat(chatId, 'a duel', [{ ids: winner }], [{ ids: loser }])
         return send({ text: LINES.duelResult({ them: tag(from[0]), theirs, me: tag(me[0]), mine, winner: tag(winner[0]), amount, theirTotal: balance(from), myTotal: balance(me) }), mentions: [from[0], me[0]] })
       }
       if (/^(?:no|n|nah|nope|decline|nahi)$/.test(word)) {
@@ -465,6 +468,27 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (asked === 'waiting') return say(LINES.duelWaiting)
       if (asked === 'busy') return say(LINES.duelBusy)
       await send({ text: LINES.duelAsked(tag(them[0]), who, amount), mentions: [them[0]] })
+    }),
+
+    /** Coins on someone's head, for whoever beats them. "/bounty" lists them, "/bounty @someone 100" puts some there. */
+    bounty: inGroup(async ({ idsOf, me }) => {
+      if (!bounties) return say(LINES.inDevelopment)
+      const amount = Number(/(?:^|\s)(\d{1,6})(?:\s|$)/.exec(args)?.[1] ?? 0)
+      if (!targets.length) return say(request.tagsMe ? LINES.bountyMe : amount ? LINES.bountyHow : LINES.bountyBoard(bounties.board(chatId).slice(0, LISTED)))
+      const them = idsOf(targets[0])
+      if (!them) return say(LINES.coinsNobody)
+      if (them.some(id => me.includes(id))) return say(LINES.bountySelf)
+      if (!amount) return say(LINES.bountyHow)
+      if (amount < BOUNTY_MIN) return say(LINES.bountyMin(BOUNTY_MIN))
+      if (amount > balance(me)) return say(LINES.betTooMuch(balance(me)))
+      // A friend could collect it, so it counts as giving coins away, with the same limits.
+      const spare = balance(me) - KEPT, day = dayOf(now()), { wait, left } = coins.handing(chatId, me, day)
+      if (amount > spare) return say(LINES.givePoor(Math.max(0, spare), KEPT))
+      if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
+      if (amount > left) return say(LINES.giveMax(GIVE_A_DAY, left))
+      coins.set(chatId, me, { givenOn: day, given: GIVE_A_DAY - left + amount })
+      const total = bounties.place(chatId, { by: me, byName: who, on: them, onName: (activity.nameOf(chatId, them) || 'someone').replace(/[*_~`]/g, ''), amount })
+      await send({ text: LINES.bountyPlaced({ who: tag(them[0]), by: who, amount, total }), mentions: [them[0]] })
     }),
 
     lottery: inGroup(async ({ me }) => {
