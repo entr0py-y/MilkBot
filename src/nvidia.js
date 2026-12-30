@@ -35,7 +35,8 @@ export async function askNvidia(request, { model, timeout, examples = [] }) {
     body: JSON.stringify({
       model,
       messages: toMessages(request, examples),
-      max_tokens: 700,
+      // Answers in a fixed form can be about several people at once.
+      max_tokens: schema ? 1500 : 700,
       temperature: schema ? 0 : 0.8,
       chat_template_kwargs: { enable_thinking: false },
       ...(tools.length && { tools }),

@@ -19,6 +19,7 @@ import { CRASH_MAX, CRASH_MIN } from './crash.js'
 import { FINE, FINE_MAX, FINE_MIN } from './taboo.js'
 import { BOUNTY_MIN } from './bounty.js'
 import { LEAST as LEAST_DRAWING } from './sketch.js'
+import { LEAST as LEAST_SURVIVING } from './survive.js'
 import { LINES } from './voice.js'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -46,14 +47,14 @@ export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
 /** What each game is called on a leaderboard. */
-export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', scramble: 'scramble', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', roulette: 'roulette', crash: 'crash', draw: 'draw', cards: 'card fights', poke: 'poke battles' }
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', scramble: 'scramble', imposter: 'imposter', ttt: 'ttt', roulette: 'roulette', crash: 'crash', draw: 'sketch' }
+export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', scramble: 'scramble', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', roulette: 'roulette', crash: 'crash', draw: 'draw', survive: 'survive', cards: 'card fights', poke: 'poke battles' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', scramble: 'scramble', imposter: 'imposter', ttt: 'ttt', roulette: 'roulette', crash: 'crash', draw: 'sketch', survive: 'survive' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -67,7 +68,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette, crash, sketch }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette, crash, sketch, survive }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** Ends whatever game is running. */
   async function cancel() {
@@ -236,6 +237,19 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const other = otherGame('draw')
       if (other) return say(LINES.finishFirst(other))
       sketch.open(chatId, me, who)
+    }),
+
+    survive: inPrivate(async ({ me }) => {
+      if (!survive) return say(LINES.inDevelopment)
+      if (isStop) return survive.isOn(chatId) ? cancel() : say(LINES.surviveNone)
+      if (survive.isOn(chatId)) {
+        if (!survive.isLobby(chatId)) return say(LINES.surviveOn)
+        if (!/^(?:go|start)$/i.test(args.trim()) || !(survive.isStarter(chatId, me) || isOwner)) return say(LINES.surviveJoin)
+        return survive.go(chatId) ? undefined : say(LINES.surviveFew(LEAST_SURVIVING))
+      }
+      const other = otherGame('survive')
+      if (other) return say(LINES.finishFirst(other))
+      survive.open(chatId, me, who)
     }),
 
     /** Everyone names their own bet. The first one opens the flight, and until it leaves the others get on the same way. */

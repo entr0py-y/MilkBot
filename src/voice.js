@@ -159,6 +159,7 @@ anime stickers, in weeb mode:
 \`/crash 100\` get out before it crashes
 \`/taboo\` a secret word nobody may say
 \`/draw\` draw a word, the others guess
+\`/survive\` text me a plan, i decide who dies
 \`/cancel\` stops the game
 \`/rules\` every game and coin limit
 > one game in detail: \`/help zoom\``,
@@ -369,6 +370,18 @@ const GAME_HELP = {
 > one letter off? i react with fire
 > say your own word and nobody gets points
 > first time? you text me once in dm`,
+  survive: `*🧟 SURVIVE*
+\`/survive\` starts one, 2 to 10 people
+\`/survive go\` doesn't wait for the full minute
+
+> react to join, then something terrible happens
+> text me your plan in dm, 90 seconds
+> text again to change it
+> then i tell everyone how it went for you
+> good, clever or funny plans live
+> lazy ones die, and so does "i'm immortal"
+> no plan? you die
+> best plan wins 60 🪙, other survivors get 30`,
   crash: `*🚀 CRASH*
 \`/crash 100\` bets 100, 10 to 500
 \`/crash go\` takes off early
@@ -438,8 +451,8 @@ const GAME_HELP = {
 > whoever beats them in a game collects
 > everyone can add more, it adds up
 > counts: flag, pokeguess, zoom, closest,
-> math, scramble, bomb, imposter, ttt,
-> roulette, crash, draw, duels, cards, poke
+> math, scramble, bomb, imposter, ttt, draw,
+> survive, roulette, crash, duels, cards, poke
 > you have to win it, second place gets nothing
 > several winners share it
 > nobody collects in a week? you get it back
@@ -467,7 +480,7 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -899,6 +912,26 @@ export const LINES = {
   sketchJoin: 'react to the draw message to join. whoever started it can say `/draw go`',
   sketchOn: "there's already a drawing game going",
   sketchNone: 'nobody is drawing here. `/draw` starts one',
+  surviveLobby: ({ names, seconds, least, most, open }) => `*🧟 SURVIVE*\n\nsomething terrible is about to happen to all of you. everyone texts me a plan in dm, and i decide who lives\n\n${open ? `react to this message to join, ${seconds} seconds. ${least} to ${most} people\n\n` : ''}*in:* ${names.join(', ')}${open ? '' : `\n${names.length} playing, no more joining`}`,
+  surviveScene: ({ disaster, seconds, link, ready, total, open }) => `*🧟 SURVIVE*\n\n${disaster}\n\n${open ? `*what do you do?* text me your plan in private, ${seconds} seconds${link ? `\n${link}` : ''}\n\n` : ''}plans: ${ready.length} of ${total}${ready.length ? ` (${ready.join(', ')})` : ''}`,
+  surviveNudge: (who, seconds) => `${who.join(', ')} ${seconds} seconds left. no plan means you die`,
+  surviveGot: 'got it. text me again to change it',
+  surviveChanged: 'ok, changed',
+  surviveLast: "got it. that's everyone, look in the group",
+  surviveShort: "that's not a plan. tell me what you'd do, in a few words at least",
+  surviveLate: 'too late, i already have all the plans',
+  surviveJudging: "🧟 plans are in. let's see how that goes...",
+  surviveIdle: names => `💀 *${names.join(', ')}*\n\nno plan. ${names.length === 1 ? 'just stood there, and that was that' : 'all just stood there, and that was that'}`,
+  surviveTold: ({ name, plan, lives, story }) => `${lives ? '✅' : '💀'} *${name}*\n> ${plan}\n\n${story}`,
+  surviveSkipped: name => `*${name}*\n\nskipping this one`,
+  surviveCare: "hey, leaving the game aside for a second. what you wrote sounded like it might be real. if it is, please don't carry it alone. talk to someone you trust, or call 14416 (Tele-MANAS, free, day and night, in many languages). if you're in danger right now, call 112. if i got it wrong, all good",
+  surviveEnd: rows => ['*🧟 WHO MADE IT*', ...rows.map(({ name, lives, isSkipped, isBest, paid }) => `${isBest ? '🏆' : lives ? '✅' : isSkipped ? '➖' : '💀'} ${name}${isBest ? ', best plan' : ''}${paid ? ` (+${paid} 🪙)` : lives ? ' (just for fun)' : ''}`), ...(rows.some(({ lives }) => lives) ? [] : ['\nnobody. humanity had a good run'])].join('\n'),
+  surviveFew: least => `it takes at least ${least} people. try again when more are around`,
+  surviveNobody: "not a single plan. everyone's dead, game's over",
+  surviveBroken: "i couldn't decide who lives, so everyone does. game's off, sorry",
+  surviveJoin: 'react to the survive message to join. whoever started it can say `/survive go`',
+  surviveOn: "you're all in the middle of a disaster already",
+  surviveNone: 'nothing terrible is happening here. `/survive` changes that',
   crashLobby: ({ bets, stake, seconds, most, open }) => `*🚀 CRASH*\n\nit climbs until it crashes. get out before that and your bet is worth what it shows\n\n${open ? `leaves in ${seconds} seconds. react to this message to bet ${stake} too, or \`/crash 50\` for your own bet. up to ${most} people\n\n` : ''}*in:* ${bets.join(', ')}${open ? '' : `\n${bets.length} on board, no more joining`}`,
   crashFlight: (mult, steps, players, mayLeave) => `🚀${'·'.repeat(steps)} *${mult}x*\n\n${players.map(({ name, stake, out }) => out ? `✅ ${name} out at ${out}x` : `🪑 ${name} ${mayLeave ? `${stake} is now ${Math.floor(stake * mult)}` : stake}`).join('\n')}\n\n${mayLeave ? 'text *out* to take it' : 'taking off. text *out* once it climbs'}`,
   crashBoom: mult => mult ? `💥 *CRASHED* right after ${mult}x` : '💥 *CRASHED* on takeoff. rip',
@@ -1384,6 +1417,10 @@ export const LINES = {
 > 2 to 8 people draw, then guess each other's
 > 3 points before the hint, 2 after, 2 for the artist
 > same prizes as zoom
+
+*🧟 SURVIVE*
+> 2 to 10 people text me a plan, i decide who lives
+> best plan gets 60, the other survivors 30
 
 *🚀 CRASH*
 > bet 10 to 500, everyone their own
