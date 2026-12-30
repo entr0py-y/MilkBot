@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { agoOf, chatLines, missedOf, readAsked } from '../src/catchup.js'
+import { createGemini } from '../src/gemini.js'
 import { readCommand, runCommand } from '../src/commands.js'
 import { LINES } from '../src/voice.js'
 
@@ -75,4 +76,9 @@ test('/catchup sends the AI the missed chat and replies with a short summary', a
   } finally {
     Date.now = realNow
   }
+})
+
+test('/catchup keeps only the three most important lines', async () => {
+  const gemini = createGemini({ interactions: { create: async () => ({ output_text: '- 👉 one\n\n- two\n- three\n- four\n- five\n' }) } })
+  assert.equal(await gemini.catchUp({ chat: '[14:05] Rahul: hi' }), '- 👉 one\n- two\n- three')
 })
