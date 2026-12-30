@@ -24,7 +24,7 @@ import { fetchAnimeGif } from './anime.js'
 
 const MAX_MEDIA_BYTES = 16_000_000
 /** The commands that do something with a file. For all others it doesn't matter what they reply to. */
-const USES_FILES = new Set(['sticker', 'image', 'audio', 'pdf', 'strip', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'steal'])
+const USES_FILES = new Set(['sticker', 'image', 'audio', 'pdf', 'strip', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'steal', 'ask'])
 const REMEMBER_MEDIA_MS = 10 * 60_000
 const REMEMBER_SOUNDS = 100
 const STICKER_EVERY_MS = 5000
@@ -35,7 +35,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, dice = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, usage = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, dice = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, usage = null, reminders = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -59,7 +59,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
   fetchPost = watched('downloads', 3, fetchPost)
   search = watched('song and sound search', 2, search)
   fetchSound = watched('sounds', 3, fetchSound)
-  const [readText, transcribe, summarize, roast, catchUp] = ['readText', 'transcribe', 'summarize', 'roast', 'catchUp'].map(name => watched('ai', 2, request => gemini[name](request)))
+  const [readText, transcribe, summarize, roast, catchUp, translate, askAbout] = ['readText', 'transcribe', 'summarize', 'roast', 'catchUp', 'translate', 'askAbout'].map(name => watched('ai', 2, request => gemini[name](request)))
   const chatWithAi = watched('ai', 2, request => gemini.chat(request)), answerSticker = watched('ai', 2, request => gemini.answerSticker(request))
 
   return async function handle({ chatId, request, send, download, chat, language = 'english', weeb = false }) {
@@ -265,7 +265,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {

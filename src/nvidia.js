@@ -3,9 +3,9 @@ import { config } from './config.js'
 const URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
 const asText = content => content.filter(({ type }) => type === 'text').map(({ text }) => text).join('\n')
 
-/** Pictures, video and sound are left to Gemini. */
+/** Pictures, video, sound and PDFs are left to Gemini. */
 export const hasMedia = ({ input }) =>
-  Array.isArray(input) && input.some(step => ['image', 'audio', 'video'].includes(step.type) || (step.type === 'user_input' && step.content.some(({ type }) => type !== 'text')))
+  Array.isArray(input) && input.some(step => ['image', 'audio', 'video', 'document'].includes(step.type) || (step.type === 'user_input' && step.content.some(({ type }) => type !== 'text')))
 
 function toMessages({ system_instruction, input }, examples) {
   const messages = system_instruction ? [{ role: 'system', content: system_instruction }] : []

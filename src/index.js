@@ -47,6 +47,7 @@ import { createCoins } from './coins.js'
 import { answerLine } from './marry.js'
 import { createPeople } from './people.js'
 import { createPortal } from './portal.js'
+import { createReminders } from './remind.js'
 import { DOWNLOADS, FOR_ADMINS, MODERATION, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
@@ -114,6 +115,7 @@ const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }
 const wyr = createWyr({ say: sayInGame, pay })
 const dice = createDice({ coins, mark: (...about) => mark(...about), announce: sayInGame })
 const lottery = createLottery({ store: openStore(path.join(DATA_DIR, 'lottery.json')), coins }), duels = createDuels()
+const reminders = createReminders({ store: openStore(path.join(DATA_DIR, 'reminders.json')) })
 const matchBets = createMatchBets({ store: openStore(path.join(DATA_DIR, 'matchbets.json')), coins, lottery, mark: (...about) => mark(...about) })
 /** Like sayInGame, for anything that can be sent. Returns the sent message, or null when that didn't work. */
 const sendInGame = (jid, content) => new Promise(resolve => inOrder(`bomb ${jid}`, async () => resolve(await tell(jid, content))))
@@ -179,7 +181,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -556,6 +558,30 @@ async function settleMatches() {
 }
 setInterval(() => settleMatches().catch(error => console.error('Could not settle the match bets:', error.message)), 5 * 60_000).unref()
 
+/** The ones on their way, so a slow send doesn't go out twice. */
+const reminding = new Set()
+/** Sends every reminder whose time has come, as a reply to the message it was about. */
+function remind() {
+  if (!online) return
+  for (const entry of reminders.due()) {
+    const { chat, quoted } = entry
+    if (reminding.has(entry) || (isGroup(chat) && !state.isGroupOn(chat)) || pace.breakFor(chat)) continue
+    reminding.add(entry)
+    // Not in line with the answers, where a slow one would hold it up.
+    inOrder(`remind ${chat}`, async () => {
+      try {
+        const seenText = quoted && isGroup(chat) ? seenTexts.find(chat, quoted.id) : null
+        // Gone for everyone means it isn't shown again.
+        const onto = quoted && !seenText?.deleted ? { quoted: { key: { remoteJid: chat, ...quoted }, message: { conversation: seenText?.text ?? LINES.remindQuoted } } } : {}
+        // Removed only once it's out: twice is better than never.
+        if (await tell(chat, reminders.message(entry), onto)) reminders.remove(entry)
+        else reminders.failed(entry)
+      } finally { reminding.delete(entry) }
+    })
+  }
+}
+setInterval(remind, 5000).unref()
+
 async function respond(message, request) {
   const chat = message.key.remoteJid
   // What was still waiting when the group got unregistered.
@@ -664,6 +690,7 @@ function leaveBehind(chat) {
   activity.drop(chat)
   gemini.forget(chat)
   seenTexts.drop(chat)
+  reminders.drop(chat)
   stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb, imposter, ttt }, chat)
 }
 
@@ -1046,7 +1073,7 @@ function playInPrivate({ key, message, pushName }) {
 function inOrder(chat, work) {
   queues.set(chat, (queues.get(chat) ?? Promise.resolve()).then(work).catch(error => {
     console.error('Could not reply:', error.message)
-    trouble.failed(isOffline(error) ? 'internet' : 'replying', error, { where: placeOf(chat.replace(/^(?:bomb|mod|slow) /, '')), needs: isOffline(error) ? Infinity : 1 })
+    trouble.failed(isOffline(error) ? 'internet' : 'replying', error, { where: placeOf(chat.replace(/^(?:bomb|mod|slow|remind) /, '')), needs: isOffline(error) ? Infinity : 1 })
   }))
 }
 

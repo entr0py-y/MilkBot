@@ -92,6 +92,11 @@ ${commandList()}
 
 const HELP_PAGES = {
   tools: `*🧰 TOOLS*
+\`/remind 8pm book tickets\` i tag you then
+\`/reminders\` yours, \`/remind cancel 1\`
+\`/ask\` reply to a photo or pdf with a question
+\`/translate\` reply to a message, or add \`hindi\`
+\`/weather delhi\` now, today and tomorrow
 \`/pdf\` your recent photos as one pdf
 \`/strip\` your last 4 photos as a booth strip
 \`/compress\` reply to a pdf or photo
@@ -101,7 +106,8 @@ const HELP_PAGES = {
 \`/transcribe\` voice note or video to text
 \`/tldr\` sums up a long message
 \`/catchup\` what you missed while away
-> \`/pdf notes\` or \`/strip beach day\` adds a name`,
+> \`/pdf notes\` or \`/strip beach day\` adds a name
+> reply with \`/remind 2h\` to get back to it`,
 
   media: `*🎬 MEDIA & STICKERS*
 \`/sticker\` reply to a photo or video
@@ -408,7 +414,7 @@ const HELP_ALIASES = {
   full: 'all'
 }
 /** Short and other names for a command, so "/help s" finds /sticker. */
-const COMMAND_ALIASES = { rank: 'xp', exp: 'xp', level: 'xp', s: 'sticker', m: 'song', d: 'download', p: 'profile', tts: 'say', dl: 'download', music: 'song', summary: 'tldr', summarize: 'tldr', del: 'delete', lang: 'language', missed: 'catchup', football: 'score', photobooth: 'strip', ping: 'info', top: 'lb', rich: 'lb', wins: 'lb', recap: 'week' }
+const COMMAND_ALIASES = { rank: 'xp', exp: 'xp', level: 'xp', s: 'sticker', m: 'song', d: 'download', p: 'profile', tts: 'say', dl: 'download', music: 'song', summary: 'tldr', summarize: 'tldr', del: 'delete', lang: 'language', missed: 'catchup', football: 'score', photobooth: 'strip', ping: 'info', top: 'lb', rich: 'lb', wins: 'lb', recap: 'week', reminder: 'remind', remindme: 'remind', tr: 'translate', mausam: 'weather' }
 const pagesFor = isOwner => ({ ...HELP_PAGES, ...(isOwner ? { owner: OWNER_HELP } : {}) })
 /** Every line of help that shows a command, with its page and the command's name. */
 const LINES_OF = new Map()
@@ -422,7 +428,7 @@ const commandLines = isOwner => {
 const helpMenu = isOwner => [
   '*📖 COMMANDS*',
   '',
-  '🧰 `/help tools` pdfs, photos, qr & voice',
+  '🧰 `/help tools` reminders, pdfs, photos & more',
   '🎬 `/help media` stickers, reels & audio',
   '🎲 `/help fun` quotes, lore, polls & chat',
   '🎮 `/help games` mini games',
@@ -1011,6 +1017,29 @@ export const LINES = {
   catchupFew: count => count ? `you only missed ${count === 1 ? '1 message' : `${count} messages`}. scroll up, or try \`/catchup 3h\`` : "you didn't miss anything since your last message. `/catchup 3h` looks further back",
   catchupNone: "i haven't seen anything here yet. i only read what's sent while i'm on",
   catchupTitle: (count, ago) => `*📬 WHAT YOU MISSED*\n${count} messages, last ${ago}\n`,
+  remindHow: 'like `/remind 8pm book tickets`, `/remind 2h` or `/remind tomorrow 9am exam`',
+  remindPast: "that's already in the past. i'm good, but not that good",
+  remindFar: "that's more than a year away. ask me again closer to it",
+  remindFull: most => `you already have ${most} here. \`/reminders\` shows them, \`/remind cancel 1\` drops one`,
+  remindSet: when => `⏰ ok, *${when}*`,
+  remindNone: 'you have no reminders here. `/remind 8pm book tickets` sets one',
+  remindList: rows => ['*⏰ YOUR REMINDERS*', ...rows.map(({ when, what }, at) => `${at + 1}. *${when}* ${what}`), '', '> `/remind cancel 1` drops one'].join('\n'),
+  remindWhich: 'which one. `/reminders` has the numbers, then `/remind cancel 1`',
+  remindGone: when => `ok, dropped the one for *${when}*`,
+  remindGoneAll: count => count === 1 ? 'ok, dropped it' : `ok, dropped all ${count}`,
+  reminding: (who, what) => ['⏰', who, what || "time's up"].filter(Boolean).join(' '),
+  remindLate: when => `(this was for ${when}. i'm late, sorry)`,
+  /** What a reminder's quoted message says when the bot no longer has the words. Tapping it still goes there. */
+  remindQuoted: 'the message you wanted to get back to',
+  weatherHow: 'which place. like `/weather delhi`',
+  weatherNone: place => `never heard of *${place}*. try the nearest big city`,
+  weatherDown: "can't get the weather right now. look out of the window",
+  translateHow: 'reply to a message with `/translate`, or `/translate spanish` for another language',
+  translateLong: most => `too long. keep it under ${most} letters`,
+  askHow: 'reply to a photo, pdf or long message with `/ask` and your question. like `/ask solve this`',
+  askBig: size => `that pdf is too big for me to read. ${size} is the most`,
+  askLocked: "that pdf is locked with a password, so i can't read it",
+  askCant: "couldn't read that file. it may be broken or have too many pages",
   scoreDown: "can't get the scores right now. try again in a bit",
   scoreNone: asked => asked ? `no match for *${asked}* around now. try a team like \`/score arsenal\`, or a league like \`/score epl\`` : 'no football on right now',
   fetching: usual => `getting it…${usually(usual)}`,

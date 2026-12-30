@@ -26,12 +26,15 @@ import { footballScores } from './football.js'
 import { copify, CopifyError, MAX_COPY_BYTES } from './copify.js'
 import { agoOf, chatLines, FEWEST, missedOf, readAsked } from './catchup.js'
 import { suggest } from './suggest.js'
+import { remindCommands } from './remind.js'
+import { readTranslation } from './translate.js'
+import { readPlace, weatherIn } from './weather.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
   s: 'sticker', p: 'profile', d: 'download', m: 'song', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
   toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
-  wyr: 'wyr', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', duel: 'duel', match: 'match', matches: 'match', matchbet: 'match', matchbets: 'match', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', bomb: 'bomb', fuse: 'bomb', imposter: 'imposter', impostor: 'imposter', undercover: 'imposter', ttt: 'ttt', tictactoe: 'ttt', xo: 'ttt', rules: 'rules', rule: 'rules', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', ping: 'info', info: 'info', groups: 'groups', group: 'groups', mod: 'mod', portal: 'mod', help: 'help',
+  wyr: 'wyr', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', duel: 'duel', match: 'match', matches: 'match', matchbet: 'match', matchbets: 'match', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', cancel: 'cancel', bomb: 'bomb', fuse: 'bomb', imposter: 'imposter', impostor: 'imposter', undercover: 'imposter', ttt: 'ttt', tictactoe: 'ttt', xo: 'ttt', rules: 'rules', rule: 'rules', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', remind: 'remind', reminder: 'remind', reminders: 'remind', remindme: 'remind', translate: 'translate', tr: 'translate', weather: 'weather', mausam: 'weather', ask: 'ask', ping: 'info', info: 'info', groups: 'groups', group: 'groups', mod: 'mod', portal: 'mod', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -49,7 +52,7 @@ const LEADERBOARDS = Object.fromEntries(Object.entries({
   'game:math': 'math maths', 'game:hangman': 'hangman hm', 
   'game:bomb': 'bomb fuse', 'game:imposter': 'imposter impostor undercover', 'game:ttt': 'ttt tictactoe xo', 'game:cards': 'cards card battle battles', 'game:poke': 'poke pokemon'
 }).flatMap(([board, words]) => words.split(' ').map(word => [word, board])))
-export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify', 'score', 'match', 'catchup'])
+export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify', 'score', 'match', 'catchup', 'ask', 'weather'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
@@ -58,6 +61,9 @@ const MAX_HEARD = 300
 /** How many letters /say reads out. */
 const MAX_SAID = 500
 const MAX_READ = 20_000
+const MAX_TRANSLATED = 3000
+/** The biggest PDF /ask takes. It travels as text, which makes it a third bigger. */
+const MAX_ASKED = 12_000_000
 /** Long answers, with a note where they stop. */
 const shorten = text => text.length > 4000 ? `${text.slice(0, 4000)}...\n\n${LINES.cutOff}` : text
 const LINK = /https?:\/\/[^\s<>"]+/i
@@ -140,7 +146,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, waits, pageLink, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, waits, pageLink, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, translate, askAbout, reminders = null, weather = weatherIn, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -183,6 +189,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     ...loreCommands({ request, args, chatId, say, chat, activity, lore, judgeQuote }),
     ...bombCommands({ request, args, chatId, say, chat, bomb, otherGame: name => runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, wyr, bomb, imposter, ttt }, chatId, name) }),
     ...birthdayCommands({ request, args, chatId, send, say, chat, activity, people }),
+    ...remindCommands({ request, args, word, chatId, say, send, chat, reminders }),
     ...marryCommands({ request, args, chatId, send, say, chat, activity, coins, people }),
     ...shopCommands({ request, args, chatId, send, say, coins, people, judgeQuote }),
     ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
@@ -519,6 +526,49 @@ export async function runCommand({ command: { name, word = name, args }, request
         return say(LINES.scoreDown)
       }
       await say(found ? `⚽ ${found}` : LINES.scoreNone(asked.replace(/[*_~`]/g, '')))
+    },
+    /** The weather in one place, now and until tomorrow. */
+    async weather() {
+      const place = readPlace(args)
+      if (!place) return say(LINES.weatherHow)
+      let found
+      try {
+        found = await weather(place)
+      } catch (error) {
+        console.error('Weather:', error.message)
+        return say(LINES.weatherDown)
+      }
+      await say(found ?? LINES.weatherNone(place))
+    },
+    /** The message it replies to, or what's typed behind it, in another language. */
+    async translate() {
+      const asked = readTranslation(args), text = asked.text || quotedText.trim()
+      if (!text) return say(LINES.translateHow)
+      if (text.length > MAX_TRANSLATED) return say(LINES.translateLong(MAX_TRANSLATED))
+      await say((await translate({ text, to: asked.to })).slice(0, 6000) || LINES.failed)
+    },
+    /** Answers a question about a photo, a PDF or a message someone replies to. */
+    async ask() {
+      const about = attachments.find(item => item.kind === 'image' || item.kind === 'sticker' || (item.kind === 'document' && isPdfDocument(item)))
+      const text = about ? '' : quotedText.trim()
+      if (!about && !text) return say(LINES.askHow)
+      const question = args.slice(0, 1000) || 'If there are questions or problems in it, answer them. Otherwise explain what it is and what matters in it.'
+      let file = null
+      if (about?.kind === 'document') {
+        if (about.bytes > MAX_ASKED) return say(LINES.askBig(formatSize(MAX_ASKED)))
+        const data = await load(about)
+        if (/\/Encrypt\s+\d+ \d+ R/.test(data.toString('latin1'))) return say(LINES.askLocked)
+        file = { type: 'document', mime_type: 'application/pdf', data: data.toString('base64') }
+      } else if (about) file = { type: 'image', mime_type: 'image/jpeg', data: (await toModelImage(await load(about))).toString('base64') }
+      let answer
+      try {
+        answer = await askAbout({ question, file, text: text.slice(0, MAX_READ), language: mode.language })
+      } catch (error) {
+        if (!file || (error.status ?? error.statusCode) !== 400) throw error
+        console.error('/ask:', error.message)
+        return say(LINES.askCant)
+      }
+      await say(answer ? shorten(presentable(answer)) : LINES.failed)
     },
     /** Summarizes a replied-to or pasted long message into 3-5 bullet points. */
     async tldr() {
