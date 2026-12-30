@@ -41,7 +41,7 @@ export async function drawRules(page) {
 }
 
 /**
- * A game's help page as a picture: its name cut out of paper on the cloth, and the rules written on a taped sheet of notebook paper.
+ * A game's help page as a picture: its name cut out of paper on the cloth, and the rules written on a taped sheet of plain paper.
  * `emojis` are the drawn emojis it can use, as from createEmoji. The first one in the title goes on the corner as a sticker.
  */
 export async function renderRulesCard(page, { load = null } = {}) {
@@ -71,7 +71,7 @@ export async function renderRulesCard(page, { load = null } = {}) {
   let y = top + NOTE.pad + 42
   const lines = rows.map(row => {
     if (row.gap) { y += NOTE.pitch / 2; return '' }
-    const x = NOTE.left + NOTE.pad + 30
+    const x = NOTE.left + NOTE.pad + 14
     if (row.runs) {
       let at = x - 8
       const drawn = row.runs.map(({ text, code }) => {
@@ -97,14 +97,12 @@ export async function renderRulesCard(page, { load = null } = {}) {
       if (drawing) corner = `<g transform="translate(${NOTE.right - 120} ${top - 118}) rotate(8 70 70) scale(${140 / 36})"><g filter="url(#soft)" opacity="0.35" transform="translate(1 2)">${drawing}</g>${drawing}</g>`
     } catch { /* No sticker then. The card is fine without one. */ }
   }
-  const lined = `<pattern id="ruled" width="40" height="${NOTE.pitch}" patternUnits="userSpaceOnUse" y="${top + NOTE.pad + 54}"><rect width="40" height="${NOTE.pitch}" fill="#fffefa"/><rect width="40" height="2" fill="#4f9ad6" fill-opacity="0.32"/></pattern>`
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${full}">
-${DEFS.replace('</defs>', `${lined}</defs>`)}
+${DEFS}
 ${scraps(name, titleBottom)}
 <g transform="rotate(-0.8 ${WIDTH / 2} ${top + noteHeight / 2})">
 <rect x="${NOTE.left + 8}" y="${top + 22}" width="${NOTE.right - NOTE.left - 16}" height="${noteHeight - 10}" fill="${INK}" fill-opacity="0.4" filter="url(#soft)"/>
-<rect x="${NOTE.left}" y="${top}" width="${NOTE.right - NOTE.left}" height="${noteHeight}" rx="4" fill="url(#ruled)"/>
-<rect x="${NOTE.left + NOTE.pad}" y="${top}" width="2.5" height="${noteHeight}" fill="#ff5c9d" fill-opacity="0.45"/>
+<rect x="${NOTE.left}" y="${top}" width="${NOTE.right - NOTE.left}" height="${noteHeight}" rx="4" fill="#fffefa"/>
 ${lines}
 ${tape(WIDTH / 2, top, '#ff9cc4', 1.1)}
 </g>

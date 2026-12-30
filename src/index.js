@@ -58,6 +58,7 @@ import { createUpdate, RESTART } from './update.js'
 import { LINES } from './voice.js'
 import { createUsage } from './usage.js'
 import { createTtt } from './ttt.js'
+import { createRoulette } from './roulette.js'
 import { batteryLevel, createLive, snapshotOf } from './live.js'
 import { createWaits } from './waits.js'
 import { createWelcome, joinedIn } from './welcome.js'
@@ -135,6 +136,7 @@ const imposter = createImposter({
   mark: (...about) => mark(...about)
 })
 const ttt = createTtt({ say: sendInGame, pay, mark: (...about) => mark(...about) })
+const roulette = createRoulette({ store: openStore(path.join(DATA_DIR, 'roulette.json')), say: sendInGame, coins, lottery, mark: (...about) => mark(...about) })
 const fuse = createFuse({
   say: async (jid, text) => (await tell(jid, { text }))?.key.id,
   react: (jid, key, text) => tell(jid, { react: { text, key } }),
@@ -183,7 +185,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -644,7 +646,7 @@ async function respond(message, request) {
     show: view => showScreen(chat, view, message),
     group: options => groupInfo(chat, options),
     /** For the owner, who looks after the groups from the private chat. */
-    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt }, jid) } },
+    lookAt: async jid => { const [info, { subject }] = [await groupInfo(jid), await groupMetadata(jid)]; return { ...info, name: subject, game: runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette }, jid) } },
     leaveBehind,
     modLink: () => portal.link(),
     /** It copies the language of its own last messages, so after a switch those have to go. */
@@ -693,7 +695,7 @@ function leaveBehind(chat) {
   gemini.forget(chat)
   seenTexts.drop(chat)
   reminders.drop(chat)
-  stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt }, chat)
+  stopGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette }, chat)
 }
 
 /** Everything the bot sends goes through here, at a pace that doesn't look like spam. With `isUrgent` it doesn't wait. */
@@ -903,7 +905,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     const answered = tooOld ? null : people.answer(chat, reactor, people.readReaction(reaction.text ?? ''), reaction.key.id, who.replace(/[*_~`]/g, '').trim())
     if (answered) inOrder(chat, () => tell(chat, answerLine(answered)))
     // Only people who may use the bot can play, and one from before the bot was away would count as still wanting to.
-    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, pokeZoom.race, closest.race, math.race, scramble.race, bomb, imposter, ttt]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
+    if (!tooOld && (state.isOpen(chat) || state.isRegistered(reactor) || reactor.some(id => owner.includes(id)))) for (const game of [flags.race, pokeGuess.race, pokeZoom.race, closest.race, math.race, scramble.race, bomb, imposter, ttt, roulette]) game.reacted(chat, reactor, who, reaction.key.id, reaction.text ?? '')
     return false
   }
   const { text, media, context } = readMessage(message)
@@ -934,6 +936,13 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   if (isClue || (isPlain && mayPlay && !fights && ttt.isMove(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid))))) {
     wroteAt.set(chat, Date.now())
     const emoji = (isClue ? imposter.play : ttt.move).call(isClue ? imposter : ttt, chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
+    if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } }))
+    return true
+  }
+  const asMove = withoutTag(text, userIds(sock.user.id, sock.user.lid))
+  if (isPlain && mayPlay && !fights && roulette.isMove(chat, sender, asMove)) {
+    wroteAt.set(chat, Date.now())
+    const emoji = roulette.move(chat, sender, asMove)
     if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } }))
     return true
   }

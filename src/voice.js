@@ -155,6 +155,7 @@ anime stickers, in weeb mode:
 \`/wyr\` friends guess what you'd pick
 \`/imposter\` one of you has a different word
 \`/ttt @someone\` tic tac toe, on a sticker
+\`/roulette 100\` last one alive takes the pot
 \`/cancel\` stops the game
 \`/rules\` every game and coin limit
 > one game in detail: \`/help zoom\``,
@@ -165,6 +166,7 @@ anime stickers, in weeb mode:
 \`/dice\` higher or lower, once a day
 \`/rob @someone\` steal coins, can backfire
 \`/duel @someone 100\` dice off, winner takes it
+\`/roulette 100\` bet on not getting shot
 \`/ticket\` weekly lottery, drawn sundays
 \`/match arsenal 50\` bet on football
 \`/give @someone 50\` send them coins
@@ -335,6 +337,20 @@ const GAME_HELP = {
 > 60 seconds a move, or the other one wins
 > who starts is random
 > only wins that pay coins count for /lb`,
+  roulette: `*🔫 ROULETTE*
+\`/roulette 100\` everyone puts in 100
+\`/roulette 100 me\` against me, right away
+
+> react to join, up to 6 people. 10 to 500
+> one bullet, six chambers, taking turns
+> text *pull*, or *run* for half your bet back
+> every click, the next pull is riskier
+> shot? you're out and your bet is gone
+> last one alive takes the pot
+> last chamber: no running
+> 30 seconds a turn, then i pull for you
+> nobody joins? you play against me
+> only games with other people count for /lb`,
   bet: `*🎲 BET*
 \`/bet 50 up\` or \`/bet all down\`
 
@@ -398,7 +414,7 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -812,6 +828,26 @@ export const LINES = {
     votes.length ? `votes: ${votes.map(({ name, count }) => `${name} ${count}`).join(', ')}` : 'nobody voted',
     paid.map(({ name, coins }) => coins ? `${name} +${coins} 🪙` : `${name} wins for fun, no paid games left today`).join('\n')
   ].join('\n'),
+  rouletteLobby: ({ stake, names, seconds, most, open }) => `*🔫 ROULETTE*\n\n*${stake}* 🪙 each. one bullet, six chambers, and the last one alive takes it all\n\n${open ? `react to this message to put in ${stake} and join, ${seconds} seconds. up to ${most} people\n\n` : ''}*in:* ${names.join(', ')}\n*pot:* ${stake * names.length} 🪙${open ? '' : `\n${names.length} playing, no more joining`}`,
+  rouletteStart: pot => `*🔫 ROULETTE*\n*${pot}* 🪙 on the table. one bullet is in`,
+  rouletteTurn: (who, left, isMe, back, seconds) => isMe ? (left === 1 ? 'my turn. 1 chamber left. oh' : `my turn. 1 in ${left}. watch this`)
+    : left === 1 ? `${who}, your turn. 1 chamber left, and it's that one. too late to run\ntext *pull*, or i do it in ${seconds} seconds`
+      : `${who}, your turn. *1 in ${left}* that it goes off\ntext *pull*, or *run* and get ${back} 🪙 back. ${seconds} seconds`,
+  rouletteClick: (who, isMe) => isMe ? "*click.* i'm fine. obviously" : `*click.* ${who} lives`,
+  rouletteBang: (who, isMe, stake) => isMe ? '💥 *BANG.* that was me' : `💥 *BANG.* ${who} is out, -${stake} 🪙`,
+  rouletteLate: who => `${who} fell asleep, so i pulled for them`,
+  rouletteReload: left => `${left} left. new bullet, six chambers again`,
+  rouletteRan: (who, back, rest) => `🏃 ${who} ran away. ${back} 🪙 back, ${rest} goes to the lottery`,
+  rouletteWon: (who, pot, gain, balance) => `🏆 ${who} is the last one alive and takes *${pot}* 🪙\n> +${gain}, you have ${balance} now`,
+  rouletteAlone: (who, stake) => `${who} is the only one left and keeps their ${stake} 🪙. nobody got shot, how boring`,
+  rouletteMe: "🏆 i win. it's my gun, what did you expect",
+  roulettePoor: (who, have, stake) => `${who}, you have ${have} 🪙 and this table is ${stake}`,
+  rouletteHow: 'how much do you want to bet. like `/roulette 100`, or `/roulette 100 me` to play against me',
+  rouletteRange: (min, max) => `roulette is ${min} to ${max} 🪙`,
+  rouletteJoin: 'react to the roulette message to join. whoever started it can say `/roulette go`',
+  rouletteOn: "there's already a gun going around. wait for it",
+  rouletteNone: 'no roulette here. `/roulette 100` starts one',
+  rouletteNoStop: "there's a bullet in and coins on the table. nobody leaves until it's over",
   tttAsk: (from, to, seconds) => to ? `*⭕ TIC TAC TOE*\n${to}, ${from} wants to play you\nreact to this message to start, ${seconds} seconds\n\n*in:* ${from}` : `*⭕ TIC TAC TOE*\n${from} wants to play\nfirst one to react to this message is in, ${seconds} seconds\n\n*in:* ${from}`,
   tttIn: names => `*⭕ TIC TAC TOE*\n\n*in:* ${names.join(', ')}\n${names.length} playing, no more joining`,
   tttNobody: name => `nobody took ${name}'s tic tac toe. next time`,
@@ -1233,6 +1269,11 @@ export const LINES = {
 
 *⭕ TIC TAC TOE*
 > 30 for winning, nothing for a draw
+
+*🔫 ROULETTE*
+> everyone bets the same, 10 to 500
+> last one alive takes it all
+> running gives half back, the rest goes to the lottery
 
 *☠️ HANGMAN*
 > 5 per letter, +30 for finishing the word
