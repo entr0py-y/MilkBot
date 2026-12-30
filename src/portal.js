@@ -66,8 +66,8 @@ export function createPost({ timeout = 10_000 } = {}) {
  * `whatsapp` is what it can do: `sendCode(text)` texts the owner and says whether that worked, `groups()` lists the groups it's in as { jid, name, people },
  * `members(jid)`, `inviteInfo(code)`, `join(code)`, `hello(jid, text)`, `findNumber(digits)`, `allIds(jid)`, `leaveBehind(jid)` and `forgetTalk(jid)`.
  */
-export function createPortal({ url = '', token = '', state, cards, nameOf = () => '', whatsapp, post = createPost(), now = Date.now, later = setTimeout, random = randomInt }) {
-  const isOn = Boolean(url && token), inbox = isOn ? new URL('/api/inbox', url).href : ''
+export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', line = LINES.portalCode, owner = false, state, cards, nameOf = () => '', whatsapp, post = createPost(), now = Date.now, later = setTimeout, random = randomInt }) {
+  const isOn = Boolean(url && token), inbox = isOn ? new URL(inboxPath, url).href : ''
   /** One per browser that asked, so nobody can make someone else's stop working. */
   const codes = new Map()
   /** The newest link from /mod, until it's used. */
@@ -166,7 +166,7 @@ export function createPortal({ url = '', token = '', state, cards, nameOf = () =
     sentCodes.push(now())
     for (const [other, { until }] of codes) if (now() > until) codes.delete(other)
     codes.set(cid, { hash: digest(`${cid} ${digits}`), until: now() + CODE_MS, tries: 0 })
-    if (!await whatsapp.sendCode(LINES.portalCode(digits))) { codes.delete(cid); refuse("The bot couldn't send the code. WhatsApp may not be connected right now.") }
+    if (!await whatsapp.sendCode(line(digits))) { codes.delete(cid); refuse("The bot couldn't send the code. WhatsApp may not be connected right now.") }
     return {}
   }
   function signIn(cid, digits) {
@@ -197,6 +197,8 @@ export function createPortal({ url = '', token = '', state, cards, nameOf = () =
     try {
       if (what === 'code') return { ok: true, ...await sendCode(String(cid)) }
       if (what === 'login') return { ok: true, ...signIn(String(cid), String(digits)) }
+      // The owner's site portal only ever asks for codes and sign-ins.
+      if (owner) refuse("The bot doesn't know that yet. Update it first.")
       if (what === 'link') return { ok: true, ...useLink(String(lid)) }
       const session = sessionOf(sid)
       if (!session) return { ok: false, signedOut: true, error: 'You were signed out. Ask for a new code.' }

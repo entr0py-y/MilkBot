@@ -23,6 +23,8 @@ export const config = {
   songs: process.env.SONGS !== 'off',
   // The live page: where the bot sends its numbers, and the secret that proves it's the bot. Both empty means no page.
   live: { url: process.env.LIVE_URL ?? '', token: process.env.LIVE_TOKEN ?? '' },
+  // The portfolio's owner mode (sylk.monster/sketch): the same code-and-sign-in, with its own secret.
+  owner: { url: process.env.OWNER_SITE_URL ?? '', token: process.env.OWNER_BOT_TOKEN ?? '' },
   models: {
     // Tried in order. Flash-Lite answers in about a second on a free key; the bigger models often stall there.
     // Nemotron is faster and has more room, but sounds stiff in chat. So it is the backup, and judges who a reply is for.

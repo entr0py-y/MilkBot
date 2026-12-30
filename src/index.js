@@ -796,6 +796,12 @@ const liveBot = () => ({
 const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: liveBot(), stones, people, coins, usage, poke, lottery, trouble, activity, cards }) })
 live.start()
 
+/** Owner mode on the portfolio: a code to the owner's WhatsApp, then a signed sign-in. Nothing else. */
+createPortal({
+  ...config.owner, inboxPath: '/api/owner/inbox', line: LINES.ownerCode, owner: true,
+  whatsapp: { sendCode: async text => Boolean(online && owner.length && await inTime(tell(owner[0], { text }, {}, { isUrgent: true }), 15_000).catch(() => null)) }
+}).start()
+
 /** The owner's hidden page on the live site. */
 const portal = createPortal({
   ...config.live, state, cards, nameOf: ids => stones.nameOf(ids) || people.nameOf(ids) || ids.map(id => names.get(id)).find(Boolean) || '',
