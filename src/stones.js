@@ -126,6 +126,11 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     everyone: () => players.map(({ name, ids, counts, have }) => ({ name: name || 'someone', ids, counts, owned: Object.keys(have).length })),
     /** Everything counted about someone so far. */
     countsOf: ids => ({ ...playerOf(ids)?.counts }),
+    /** Adds totals counted from before, like old gives and robs (see money.js). Nothing here can earn a stone, so none are checked. */
+    addTotals(rows) {
+      for (const { ids, name, what, amount } of rows) { const player = open(ids, name); player.counts[what] = (player.counts[what] ?? 0) + amount }
+      store.save()
+    },
     /** Counts something that just happened. */
     mark(chat, ids, name, what, amount = 1) {
       if (!ids?.length) return []

@@ -114,6 +114,8 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
     },
     /** Everyone with a loan. */
     owing: () => wallets.filter(({ loan }) => loan).map(({ ids, loan }) => ({ ids, loan })),
+    /** Every person's coin log, for counting old gives and robs. */
+    logs: () => wallets.filter(({ log }) => log?.length).map(({ ids, log }) => ({ ids, log })),
     /** Hands coins from one person to another. */
     pass(group, from, to, amount, day, { out = 'gave coins', in: into = 'got coins' } = {}) {
       const giver = open(group, from)

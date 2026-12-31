@@ -50,6 +50,7 @@ import { DOWNLOADS, FOR_ADMINS, MODERATION, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
 import { createStones } from './stones.js'
+import { countOldMoves } from './money.js'
 import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
 import { createVibe } from './vibe.js'
@@ -200,6 +201,8 @@ const stones = createStones({
     inOrder(chat, async () => { const all = found.get(key); found.delete(key); await tell(chat, { text: LINES.stoneNew(name || tag(ids[0]), all), ...(!name && { mentions: [ids[0]] }) }) })
   }
 })
+// Gives and robs the coin logs still hold, counted once, so the old ones are on /lb givers and /lb thieves too.
+countOldMoves({ coins, stones, marker: path.join(DATA_DIR, 'money-counted') })
 {
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })

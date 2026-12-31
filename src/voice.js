@@ -192,6 +192,8 @@ anime stickers, in weeb mode:
 \`/lb coins\` richest, from every group
 \`/lb xp\` highest ranks
 \`/lb bets\` who wins most of their bets
+\`/lb givers\` who gave the most coins
+\`/lb thieves\` who robbed the most
 \`/lb hangman\` top winners of one game
 \`/stats @someone\` games won and lost
 > every board: \`/help lb\``,
@@ -885,7 +887,7 @@ export const LINES = {
   raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (just for fun)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
-  lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb bets` bets won out of all bets\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
+  lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb bets` bets won out of all bets\n`/lb givers` most coins given\n`/lb thieves` most coins robbed\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
   lbUnknown: word => `no leaderboard for "${word}". try \`/lb coins\`, \`/lb stones\`, \`/lb wins\` or a game like \`/lb hangman\``,
   lbTitle: title => `*🏆 ${title.toUpperCase()}*`,
   lbNobody: game => `nobody has won ${game} yet`,

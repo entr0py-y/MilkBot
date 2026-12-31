@@ -8,6 +8,7 @@ import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { arrowSticker } from './arrow.js'
 import { oneOf, tag } from './fun.js'
 import { personOf, prizesFor, ROUNDS } from './race.js'
+import { GIVEN, STOLEN } from './money.js'
 import { DUEL_MAX, DUEL_MIN } from './duel.js'
 import { MOST_TICKETS, TICKET } from './lottery.js'
 import { MATH_ROUNDS } from './math.js'
@@ -660,6 +661,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       coins.add(chatId, from, -moved, worked ? `robbed by ${request.name}` : `failed rob, paid ${victimName}`)
       coins.add(chatId, to, moved, worked ? `robbed ${victimName}` : `failed rob by ${request.name}`)
       if (worked) mark(chatId, me, request.name, 'robberies')
+      if (worked) mark(chatId, me, request.name, STOLEN, moved)
       else mark(chatId, me, request.name, 'robFails')
       const text = masked ? LINES.robMasked(tag(victim[0])) : oneOf(worked ? LINES.robbed : LINES.robFailed)(tag(victim[0]), moved)
       await send({ text: text + (bitten ? `\n${LINES.robDog}` : '') + (dropped ? `\n${LINES.robDropped}` : ''), mentions: [victim[0]] })
@@ -677,6 +679,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
       const themName = activity?.nameOf?.(chatId, them) || 'someone'
       coins.pass(chatId, me, them, amount, dayOf(now()), { out: `gave to ${themName}`, in: `got from ${request.name}` })
+      mark(chatId, me, request.name, GIVEN, amount)
       await send({ text: LINES.gave(tag(them[0]), amount), mentions: [them[0]] })
     }),
 
