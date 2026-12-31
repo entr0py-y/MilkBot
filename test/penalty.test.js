@@ -41,9 +41,9 @@ test('both pick in private, and the winner is paid once it is decided', async ()
     game.heard(['b'], turn ? 'left' : 'right')
     await flush()
   }
-  assert.deepEqual(paid, [['a', 30]])
+  assert.deepEqual(paid, [['a', 45]])
   assert.ok(marks.includes('a penaltyWins') && marks.includes('b played:penalty'))
-  assert.match(sent.at(-1).text, /@a wins the shootout \+30/)
+  assert.match(sent.at(-1).text, /@a wins the shootout \+45/)
 })
 
 test('whoever never picks loses, without pay before a real game', async () => {

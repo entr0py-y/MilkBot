@@ -11,8 +11,8 @@ const INVITE_MS = 3 * 60_000
 const DUEL_TURN_MS = 90_000
 const HEARD_MS = 5000
 const DUEL_LEVEL = 20
-const DUEL_PRIZE = 60
-const BADGE_PRIZE = 100
+const DUEL_PRIZE = 90
+const BADGE_PRIZE = 150
 const TEAM = 6
 const BOX_SHOWN = 8
 /** After this many turns against a trainer, giving up is an option. Two that can't hurt each other would go on forever. */

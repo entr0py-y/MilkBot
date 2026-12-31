@@ -207,8 +207,8 @@ test('friends fight with copies at one level, one at a time, and walking away lo
   assert.deepEqual([poke.isBusy('g'), Boolean(poke.isInput('g', A, '1')), poke.isInput('g', B, '1')], [true, true, null])
   let turns = 0
   while (poke.isBusy('g') && turns++ < 60) view = await poke.play('g', turns % 2 ? A : B, '1')
-  assert.match(view.text, /🏆 \*Asha\* beat Bo, \+60 🪙/)
-  assert.deepEqual([coins.balance('g', A), coins.balance('g', B)], [160, 100])
+  assert.match(view.text, /🏆 \*Asha\* beat Bo, \+90 🪙/)
+  assert.deepEqual([coins.balance('g', A), coins.balance('g', B)], [190, 100])
   // The real teams are untouched.
   assert.equal(JSON.stringify([save('a@lid').party, save('b@lid').party]), before)
 

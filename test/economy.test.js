@@ -122,13 +122,13 @@ test('lost bets feed the lottery, and someone alone in it gets their tickets bac
 })
 
 test('races pay more with more players, up to double', () => {
-  assert.deepEqual(prizesFor(1), { prizes: [90, 60, 30], tookPart: 15 })
-  assert.deepEqual(prizesFor(2), { prizes: [90, 60, 30], tookPart: 15 })
-  assert.deepEqual(prizesFor(4), { prizes: [125, 85, 40], tookPart: 20 })
-  assert.deepEqual(prizesFor(12), { prizes: [180, 120, 60], tookPart: 30 })
+  assert.deepEqual(prizesFor(1), { prizes: [135, 90, 45], tookPart: 30 })
+  assert.deepEqual(prizesFor(2), { prizes: [135, 90, 45], tookPart: 30 })
+  assert.deepEqual(prizesFor(4), { prizes: [190, 125, 65], tookPart: 40 })
+  assert.deepEqual(prizesFor(12), { prizes: [270, 180, 90], tookPart: 60 })
   // A shorter race pays less.
-  assert.deepEqual(prizesFor(2, 10), { prizes: [60, 40, 20], tookPart: 10 })
-  assert.deepEqual(prizesFor(12, 10), { prizes: [120, 80, 40], tookPart: 20 })
+  assert.deepEqual(prizesFor(2, 10), { prizes: [90, 60, 30], tookPart: 20 })
+  assert.deepEqual(prizesFor(12, 10), { prizes: [180, 120, 60], tookPart: 40 })
 })
 
 test('the new coin commands have help pages that fit a phone', () => {

@@ -270,7 +270,7 @@ const GAME_HELP = {
 > text one letter, or the whole word
 > 6 wrong guesses and he's dead
 > a wrong one means a 10 second break for you
-> 5 🪙 per letter, +30 for finishing the word`,
+> 8 🪙 per letter, +45 for finishing the word`,
   flag: `*🏳️ FLAG RACE*
 \`/flag\` 15 flags, \`/flag quick\` just one
 
@@ -278,8 +278,8 @@ const GAME_HELP = {
 > text the country. first right one scores
 > 22 seconds a flag, a hint comes at 10
 > 3 wrong ones and you're out of that round
-> 🥇 90, 🥈 60, 🥉 30, rest who scored 15
-> quick: no joining, first right one gets 15`,
+> 🥇 135, 🥈 90, 🥉 45, rest who scored 30
+> quick: no joining, first right one gets 23`,
   pokeguess: `*❓ WHO'S THAT POKÉMON?*
 \`/pokeguess\` or \`/whosthat\`, 15 rounds
 
@@ -287,7 +287,7 @@ const GAME_HELP = {
 > you see a shadow, text the name
 > 22 seconds each, a hint comes at 10
 > 3 wrong ones and you're out of that round
-> 🥇 90, 🥈 60, 🥉 30, rest who scored 15`,
+> 🥇 135, 🥈 90, 🥉 45, rest who scored 30`,
   zoom: `*🔍 ZOOM*
 \`/zoom\` 10 pokemon, seen from way too close
 
@@ -296,7 +296,7 @@ const GAME_HELP = {
 > it zooms out at 7 seconds and again at 14
 > 22 seconds each
 > 3 wrong ones and you're out of that round
-> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
+> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
   scramble: `*🔤 SCRAMBLE*
 \`/scramble\` 10 words with the letters mixed up
 
@@ -305,14 +305,14 @@ const GAME_HELP = {
 > 22 seconds each, a hint comes at 10
 > the words get longer
 > 3 wrong ones and you're out of that word
-> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
+> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
   math: `*➗ MATH RACE*
 \`/math\` 10 sums, they get harder
 
 > react to join, 30 seconds
 > first right answer gets the point
 > 3 wrong ones and you're out of that sum
-> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
+> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
   closest: `*🎯 CLOSEST*
 \`/closest\` 10 questions, answer with a number
 
@@ -320,14 +320,14 @@ const GAME_HELP = {
 > just text a number. only your first one counts
 > nearest gets 1 point, exactly right gets 2
 > a tie goes to whoever was first
-> 🥇 60, 🥈 40, 🥉 20, rest who scored 10`,
+> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
   wyr: `*🤔 WOULD YOU RATHER*
 \`/wyr\` and you're the one being guessed
 
 > pick A or B in dm, don't tell anyone
 > the group gets 45 seconds to guess your pick
-> 20 🪙 for knowing you
-> you get 5 🪙 for everyone who got it wrong`,
+> 30 🪙 for knowing you
+> you get 8 🪙 for everyone who got it wrong`,
   imposter: `*🕵️ IMPOSTER*
 \`/imposter\` starts one, react to join
 \`/imposter go\` don't wait for the full minute
@@ -340,8 +340,8 @@ const GAME_HELP = {
 > 6 words at most. don't say the word itself
 > 2 clues each, only 1 with 5 or more people
 > then vote in the poll, or text their number
-> caught: 30 🪙 if you voted for them
-> got away: 60 🪙 for the imposter
+> caught: 45 🪙 if you voted for them
+> got away: 90 🪙 for the imposter
 > lost your word? text me *word* in dm`,
   ttt: `*⭕ TIC TAC TOE*
 \`/ttt @someone\` asks them
@@ -349,7 +349,7 @@ const GAME_HELP = {
 
 > they react, or say \`/ttt yes\` or \`no\`
 > text 1 to 9 to pick a square
-> three in a row wins 30 🪙, a draw pays nothing
+> three in a row wins 45 🪙, a draw pays nothing
 > 60 seconds a move, or the other one wins
 > who starts is random
 > only wins that pay coins count for /lb`,
@@ -363,7 +363,7 @@ const GAME_HELP = {
 > same corner is a save, any other is a goal
 > five kicks each, then one more each if level
 > 60 seconds a kick, or the other one wins
-> the winner gets 30 🪙
+> the winner gets 45 🪙
 > only wins that pay coins count for /lb
 `,
   horse: `*🐎 HORSE RACE*
@@ -402,7 +402,7 @@ const GAME_HELP = {
 > then your drawings come here one by one
 > first one to type the word: 3 points
 > after the hint: 2. the artist gets 2 too
-> best three win 60, 40 and 20 🪙 or more
+> best three win 90, 60 and 30 🪙 or more
 > one letter off? i react with fire
 > say your own word and nobody gets points
 > first time? you text me once in dm`,
@@ -417,7 +417,7 @@ const GAME_HELP = {
 > good, clever or funny plans live
 > lazy ones die, and so does "i'm immortal"
 > no plan? you die
-> best plan wins 60 🪙, other survivors get 30`,
+> best plan wins 90 🪙, other survivors get 45`,
   crash: `*🚀 CRASH*
 \`/crash 100\` bets 100, 10 to 500
 \`/crash go\` takes off early
@@ -1120,7 +1120,7 @@ export const LINES = {
 > only the one who's tagged can answer
 > ❌ means wrong, 🔁 means already said, try again
 > the fuse gets shorter every round
-> 5 🪙 per answer, 50 for winning, 20 for beating me`,
+> 8 🪙 per answer, 75 for winning, 30 for beating me`,
   fuseOwner: 'i only play that one with my owner. `/bomb me` is right there though',
   fuseRunning: "that one already started. if i'm in it, i'll play. if not, start a new one and tell me while it's still open",
   fuseNone: "i'm not even playing",
@@ -1384,11 +1384,11 @@ export const LINES = {
 
 *🏳️ FLAG, POKEGUESS & ZOOM*
 > react to join, 1 point each. 15 rounds, zoom has 10
-> 🥇 90, 🥈 60, 🥉 30, everyone else 15
-> zoom: 🥇 60, 🥈 40, 🥉 20, everyone else 10
+> 🥇 135, 🥈 90, 🥉 45, everyone else 30
+> zoom: 🥇 90, 🥈 60, 🥉 30, everyone else 20
 > 3 or more players: +20% each, up to double
 > 3 wrong ones and you're out of the round
-> /flag quick is one flag, first one gets 15
+> /flag quick is one flag, first one gets 23
 
 *🎯 CLOSEST*
 > react to join, 10 questions, at least 2 people
@@ -1405,8 +1405,8 @@ export const LINES = {
 > same prizes as zoom
 
 *🤔 WYR*
-> 20 if you guess what they picked
-> they get 5 for everyone who got it wrong
+> 30 if you guess what they picked
+> they get 8 for everyone who got it wrong
 
 *🎲 DICE*
 > once a day, you start with 30
@@ -1418,19 +1418,19 @@ export const LINES = {
 
 *💣 BOMB*
 > 2 hearts each, the last one left wins
-> 5 per answer, 50 for winning, 20 for beating me
+> 8 per answer, 75 for winning, 30 for beating me
 > /bomb help for the rest
 
 *🕵️ IMPOSTER*
 > 3 to 10 people, one has a different word
-> caught: 30 for everyone who voted for them
-> got away: 60 for the imposter
+> caught: 45 for everyone who voted for them
+> got away: 90 for the imposter
 
 *⭕ TIC TAC TOE*
-> 30 for winning, nothing for a draw
+> 45 for winning, nothing for a draw
 
 *⚽ PENALTY*
-> 30 for winning, five kicks each
+> 45 for winning, five kicks each
 
 *🐎 HORSE RACE*
 > everyone bets the same, 10 to 500
@@ -1448,7 +1448,7 @@ export const LINES = {
 
 *🧟 SURVIVE*
 > 2 to 10 people text me a plan, i decide who lives
-> best plan gets 60, the other survivors 30
+> best plan gets 90, the other survivors 45
 
 *🚀 CRASH*
 > bet 10 to 500, everyone their own
@@ -1460,7 +1460,7 @@ export const LINES = {
 > it goes to the lottery
 
 *☠️ HANGMAN*
-> 5 per letter, +30 for finishing the word
+> 8 per letter, +45 for finishing the word
 > wrong letter means a 10 second break
 > i don't help, so don't ask
 

@@ -84,7 +84,7 @@ test('a whole game: one person has another word, clues go round twice, and votin
   await settle()
   assert.equal(game.isOn('g'), false)
   assert.match(last(), new RegExp(`caught\\. it was @${imposter}`))
-  assert.deepEqual(paid.sort(), others.map(letter => [letter, 30]).sort())
+  assert.deepEqual(paid.sort(), others.map(letter => [letter, 45]).sort())
   assert.ok(marks.includes(`${others[0]} imposterWins`) && !marks.includes(`${imposter} imposterWins`) && marks.includes(`${imposter} played:imposter`))
   // Nothing that was still waiting starts it again.
   const count = sent.length
@@ -104,7 +104,7 @@ test('the imposter gets away with a tie, with nobody voting, and when a vote was
     if (kind === 'back') { game.voted('g', pollId, who(others[0]), [hash]); game.voted('g', pollId, who(others[0]), []) }
     await pass(60_000)
     assert.match(last(), /got away with it/, kind)
-    assert.deepEqual(paid, [[imposter, 60]], kind)
+    assert.deepEqual(paid, [[imposter, 90]], kind)
   }
 })
 

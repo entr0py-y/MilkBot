@@ -404,12 +404,12 @@ test('15-flag reaction race pays ranking-wise coins and /wins shows all-game lea
     const finalMsg = sent.at(-1)
     assert.match(finalMsg, /FLAG RACE OVER/)
     // Three players: 20% more than the base prizes.
-    assert.match(finalMsg, /🥇 A: \*8\* \(\+110/)
-    assert.match(finalMsg, /🥈 B: \*4\* \(\+70/)
-    assert.match(finalMsg, /🥉 C: \*3\* \(\+35/)
-    assert.equal(coins.balance('g', ['a@lid']), 210)
-    assert.equal(coins.balance('g', ['b@lid']), 170)
-    assert.equal(coins.balance('g', ['c@lid']), 135)
+    assert.match(finalMsg, /🥇 A: \*8\* \(\+160/)
+    assert.match(finalMsg, /🥈 B: \*4\* \(\+110/)
+    assert.match(finalMsg, /🥉 C: \*3\* \(\+55/)
+    assert.equal(coins.balance('g', ['a@lid']), 260)
+    assert.equal(coins.balance('g', ['b@lid']), 210)
+    assert.equal(coins.balance('g', ['c@lid']), 155)
 
     // Record other game wins and check /wins overall leaderboard.
     stones.mark('g', ['b@lid'], 'B', 'words')
@@ -497,8 +497,8 @@ test('only one game runs at a time, /cancel stops it, and /pokeguess silhouette 
       for (const fn of timers.splice(0)) await fn()
     }
     assert.match(sent.at(-1).text, /WHO'S THAT POKÉMON\? OVER/)
-    assert.equal(coins.balance('g', ['a@lid']), 190)
-    assert.equal(coins.balance('g', ['b@lid']), 160)
+    assert.equal(coins.balance('g', ['a@lid']), 235)
+    assert.equal(coins.balance('g', ['b@lid']), 190)
     assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.whosthat, 1)
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -781,7 +781,7 @@ test('/closest plays from the lobby to the coins, and nobody can change their nu
       await tick(); await tick()
     }
     assert.equal(sent.at(-2), "[10/10] it's *50 bones*\nnobody even tried")
-    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+70 🪙)\n🥈 A: *1* (+50 🪙)\n3. C: *0*')
+    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+110 🪙)\n🥈 A: *1* (+70 🪙)\n3. C: *0*')
     assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.closest, 1)
     assert.equal(closest.isOn('g'), false)
 
@@ -1036,14 +1036,14 @@ test('/zoom shows 10 pokemon from up close, zooms out twice, and pays the best',
     const play = args => playCommands({ request: { sender: ['a@lid'], name: 'Asha', targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) }, activity, coins, pokeZoom, mark: (chat, ids, name, what) => marks.push(what) })
     await play('').zoom()
     // Whoever starts it is in right away, and stays in also after taking a reaction back.
-    assert.equal(sent[0].text, LINES.raceIn(LINES.zoomRace.lobby(10, [60, 40, 20]), ['Asha']))
+    assert.equal(sent[0].text, LINES.raceIn(LINES.zoomRace.lobby(10, [90, 60, 30]), ['Asha']))
     pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '🔥')
     pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '')
     // The message people react to is changed on the spot, for joining and for leaving. A second emoji changes nothing.
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '👍')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '❤️')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '')
-    const lobby = LINES.zoomRace.lobby(10, [60, 40, 20]), edit = { id: 'm1' }
+    const lobby = LINES.zoomRace.lobby(10, [90, 60, 30]), edit = { id: 'm1' }
     assert.deepEqual(sent.splice(1), [['Asha', 'Bo'], ['Asha']].map(names => ({ text: LINES.raceIn(lobby, names), edit })))
     await timers.shift().act()
     await timers.shift().act()
@@ -1057,8 +1057,8 @@ test('/zoom shows 10 pokemon from up close, zooms out twice, and pays the best',
       assert.deepEqual([image, caption.endsWith(`[${round}/10]`)], ['all', true])
     }
     for (const { act } of timers.splice(0)) await act()
-    assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*9\* \(\+60/)
-    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins', 'played:zoom', 'won:zoom'], 160, false])
+    assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*9\* \(\+90/)
+    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins', 'played:zoom', 'won:zoom'], 190, false])
   } finally { clean() }
 })
 

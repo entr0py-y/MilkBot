@@ -17,11 +17,11 @@ const FAIR_MS = 4000
 /** How often it looks whether a message that waits in line is out by now. */
 const CHECK_MS = 500
 const BREAK_MS = 4000
-const PER_ANSWER = 5
+const PER_ANSWER = 8
 /** How often per turn someone's answer gets a second look, so typing nonsense doesn't cost anything. */
 const CHECKS = 3
-const WINNER = 50
-const BEAT_BOT = 20
+const WINNER = 75
+const BEAT_BOT = 30
 
 const same = (ids, others) => ids.some(id => others.includes(id))
 const tagOf = ({ ids, bot }) => bot ? 'me' : `@${ids[0].split('@')[0]}`

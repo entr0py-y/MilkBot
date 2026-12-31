@@ -140,7 +140,7 @@ test('bomb: hearts, being out, winning and who gets paid', async () => {
   assert.match(last(), /🏆 @[ac] wins/)
   // b never named anything.
   assert.deepEqual(paid.map(([id]) => id).sort(), ['a@lid', 'c@lid'])
-  assert.deepEqual(paid.map(([, amount]) => amount).sort((x, y) => x - y), [10, 65])
+  assert.deepEqual(paid.map(([, amount]) => amount).sort((x, y) => x - y), [16, 99])
   assert.ok(sent.every(({ text, mentions }) => !/undefined|NaN/.test(text) && mentions.every(Boolean)))
 })
 

@@ -1330,12 +1330,12 @@ test('hangman takes letters and the whole word, pays for them, and leaves normal
   assert.match(await run('hangman'), /already going|one's already/)
   assert.deepEqual(['z', ' Z ', 'Pizza!', 'burger', 'ok', 'i love pizza', '5', ''].map(text => hangman.isGuess('g', text)), [true, true, true, false, false, false, false, false])
   assert.equal(hangman.isGuess('other', 'z'), false)
-  assert.match(guess('z'), /\*Z\* is in there\. Bo \+10[\s\S]*_ _ Z Z _/)
+  assert.match(guess('z'), /\*Z\* is in there\. Bo \+16[\s\S]*_ _ Z Z _/)
   assert.equal(guess('Z'), LINES.hangRepeat('z'))
   assert.match(guess('q'), /no \*Q\*[\s\S]*wrong: q\n5 lives left/)
   assert.equal(hangman.isSpoiled('g', 'its pizza, obviously') && !hangman.isSpoiled('g', 'nice try'), true)
-  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', LINES.earned('Bo', { paid: 45 })))
-  assert.deepEqual([has('b@lid'), has('c@lid')], [110, 145])
+  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', LINES.earned('Bo', { paid: 69 })))
+  assert.deepEqual([has('b@lid'), has('c@lid')], [116, 169])
   assert.equal(guess('p'), '')
 
   await run('hangman')
@@ -1395,28 +1395,28 @@ test('only the first 3 games of a day pay, and the rest are for fun', async () =
   await run('daily', '', { sender: ['b@lid'] })
   await run('bet', '100 down', { sender: ['b@lid'] })
   assert.equal(has('b@lid'), 300)
-  assert.match(flag(), /\+15 🪙$/)
+  assert.match(flag(), /\+23 🪙$/)
   // Every letter of one hangman word is the same game.
   await run('hangman')
   const guess = text => playGuess({ hangman, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text, now })
-  assert.match(guess('z'), /\+10 🪙/)
-  assert.match(guess('p'), /\+5 🪙/)
+  assert.match(guess('z'), /\+16 🪙/)
+  assert.match(guess('p'), /\+8 🪙/)
   assert.equal(coins.paidGamesLeft('g', ['b@lid'], '2026-12-26'), 1)
-  assert.match(flag(), /\+15 🪙, that's your last paid game today/)
+  assert.match(flag(), /\+23 🪙, that's your last paid game today/)
   // The word that was already one of the three still pays to its end.
-  assert.match(guess('a'), /\+5 🪙/)
-  assert.equal(has('b@lid'), 350)
+  assert.match(guess('a'), /\+8 🪙/)
+  assert.equal(has('b@lid'), 378)
   assert.match(flag(), /playing for fun/)
   const other = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') })
   other.start('g', ['b@lid'])
   assert.match(playGuess({ hangman: other, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text: 'pizza', now }), /pizza.*playing for fun/)
-  assert.equal(has('b@lid'), 350)
+  assert.equal(has('b@lid'), 378)
   // Someone else and the next day start from zero. A restart or another group doesn't.
-  assert.match(flag('c@lid'), /\+15 🪙$/)
+  assert.match(flag('c@lid'), /\+23 🪙$/)
   assert.equal(createCoins(file).earn('g', ['b@lid'], 30, '2026-12-26').paid, 0)
   assert.equal(coins.earn('h', ['b@lid'], 30, '2026-12-26').paid, 0)
   time += 86_400_000
-  assert.match(flag(), /\+15 🪙$/)
+  assert.match(flag(), /\+23 🪙$/)
 })
 test('flag takes the first right answer, forgives a typo, and gives up by itself', async () => {
   const timers = [], sent = [], coins = createCoins(path.join(dir, 'flag.coins'))
@@ -1432,7 +1432,7 @@ test('flag takes the first right answer, forgives a typo, and gives up by itself
   assert.deepEqual(['gambia', 'india', 'kenya', 'zambia', 'peru'].map(text => win('spam@lid', text)), ['', '', LINES.flagOut('Bo'), '', ''])
   assert.equal(win('b@lid', 'Zambia'), LINES.flagWon('zambia', LINES.earned('Bo', { paid: FLAG_PRIZE })))
   assert.equal(win('c@lid', 'zambia'), '')
-  assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [115, 100])
+  assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [123, 100])
   // Timers of a finished game stay quiet, even when the next flag is already up.
   const old = [...timers]
   code = 'KR'

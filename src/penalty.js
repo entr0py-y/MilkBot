@@ -4,7 +4,7 @@ import { LINES } from './voice.js'
 
 /** How long a challenge waits, and how long both have for one kick. */
 export const ASK_MS = 60_000, KICK_MS = 60_000
-export const PENALTY_PRIZE = 30
+export const PENALTY_PRIZE = 45
 export const KICKS = 5
 /** Still level after this many each, and it's a draw. */
 const MOST_KICKS = 10

@@ -8,7 +8,7 @@ import { LINES } from './voice.js'
 
 /** How long a challenge waits, and how long someone has for a move. */
 export const ASK_MS = 60_000, MOVE_MS = 60_000
-export const TTT_PRIZE = 30
+export const TTT_PRIZE = 45
 /** A game someone walked away from only counts when it had really begun. */
 const REAL_GAME = 4
 const SIGNS = ['❌', '⭕']

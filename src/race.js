@@ -1,6 +1,6 @@
 export const ROUNDS = 15
 /** What each round of a race adds to the prizes, so a longer one pays more. The first three get these, everyone else with a point the last one. */
-const PER_ROUND = [6, 4, 2], TOOK_PART = 1
+const PER_ROUND = [9, 6, 3], TOOK_PART = 2
 /** More players, bigger prizes: +20% for every player past two, up to double. */
 export const prizeScale = players => Math.min(2, Math.max(1, 1 + 0.2 * (players - 2)))
 const roundTo5 = coins => Math.round(coins / 5) * 5

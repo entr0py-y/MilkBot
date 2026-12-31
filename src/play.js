@@ -39,10 +39,10 @@ const BEG = 25
 /** How many matches /match lists when no team is named. */
 const MATCHES_LISTED = 6
 const LISTED = 5
-const PER_LETTER = 5
+const PER_LETTER = 8
 export const ZOOM_ROUNDS = 10
-const WORD_BONUS = 30
-export const FLAG_PRIZE = 15
+const WORD_BONUS = 45
+export const FLAG_PRIZE = 23
 export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
