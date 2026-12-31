@@ -16,7 +16,8 @@ export const config = {
   botNumber: digits(process.env.BOT_NUMBER),
   ownerNumber: digits(process.env.OWNER_NUMBER),
   // Shown when someone taps a sticker, as "pack • maker".
-  sticker: { pack: process.env.STICKER_PACK || 'Milk Bot', maker: process.env.STICKER_MAKER || 'SYLK' },
+  // No maker name, so only the pack name shows when someone taps a sticker.
+  sticker: { pack: process.env.STICKER_PACK || 'Milk Bot', maker: process.env.STICKER_MAKER ?? '' },
   musicCountry: process.env.MUSIC_COUNTRY || 'IN',
   googleSearch: process.env.GOOGLE_SEARCH === 'on',
   // Whether songs can be asked for in chat, by command or by the AI. `SONGS=off` turns them off again.

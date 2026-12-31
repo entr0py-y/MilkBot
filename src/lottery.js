@@ -3,8 +3,8 @@ import { dayOf } from './activity.js'
 
 export const TICKET = 20
 export const MOST_TICKETS = 5
-/** How the pot is split between first, second and third, in percent. With only two people it's between those. */
-const SHARES = { 2: [70, 30], 3: [60, 25, 15] }
+/** How the pot is split between the winners, first first, in percent. Fewer people means fewer winners. */
+const SHARES = { 2: [70, 30], 3: [60, 25, 15], 4: [50, 25, 15, 10], 5: [40, 25, 15, 12, 8] }
 /** The draw is on Sunday evening, in the phone's time. */
 export const DRAW_DAY = 0, DRAW_HOUR = 22
 
@@ -77,7 +77,7 @@ export function createLottery({ store, coins, random = randomInt, now = Date.now
         return { refunded: alone, pot: round.pot }
       }
       // One after the other out of whoever is left, so nobody wins twice.
-      const left = [...round.tickets], drawn = [], shares = SHARES[Math.min(3, left.length)]
+      const left = [...round.tickets], drawn = [], shares = SHARES[Math.min(5, left.length)]
       while (drawn.length < shares.length) {
         let pick = random(left.reduce((sum, { count }) => sum + count, 0))
         drawn.push(...left.splice(left.findIndex(({ count }) => (pick -= count) < 0), 1))

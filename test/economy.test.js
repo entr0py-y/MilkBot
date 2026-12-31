@@ -78,7 +78,7 @@ test('a duel is off when the one who asked spent the coins meanwhile', async () 
   assert.deepEqual([has(A), has(B)], [50, 100])
 })
 
-test('the weekly lottery sells up to 5 tickets a day and draws three winners by tickets on sunday', async () => {
+test('the weekly lottery sells up to 5 tickets a day and draws winners by tickets on sunday', async () => {
   // The fourth ticket of five wins: Asha has 1, Bo has 3.
   const { run, lottery, has, world } = setup({ rolls: [3] })
   assert.match(await run('lottery'), /WEEKLY LOTTERY\*\npot: \*0\* 🪙\nyou have \*0\* tickets this week/)

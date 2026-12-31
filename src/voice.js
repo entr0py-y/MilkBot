@@ -532,8 +532,8 @@ const GAME_HELP = {
 
 > up to 5 tickets a day, all week
 > drawn sunday at 10 pm in this group
-> 3 winners: 60%, 25% and 15% of the pot
-> only 2 of you? 70% and 30%
+> 5 winners: 40, 25, 15, 12 and 8% of the pot
+> fewer of you? fewer winners, same idea
 > more tickets, better odds
 > half of what's lost on /bet goes in the pot
 > alone? you get your coins back`,
@@ -1360,7 +1360,7 @@ export const LINES = {
 > /match up to 500 a match, closes at kickoff
 > /duel 10 to 500, winner takes it
 > /ticket 20 each, 5 a day, drawn sundays 10 pm
-> the lottery has 3 winners: 60%, 25%, 15%
+> the lottery has 5 winners: 40%, 25%, 15%, 12%, 8%
 > /beg 25 when you're broke, once a day
 > /loan costs 20%, due in 3 days, first one up to 100
 > /give as much as you want, no limit
