@@ -33,6 +33,7 @@ export function createRaces({ ask, isRight, read, judge, needs = 1, hintsAt = [H
   const isOn = race => races.get(race.chat) === race
   const wait = (ms, act) => { later(async () => { try { await act() } catch (error) { console.error('A race got stuck:', error.message) } }, ms)?.unref?.() }
   const same = (one, other) => one.some(id => other.includes(id))
+  const player = (ids, name) => ({ ids, name: (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone', score: 0, lastAt: 0 })
   /** Telling people something never stops the race, even when it can't be sent, or gets stuck on its way. */
   const tell = async (race, what, ...about) => { try { return await Promise.race([race.on[what](...about), new Promise(resolve => { setTimeout(resolve, STUCK_MS, null).unref() })]) } catch (error) { console.error('Could not post in a race:', error.message); return null } }
 
@@ -86,10 +87,11 @@ export function createRaces({ ask, isRight, read, judge, needs = 1, hintsAt = [H
     /** The question people are answering right now. */
     current: chat => races.get(chat)?.current?.question ?? null,
     /** `on` has what to send: open, joined (who's in, as a change to the first one), empty, begin, round, hint, late, done and broken. Only `open` has to return the sent message. */
-    async start(chat, { starter = [], rounds = ROUNDS, on }) {
-      const race = { chat, starter, rounds, on, lobby: null, players: [], round: 0, had: [], current: null, points: 0 }
+    async start(chat, { starter = [], name, rounds = ROUNDS, on }) {
+      // Whoever starts it is in without having to react.
+      const race = { chat, starter, rounds, on, lobby: null, players: starter.length ? [player(starter, name)] : [], round: 0, had: [], current: null, points: 0 }
       races.set(chat, race)
-      const key = (await tell(race, 'open'))?.key, id = key?.id
+      const key = (await tell(race, 'open', race.players))?.key, id = key?.id
       if (!isOn(race)) return
       // Nobody can react to a message that never arrived.
       if (!id) return races.delete(chat)
@@ -110,7 +112,9 @@ export function createRaces({ ask, isRight, read, judge, needs = 1, hintsAt = [H
       const at = race.players.findIndex(player => same(player.ids, ids))
       // Another emoji from someone who is already in changes nothing.
       if (Boolean(emoji) === at >= 0) return true
-      if (emoji) race.players.push({ ids, name: name.replace(/[*_~`]/g, '').trim() || 'someone', score: 0, lastAt: 0 })
+      // Whoever started it stays in, also when they take a reaction back.
+      if (!emoji && same(race.starter, ids)) return true
+      if (emoji) race.players.push(player(ids, name))
       else race.players.splice(at, 1)
       // The message people react to says who's in, right away.
       tell(race, 'joined', race.players, race.key)

@@ -44,7 +44,7 @@ export function shopCommands({ request, args, chatId, send, say, coins, people, 
         if (left < item.price) return say(LINES.shopPoor(item.name, item.price, left))
       }
       people.wear(sender, name, item.look ?? { beads }, item.look && item.id)
-      await say(LINES.shopBought(item.name, item.price, coins.add(chatId, sender, -item.price)))
+      await say(LINES.shopBought(item.name, item.price, coins.add(chatId, sender, -item.price, `bought ${item.name}`)))
     }
   }
 }

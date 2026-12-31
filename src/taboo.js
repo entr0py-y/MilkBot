@@ -48,7 +48,7 @@ export function createTaboo({ store = { data: {}, save() {} }, coins, lottery = 
       if (!game || !says(text, game.word)) return null
       end(chat)
       const paid = Math.min(game.fine, coins.balance(chat, ids))
-      if (paid) { coins.add(chat, ids, -paid); lottery?.feed(chat, paid) }
+      if (paid) { coins.add(chat, ids, -paid, 'taboo fine'); lottery?.feed(chat, paid) }
       return { word: game.word[0], paid }
     },
     /** The ones whose hour is over without anyone saying it, as [{ chat, word }]. Each only once. */

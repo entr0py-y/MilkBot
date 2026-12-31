@@ -26,7 +26,7 @@ export function createBounties({ store = { data: {}, save() {} }, coins, say = (
     store.save()
     return gone
   }
-  const giveBack = entries => { for (const { chat, by, amount } of entries) coins.add(chat, by, amount) }
+  const giveBack = entries => { for (const { chat, by, amount } of entries) coins.add(chat, by, amount, 'bounty refund') }
 
   return {
     total: (chat, ids) => sum(on(chat, ids)),
@@ -41,7 +41,7 @@ export function createBounties({ store = { data: {}, save() {} }, coins, say = (
     },
     /** Puts coins on someone's head, and returns how many are on it now. */
     place(chat, { by, byName, on: ids, onName, amount }) {
-      coins.add(chat, by, -amount)
+      coins.add(chat, by, -amount, 'bounty placed')
       data.list.push({ chat, by: [...by], byName, on: [...ids], onName, amount, until: now() + BOUNTY_MS })
       store.save()
       return this.total(chat, ids)
@@ -59,7 +59,7 @@ export function createBounties({ store = { data: {}, save() {} }, coins, say = (
         if (!total) continue
         const share = Math.floor(total / by.length)
         // What can't be shared evenly goes to the first one.
-        by.forEach((winner, at) => coins.add(chat, winner.ids, at ? share : total - share * (by.length - 1)))
+        by.forEach((winner, at) => coins.add(chat, winner.ids, at ? share : total - share * (by.length - 1), 'bounty won'))
         later(() => say(chat, { text: LINES.bountyTaken({ who: by.map(winner => tag(winner.ids[0])), beaten: tag(ids[0]), game, total, share }), mentions: [...by.map(winner => winner.ids[0]), ids[0]] }), AFTER_MS)?.unref?.()
       }
     },

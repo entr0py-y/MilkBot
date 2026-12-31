@@ -67,12 +67,12 @@ test('/scramble runs ten words that get longer, and pays the best', async () => 
   const tick = async () => { const due = timers; timers = []; for (const { act } of due) await act() }
   const send = async content => { sent.push(content); return { key: { id: `m${sent.length}` } } }
   const play = args => playCommands({
-    request: { sender: ['a@lid'], targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) },
+    request: { sender: ['a@lid'], name: 'Asha', targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) },
     activity: { nameOf: () => '' }, coins: { earn: (chat, ids, amount) => { paid.push(amount); return { paid: amount } } }, scramble, mark: (chat, ids, name, what) => marks.push(what)
   })
   const say = (text, sender = ['a@lid'], name = 'Asha') => playScramble({ scramble, chatId: 'g', sender, name, text })
   await play('').scramble()
-  assert.equal(sent[0].text, LINES.scrambleRace.lobby(SCRAMBLE_ROUNDS, [60, 40, 20]))
+  assert.equal(sent[0].text, LINES.raceIn(LINES.scrambleRace.lobby(SCRAMBLE_ROUNDS, [60, 40, 20]), ['Asha']))
   scramble.race.reacted('g', ['a@lid'], 'Asha', 'm1', '🔥')
   assert.match(sent.at(-1).text, /\*in:\* Asha$/)
   assert.equal(runningGame({ scramble }, 'g'), 'scramble')

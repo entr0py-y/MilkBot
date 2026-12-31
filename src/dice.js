@@ -26,7 +26,7 @@ export function createDice({ coins, mark = () => {}, announce = () => {}, random
     const game = games.get(key)
     clearTimeout(game.timer)
     games.delete(key)
-    return coins.add(game.chat, game.ids, game.pays ? pot : 0)
+    return coins.add(game.chat, game.ids, game.pays ? pot : 0, 'dice')
   }
   /** A game for fun says so under its last words, which talk about coins that don't move. */
   const told = (game, line) => game.pays ? line : `${line}\n${LINES.diceNoCoins}`

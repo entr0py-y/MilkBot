@@ -26,7 +26,7 @@ const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
  */
 export function createRoulette({ store, say, coins, lottery = null, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout }) {
   const games = new Map()
-  const stakes = createStakes({ store, coins })
+  const stakes = createStakes({ store, coins, what: 'roulette' })
 
   /** Does something later, unless something else happened in the game by then. */
   const after = (chat, game, ms, act) => {
@@ -101,7 +101,7 @@ export function createRoulette({ store, say, coins, lottery = null, mark = () =>
     player.isOut = true
     game.turn = nextAfter(game, player)
     stakes.settle(chat, player.ids)
-    coins.add(chat, player.ids, back)
+    coins.add(chat, player.ids, back, 'roulette ran away')
     lottery?.feed(chat, game.stake - back)
     const news = LINES.rouletteRan(nameOf(player), back, game.stake - back)
     if (alive(game).length === 1) return finish(chat, game, news, player)
@@ -116,7 +116,7 @@ export function createRoulette({ store, say, coins, lottery = null, mark = () =>
     if (winner.bot) {
       // Like a lost /bet: half of it comes back to someone. The other half is gone for good.
       if (dead.length) lottery?.feed(chat, Math.floor(game.stake / 2))
-    } else coins.add(chat, winner.ids, pot)
+    } else coins.add(chat, winner.ids, pot, 'roulette won')
     // Against the bot anyone could play all day, so only games between people count for the boards.
     if (humans.length > 1) {
       for (const { ids, name } of humans) mark(chat, ids, name, 'played:roulette')

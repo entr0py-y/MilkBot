@@ -19,9 +19,9 @@ export function createLoans({ coins, now = Date.now }) {
   const of = ids => coins.get(null, ids, 'loan')
   const limitOf = ids => Math.min(LOAN_MAX, LOAN_STEP * (1 + (coins.get(null, ids, 'trust') ?? 0)))
   /** Moves coins from a wallet to the bank, never more than there is on either side. Returns { paid, owes, balance }. */
-  function collect(ids, amount) {
+  function collect(ids, amount, why = 'loan repaid') {
     const loan = of(ids), paid = Math.min(amount, loan.owes, coins.balance(null, ids)), owes = loan.owes - paid
-    const balance = coins.add(null, ids, -paid)
+    const balance = coins.add(null, ids, -paid, why)
     coins.set(null, ids, { loan: owes ? { ...loan, owes } : undefined })
     return { paid, owes, balance }
   }
@@ -39,7 +39,7 @@ export function createLoans({ coins, now = Date.now }) {
       if (coins.get(chat, ids, 'loanDay') === today) return { error: 'today' }
       const loan = { owes: withInterest(amount), due: now() + LOAN_MS, chat }
       coins.set(chat, ids, { loan, loanDay: today })
-      return { ...loan, balance: coins.add(chat, ids, amount) }
+      return { ...loan, balance: coins.add(chat, ids, amount, 'loan received') }
     },
     /** Someone pays by themselves. In time, and the next loan can be bigger. */
     pay(ids, amount) {
@@ -48,11 +48,11 @@ export function createLoans({ coins, now = Date.now }) {
       return { ...result, limit: limitOf(ids), isMore: limitOf(ids) > before }
     },
     /** What someone who's late just got goes to the bank first. Null for everyone else. */
-    garnish: (ids, amount) => of(ids)?.late ? collect(ids, amount) : null,
+    garnish: (ids, amount) => of(ids)?.late ? collect(ids, amount, 'bank took it from daily') : null,
     /** The bank comes for every loan whose time is up, and takes what it finds, as [{ chat, ids, paid, owes, fee }]. Whoever is still short is late, and it comes back every day. */
     visit() {
       return coins.owing().filter(({ loan }) => loan.due <= now()).map(({ ids, loan }) => {
-        const { paid, owes } = collect(ids, loan.owes)
+        const { paid, owes } = collect(ids, loan.owes, 'bank took it for loan')
         if (!owes) return { chat: loan.chat, ids, paid, owes, fee: 0 }
         const fee = loan.late ? 0 : withInterest(owes) - owes
         coins.set(null, ids, { loan: { ...loan, owes: owes + fee, late: true, due: now() + AGAIN_MS }, trust: 0 })

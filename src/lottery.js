@@ -44,7 +44,7 @@ export function createLottery({ store, coins, random = randomInt, now = Date.now
       const boughtToday = entry?.day === today ? entry.today : 0
       if (boughtToday + count > MOST_TICKETS) return { error: 'max', left: MOST_TICKETS - boughtToday }
       if (coins.balance(chat, ids) < count * TICKET) return { error: 'poor', left: Math.floor(coins.balance(chat, ids) / TICKET) }
-      const balance = coins.add(chat, ids, -count * TICKET)
+      const balance = coins.add(chat, ids, -count * TICKET, 'lottery tickets')
       if (entry) Object.assign(entry, { count: mine + count, name, ids: [...new Set([...entry.ids, ...ids])], day: today, today: boughtToday + count })
       else round.tickets.push({ ids: [...ids], name, count, day: today, today: count })
       round.pot += count * TICKET
@@ -72,7 +72,7 @@ export function createLottery({ store, coins, random = randomInt, now = Date.now
         round.tickets = []
         if (!alone) { store.save(); return null }
         round.pot -= alone.count * TICKET
-        coins.add(chat, alone.ids, alone.count * TICKET)
+        coins.add(chat, alone.ids, alone.count * TICKET, 'lottery refund')
         store.save()
         return { refunded: alone, pot: round.pot }
       }
@@ -85,7 +85,7 @@ export function createLottery({ store, coins, random = randomInt, now = Date.now
       const pot = round.pot, prizes = shares.map(share => Math.floor(pot * share / 100))
       // What doesn't divide goes to the first one.
       prizes[0] += pot - prizes.reduce((sum, prize) => sum + prize, 0)
-      const winners = drawn.map((entry, place) => ({ ...entry, prize: prizes[place], balance: coins.add(chat, entry.ids, prizes[place]) }))
+      const winners = drawn.map((entry, place) => ({ ...entry, prize: prizes[place], balance: coins.add(chat, entry.ids, prizes[place], 'lottery win') }))
       Object.assign(round, { pot: 0, tickets: [] })
       store.save()
       return { winners, pot, tickets }

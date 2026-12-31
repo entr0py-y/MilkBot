@@ -44,7 +44,7 @@ export function marryCommands({ request, args, chatId, send, say, chat, activity
       if (!own) return say(LINES.divorceNone)
       const has = coins.balance(chatId, sender)
       if (has < DIVORCE) return say(LINES.divorcePoor(DIVORCE, has))
-      coins.add(chatId, sender, -DIVORCE)
+      coins.add(chatId, sender, -DIVORCE, 'divorce')
       people.divorce(chatId, me, members)
       await say(LINES.divorced(show(own), DIVORCE))
     }

@@ -40,7 +40,7 @@ export function createMatchBets({ store, coins, lottery = null, mark = () => {},
       const had = data.bets.find(bet => bet.match === match.id && same(bet.ids, ids))
       if (had) return { error: 'had', bet: had }
       if (coins.balance(chat, ids) < stake) return { error: 'poor' }
-      const balance = coins.add(chat, ids, -stake)
+      const balance = coins.add(chat, ids, -stake, 'match bet')
       const bet = { chat, ids: [...ids], name, match: match.id, home: match.home.name, away: match.away.name, at: match.at, pick, stake, odds: match.odds[pick] }
       data.bets.push(bet)
       store.save()
@@ -70,7 +70,7 @@ export function createMatchBets({ store, coins, lottery = null, mark = () => {},
             for (const bet of bets.filter(bet => bet.chat === chat)) {
               if (isVoid || bet.pick === ended.result) {
                 const pays = isVoid ? bet.stake : paysOf(bet.stake, bet.odds)
-                coins.add(chat, bet.ids, pays)
+                coins.add(chat, bet.ids, pays, isVoid ? 'match called off' : 'match bet won')
                 report.won.push({ ...bet, pays })
               } else {
                 report.lost.push(bet)

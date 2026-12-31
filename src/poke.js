@@ -180,7 +180,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
       p.money += pay
       log.push(`you beat ${who}, +$${pay}`)
       if (badge) {
-        const { paid } = coins.earn(p.group, p.ids, BADGE_PRIZE, today())
+        const { paid } = coins.earn(p.group, p.ids, BADGE_PRIZE, today(), null, 'poke badge')
         log.push(LINES.pokeBadge(badgesOf(p), BADGES.length, paid))
         brag(p, LINES.pokeBragBadge(p.name, badgesOf(p), BADGES.length, placeName(p.place)))
       }
@@ -443,7 +443,7 @@ export function createPoke({ data, store, coins, random = randomInt, now = Date.
     duels.delete(chat)
     mark(chat, winner.ids, winner.name, 'pokeWins')
     beat(chat, 'a poke battle', [winner], [loser])
-    const { paid } = coins.earn(chat, winner.ids, DUEL_PRIZE, today())
+    const { paid } = coins.earn(chat, winner.ids, DUEL_PRIZE, today(), null, 'poke duel')
     return LINES.pokeWon(winner.name, loser.name, paid)
   }
   /** Calls `over` when nothing was played in a fight or a trade for too long. */

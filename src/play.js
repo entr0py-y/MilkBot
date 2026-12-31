@@ -96,12 +96,13 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     if (other) return say(LINES.finishFirst(other))
     // In one line with everyone's answers, so a slow picture can't end up behind the next question.
     const post = chat.inGame ?? (content => send(content, { quote: false }))
+    // The lobby and who's in it so far. The prizes grow as people join.
+    const lobby = players => LINES.raceIn(lines.lobby(rounds, prizesFor(players.length, rounds).prizes), players.map(({ name }) => name))
     await game.race.start(chatId, {
-      starter: sender, rounds,
+      starter: sender, name: who, rounds,
       on: {
-        open: () => post({ text: lines.lobby(rounds, prizesFor(1, rounds).prizes) }),
-        // The prizes grow as people join.
-        joined: (players, key) => post({ text: LINES.raceIn(lines.lobby(rounds, prizesFor(players.length, rounds).prizes), players.map(({ name }) => name)), edit: key }),
+        open: players => post({ text: lobby(players) }),
+        joined: (players, key) => post({ text: lobby(players), edit: key }),
         empty: () => post({ text: lines.empty }),
         begin: players => post({ text: lines.begin(players.map(({ name }) => name), rounds) }),
         round: (asked, { number, total }) => post(question(asked, number, total)),
@@ -110,7 +111,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         broken: () => post({ text: lines.broken }),
         async done(ranked) {
           const { prizes, tookPart } = prizesFor(ranked.length, rounds)
-          const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, prizes[at] ?? tookPart, dayOf(now())).paid : 0 }))
+          const rows = ranked.map((player, at) => ({ ...player, paid: player.score ? coins.earn(chatId, player.ids, prizes[at] ?? tookPart, dayOf(now()), null, `${GAME_TITLES[name]} prize`).paid : 0 }))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, win)
           rows.forEach((row, at) => mark(chatId, row.ids, row.name, `played:${name}`))
           if (rows[0]?.score) mark(chatId, rows[0].ids, rows[0].name, `won:${name}`)
@@ -434,7 +435,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const streak = last === dayOf(now() - DAY_MS) ? (coins.get(chatId, me, 'streak') ?? 1) + 1 : 1
       const amount = DAILY + (Math.min(streak, MAX_STREAK) - 1) * STREAK_BONUS
       coins.set(chatId, me, { daily: today, streak })
-      const total = coins.add(chatId, me, amount), taken = loans.garnish(me, amount)
+      const total = coins.add(chatId, me, amount, 'daily'), taken = loans.garnish(me, amount)
       await say(LINES.daily(amount, streak, taken?.balance ?? total) + (taken ? `\n${LINES.loanGarnish(taken)}` : ''))
     }),
 
@@ -460,7 +461,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const extra = Math.min(Math.floor(amount / 2), BOOST_MOST), power = won ? 'charm' : 'insurance'
       const boost = extra && leftOf(coins, chatId, me, power, now()) ? extra : 0
       const uses = boost ? spend(coins, chatId, me, power) : 0
-      const total = coins.add(chatId, me, (won ? amount : -amount) + boost)
+      const total = coins.add(chatId, me, (won ? amount : -amount) + boost, `bet ${won ? 'won' : 'lost'}`)
       if (won && amount === BET_MAX) mark(chatId, me, request.name, 'highRoll')
       if (!total) mark(chatId, me, request.name, 'broke')
       mark(chatId, me, request.name, won ? 'betsWon' : 'betsLost')
@@ -539,7 +540,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (have >= BEG) return say(LINES.begRich(have))
       if (coins.get(chatId, me, 'begDay') === today) return say(LINES.begDone)
       coins.set(chatId, me, { begDay: today })
-      await say(oneOf(LINES.begGot)(BEG, coins.add(chatId, me, BEG)))
+      await say(oneOf(LINES.begGot)(BEG, coins.add(chatId, me, BEG, 'beg')))
     }),
 
     duel: inGroup(async ({ idsOf, me }) => {
@@ -555,8 +556,9 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         let mine, theirs
         do { theirs = random(6) + 1; mine = random(6) + 1 } while (mine === theirs)
         const [winner, loser] = theirs > mine ? [from, me] : [me, from]
-        coins.add(chatId, loser, -amount)
-        coins.add(chatId, winner, amount)
+        // Each side's /log names the other one.
+        coins.add(chatId, loser, -amount, `duel lost to ${winner === me ? request.name : duel.fromName}`)
+        coins.add(chatId, winner, amount, `duel won vs ${winner === me ? duel.fromName : request.name}`)
         mark(chatId, winner, winner === me ? request.name : duel.fromName, 'duelsWon')
         bounties?.beat(chatId, 'a duel', [{ ids: winner }], [{ ids: loser }])
         return send({ text: LINES.duelResult({ them: tag(from[0]), theirs, me: tag(me[0]), mine, winner: tag(winner[0]), amount, theirTotal: balance(from), myTotal: balance(me) }), mentions: [from[0], me[0]] })
@@ -600,6 +602,17 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       await send({ text: LINES.bountyPlaced({ who: tag(them[0]), by: who, amount, total }), mentions: [them[0]] })
     }),
 
+    /** Every coin change of your own, like a bank statement. It's sent to your own chat, so the numbers stay private. */
+    log: async () => {
+      const count = Math.min(Math.max(Number(args.match(/\d+/)?.[0]) || 15, 1), 40)
+      const { balance, owes, entries } = coins.statement(chatId, sender, count)
+      const when = at => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+      const text = LINES.statement({ rows: entries.map(({ at, amount, balance: after, why }) => ({ when: when(at), amount, after, why })), balance, owes, count })
+      if (!chat.isGroup) return say(text)
+      if (!await chat.dm(sender, text)) return say(LINES.dmFailed)
+      await say(LINES.statementSent)
+    },
+
     lottery: inGroup(async ({ me }) => {
       if (!lottery) return say(LINES.inDevelopment)
       const buying = /^(?:buy|ticket|tickets)\b/i.test(String(args ?? '').trim())
@@ -641,8 +654,9 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const bitten = !worked && !masked && leftOf(coins, chatId, victim, 'dog', now()) > 0
       const moved = masked ? 0 : bitten ? Math.min(amount * 2, balance(me)) : amount
       if (worked) coins.set(chatId, victim, { robbedAt: now() })
-      coins.add(chatId, from, -moved)
-      coins.add(chatId, to, moved)
+      const victimName = activity?.nameOf?.(chatId, victim) || 'someone'
+      coins.add(chatId, from, -moved, worked ? `robbed by ${request.name}` : `failed rob, paid ${victimName}`)
+      coins.add(chatId, to, moved, worked ? `robbed ${victimName}` : `failed rob by ${request.name}`)
       if (worked) mark(chatId, me, request.name, 'robberies')
       else mark(chatId, me, request.name, 'robFails')
       const text = masked ? LINES.robMasked(tag(victim[0])) : oneOf(worked ? LINES.robbed : LINES.robFailed)(tag(victim[0]), moved)
@@ -659,7 +673,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (owes) return say(LINES.giveOwes(owes))
       if (amount > balance(me)) return say(LINES.betTooMuch(balance(me)))
       if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
-      coins.pass(chatId, me, them, amount, dayOf(now()))
+      const themName = activity?.nameOf?.(chatId, them) || 'someone'
+      coins.pass(chatId, me, them, amount, dayOf(now()), { out: `gave to ${themName}`, in: `got from ${request.name}` })
       await send({ text: LINES.gave(tag(them[0]), amount), mentions: [them[0]] })
     }),
 

@@ -26,7 +26,7 @@ export const chanceOf = step => step ? STEPS[step - 1] / STEPS[step] : RETURNS /
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`.
  */
 export function createCrash({ store, say, coins, lottery = null, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout }) {
-  const games = new Map(), stakes = createStakes({ store, coins })
+  const games = new Map(), stakes = createStakes({ store, coins, what: 'crash' })
   const after = (chat, game, ms, act) => {
     const step = ++game.step
     later(() => { if (games.get(chat) === game && game.step === step) act() }, ms)?.unref?.()
@@ -66,7 +66,7 @@ export function createCrash({ store, say, coins, lottery = null, mark = () => {}
     player.out = STEPS[game.at]
     player.pays = Math.floor(player.stake * player.out)
     stakes.settle(chat, player.ids)
-    coins.add(chat, player.ids, player.pays)
+    coins.add(chat, player.ids, player.pays, 'crash cash-out')
   }
 
   function finish(chat, game, news) {
@@ -78,7 +78,7 @@ export function createCrash({ store, say, coins, lottery = null, mark = () => {}
       if (!leftOf(coins, chat, player.ids, 'parachute')) continue
       player.back = Math.min(Math.floor(player.stake / 2), BOOST_MOST)
       spend(coins, chat, player.ids, 'parachute')
-      coins.add(chat, player.ids, player.back)
+      coins.add(chat, player.ids, player.back, 'parachute')
     }
     // Like a lost /bet: half of it comes back to someone.
     const toPot = lottery ? Math.floor(lost.reduce((sum, { stake, back = 0 }) => sum + stake - back, 0) / 2) : 0

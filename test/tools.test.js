@@ -366,7 +366,7 @@ test('15-flag reaction race pays ranking-wise coins and /wins shows all-game lea
     }
     const send = async content => { sent.push(content.text); return { key: { id: `m${sent.length}` } } }
     const cmd = playCommands({
-      request: { sender: ['a@lid'], targets: [], isOwner: false }, args: '', chatId: 'g', send, say: text => send({ text }),
+      request: { sender: ['a@lid'], name: 'A', targets: [], isOwner: false }, args: '', chatId: 'g', send, say: text => send({ text }),
       chat: { isGroup: true, group: async () => ({ people: [['a@lid'], ['b@lid'], ['c@lid'], ['d@lid']] }) },
       activity: { nameOf: () => '' }, coins, flags, stones, mark: (...about) => stones.mark(...about)
     })
@@ -743,7 +743,7 @@ test('/closest plays from the lobby to the coins, and nobody can change their nu
     const sent = [], closest = createClosest({ store, questions, pick: list => list[0], later: (act, ms) => { timers.push({ act, ms }); return {} } })
     const tick = async (most = Infinity) => { const due = timers.filter(({ ms }) => ms <= most); timers = timers.filter(({ ms }) => ms > most); for (const { act } of due) await act() }
     const command = (sender, args = '') => playCommands({
-      request: { sender, targets: [] }, args, chatId: 'g', say: async text => { sent.push(text) }, send: async ({ text }) => { sent.push(text); return { key: { id: `m${sent.length}` } } },
+      request: { sender, name: sender[0][0].toUpperCase(), targets: [] }, args, chatId: 'g', say: async text => { sent.push(text) }, send: async ({ text }) => { sent.push(text); return { key: { id: `m${sent.length}` } } },
       chat: { isGroup: true, group: async () => ({ people: [], isAdmin: () => false }) }, activity: { nameOf: () => '' }, coins, closest, stones, mark: (...about) => stones.mark(...about)
     })
     await command(['a@lid']).closest()
@@ -1033,16 +1033,18 @@ test('/zoom shows 10 pokemon from up close, zooms out twice, and pays the best',
 
     const pokeZoom = createPokeZoom({ pick: list => list[0], later: (act, ms) => { timers.push({ act, ms }); return {} }, fetchArt: async () => art, closeUps: async () => ['one', 'two', 'three'], reveal: async () => 'all' })
     const marks = [], send = async content => { sent.push(content); return { key: { id: `m${sent.length}` } } }
-    const play = args => playCommands({ request: { sender: ['a@lid'], targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) }, activity, coins, pokeZoom, mark: (chat, ids, name, what) => marks.push(what) })
+    const play = args => playCommands({ request: { sender: ['a@lid'], name: 'Asha', targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) }, activity, coins, pokeZoom, mark: (chat, ids, name, what) => marks.push(what) })
     await play('').zoom()
-    assert.equal(sent[0].text, LINES.zoomRace.lobby(10, [60, 40, 20]))
+    // Whoever starts it is in right away, and stays in also after taking a reaction back.
+    assert.equal(sent[0].text, LINES.raceIn(LINES.zoomRace.lobby(10, [60, 40, 20]), ['Asha']))
     pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '🔥')
+    pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '')
     // The message people react to is changed on the spot, for joining and for leaving. A second emoji changes nothing.
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '👍')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '❤️')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '')
     const lobby = LINES.zoomRace.lobby(10, [60, 40, 20]), edit = { id: 'm1' }
-    assert.deepEqual(sent.splice(1), [['Asha'], ['Asha', 'Bo'], ['Asha']].map(names => ({ text: LINES.raceIn(lobby, names), edit })))
+    assert.deepEqual(sent.splice(1), [['Asha', 'Bo'], ['Asha']].map(names => ({ text: LINES.raceIn(lobby, names), edit })))
     await timers.shift().act()
     await timers.shift().act()
     assert.deepEqual([sent.at(-1), timers.map(({ ms }) => ms)], [{ image: 'one', caption: LINES.zoomRace.round(1, 10) }, [7000, 14_000, 22_000]])

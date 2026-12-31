@@ -27,7 +27,7 @@ export function itemCommands({ request, args, chatId, say, coins, now = Date.now
       const before = power.lasts && coins.get(chatId, sender, power.id)
       if (before && before + COOLDOWN > now()) coins.set(chatId, sender, { cooling: [...coins.get(chatId, sender, 'cooling') ?? [], before + COOLDOWN] })
       coins.set(chatId, sender, { [power.id]: power.lasts ? now() + power.lasts : power.uses, powerDays: { ...coins.get(chatId, sender, 'powerDays'), [power.id]: today } })
-      await say(LINES.powerBought(power, coins.add(chatId, sender, -power.price)))
+      await say(LINES.powerBought(power, coins.add(chatId, sender, -power.price, `bought ${power.id}`)))
     }
   }
 }

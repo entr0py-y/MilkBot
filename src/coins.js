@@ -8,6 +8,17 @@ const START = 100
 export const PAID_GAMES = 3
 /** A new wallet can't hand out coins for this long, or extra numbers would be free money. */
 const NEW_MS = 24 * 60 * 60_000
+/** The last changes kept for /log, per wallet. */
+const LOG_MOST = 150
+
+/** Moves coins, and writes it down: what changed, the balance after, and why (`/log` shows it). Only a real change is written. */
+function change(wallet, amount, why = 'other', at = Date.now()) {
+  const before = wallet.coins
+  wallet.coins = Math.max(0, before + amount)
+  const moved = wallet.coins - before
+  if (moved) wallet.log = [...(wallet.log ?? []).slice(1 - LOG_MOST), { at, amount: moved, balance: wallet.coins, why }]
+  return wallet.coins
+}
 
 /** Two wallets of the same person. What everyone starts with only counts once. */
 function merge(wallet, other) {
@@ -27,6 +38,8 @@ function merge(wallet, other) {
   for (const { id: power } of POWERS) if (wallet[power] || other[power]) facts[power] = Math.max(wallet[power] ?? 0, other[power] ?? 0)
   if (wallet.cooling || other.cooling) facts.cooling = [...wallet.cooling ?? [], ...other.cooling ?? []]
   if (wallet.powerDays || other.powerDays) facts.powerDays = { ...other.powerDays, ...wallet.powerDays }
+  // Both statements, in the order they happened.
+  facts.log = [...wallet.log ?? [], ...other.log ?? []].sort((a, b) => a.at - b.at).slice(-LOG_MOST)
   Object.assign(wallet, { ...other, ...wallet, ...facts })
 }
 
@@ -37,6 +50,7 @@ function merge(wallet, other) {
 export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Date.now } = {}) {
   const store = openStore(file), wallets = openForEveryone(store), { save } = store
   const find = (group, ids) => findPerson(wallets, ids, merge)
+  const moves = (wallet, amount, why) => change(wallet, amount, why, now())
   const open = (group, ids) => {
     let wallet = find(group, ids)
     if (!wallet) wallets.push(wallet = { ids: [], coins: START, since: now() })
@@ -62,9 +76,9 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
     ranking: (limit = 10) => wallets.toSorted((a, b) => b.coins - a.coins).slice(0, limit).map(({ ids, coins }) => ({ ids, coins })),
     /** All coins together, how often /daily ran at least, and the ids of whoever used them. Being robbed or given some also opens a wallet, and isn't using it. */
     totals: () => ({ dailies: wallets.reduce((sum, { daily, streak }) => sum + (daily ? streak ?? 1 : 0), 0), coins: wallets.reduce((sum, { coins }) => sum + coins, 0), active: wallets.filter(({ daily, betAt, givenOn }) => daily || betAt || givenOn).map(({ ids }) => ids) }),
-    add(group, ids, amount) {
+    add(group, ids, amount, why) {
       const wallet = open(group, ids)
-      wallet.coins = Math.max(0, wallet.coins + amount)
+      moves(wallet, amount, why)
       save()
       return wallet.coins
     },
@@ -85,11 +99,11 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
     /** How many more games can pay someone today. */
     paidGamesLeft: (group, ids, day) => { const games = find(group, ids)?.games; return PAID_GAMES - (games?.day === day ? games.count ?? 0 : 0) },
     /** Pays for a game, when it's one of today's paid ones. Returns what was really paid, and whether that was the last paid game. */
-    earn(group, ids, prize, day, game = null) {
+    earn(group, ids, prize, day, game = null, why = 'game prize') {
       const { ok, last } = this.claim(group, ids, day, game)
       if (!ok) return { paid: 0, full: true }
       const wallet = open(group, ids)
-      wallet.coins += prize
+      moves(wallet, prize, why)
       save()
       return { paid: prize, full: last }
     },
@@ -101,11 +115,17 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
     /** Everyone with a loan. */
     owing: () => wallets.filter(({ loan }) => loan).map(({ ids, loan }) => ({ ids, loan })),
     /** Hands coins from one person to another. */
-    pass(group, from, to, amount, day) {
+    pass(group, from, to, amount, day, { out = 'gave coins', in: into = 'got coins' } = {}) {
       const giver = open(group, from)
-      Object.assign(giver, { coins: Math.max(0, giver.coins - amount), givenOn: day })
-      open(group, to).coins += amount
+      moves(giver, -amount, out)
+      giver.givenOn = day
+      moves(open(group, to), amount, into)
       save()
+    },
+    /** Everything that moved, for /log: the last changes, oldest first, with the balance and what the bank is owed. */
+    statement(group, ids, count = 15) {
+      const wallet = find(group, ids)
+      return { balance: wallet?.coins ?? START, owes: wallet?.loan?.owes ?? 0, entries: (wallet?.log ?? []).slice(-count) }
     },
     /** Small facts next to the coins, like when someone last robbed. */
     get: (group, ids, name) => find(group, ids)?.[name],

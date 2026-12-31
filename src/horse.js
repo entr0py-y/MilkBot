@@ -21,7 +21,7 @@ const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`.
  */
 export function createHorse({ store, say, coins, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout }) {
-  const games = new Map(), stakes = createStakes({ store, coins })
+  const games = new Map(), stakes = createStakes({ store, coins, what: 'horse race' })
   const after = (chat, game, ms, act) => {
     const step = ++game.step
     later(() => { if (games.get(chat) === game && game.step === step) act() }, ms)?.unref?.()
@@ -78,7 +78,7 @@ export function createHorse({ store, say, coins, mark = () => {}, beat = () => {
     const { players, stake } = game, first = places[0], paid = places.find(horse => players.some(player => player.horse === horse))
     const winners = players.filter(player => player.horse === paid), losers = players.filter(player => player.horse !== paid)
     const pot = stake * players.length, share = Math.floor(pot / winners.length)
-    for (const { ids } of winners) coins.add(chat, ids, share)
+    for (const { ids } of winners) coins.add(chat, ids, share, 'horse race won')
     // With everyone on one horse nobody won anything.
     if (losers.length) {
       for (const { ids, name, horse } of players) {

@@ -186,6 +186,7 @@ anime stickers, in weeb mode:
 \`/beg\` broke? 25 coins, once a day
 \`/loan 100\` borrow, pay back in 3 days
 \`/coins\` your balance
+\`/log\` your coin statement, in dm
 \`/items\` shields and other power-ups
 \`/shop\` new looks for your /profile
 \`/lb coins\` richest, from every group
@@ -1607,6 +1608,8 @@ export const LINES = {
   robDropped: '> your shield is gone. no robbing from behind it',
   shopNo: 'there is no such number. `/shop` shows everything',
   shopPoor: (name, price, has) => `*${name}* costs ${price} 🪙 and you have *${has}*. go win something`,
+  statement: ({ rows, balance, owes, count }) => `*🧾 STATEMENT*\n${rows.length ? rows.map(({ when, amount, after, why }) => `${when}  ${amount > 0 ? '+' : ''}${amount}  ${why}  → ${after}`).join('\n') : "nothing has moved yet. you start with 100 🪙"}\n\n*balance:* ${balance} 🪙${owes ? `\n*owes the bank:* ${owes} 🪙` : ''}\n> last ${count}. \`/log 40\` for more`,
+  statementSent: "sent your statement to your dm",
   shopBought: (name, price, left) => `bought *${name}* for ${price} 🪙, you have *${left}* left. it's on, check \`/profile\``,
   shopOn: name => `*${name}* is on. check \`/profile\``,
   shopReset: 'back to normal. what you bought is still yours',
