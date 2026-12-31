@@ -455,7 +455,7 @@ const GAME_HELP = {
 > 30x, 50x, then 100x (3000 🪙) and done
 > text *bank* to take the pot whenever
 > wrong: you only keep the 30
-> the same number again loses too
+> the same number again: nothing lost
 > it's one of your 3 paid games
 > quiet for 3 minutes and i bank it for you`,
   rob: `*🥷 ROB*
@@ -1242,7 +1242,7 @@ export const LINES = {
   broke: 'you have 0 🪙. `/daily` exists for people like you',
   diceStart: (die, { mult, pot }, base) => `🎲 you rolled *${die}*\n\nwill the next roll be higher or lower? text *h* or *l*\nright: *${mult}x*, ${pot} 🪙. wrong: you leave with ${base} 🪙`,
   diceRight: (die, mult, pot, next) => `🎲 *${die}*, right. *${mult}x*, ${pot} 🪙 so far\n\n*h* or *l* for *${next.mult}x* (${next.pot} 🪙), or *bank* to take ${pot} 🪙 now`,
-  diceSame: (die, lost, total, base) => `🎲 *${die}* again. same number loses${lost > base ? `, and the ${lost} 🪙 are gone` : ''}. you still get ${base} 🪙, you have *${total}*. back tomorrow`,
+  diceTie: (die, pot) => `🎲 *${die}* again. that doesn't count, nothing lost. *h* or *l* once more, your ${pot} 🪙 is still in`,
   diceBust: (die, lost, total, base) => `🎲 *${die}*. wrong${lost > base ? `, and the ${lost} 🪙 are gone` : ''}. you still get ${base} 🪙, you have *${total}*. back tomorrow`,
   diceBanked: (pot, total) => `🏦 banked ${pot} 🪙. you have *${total}*. back tomorrow`,
   diceTop: (die, mult, pot, total) => `🎲 *${die}*, right again. that's the top, *${mult}x*. +${pot} 🪙, you have *${total}*`,
@@ -1410,7 +1410,7 @@ export const LINES = {
 > 1.5x, 2x, 3x, 5x, 8x, 12x, 20x, 30x, 50x
 > then 100x, that's 3000 coins, and done
 > *bank* whenever you like. wrong: only the 30
-> the same number again loses too
+> the same number again: nothing lost
 
 *💣 BOMB*
 > 2 hearts each, the last one left wins

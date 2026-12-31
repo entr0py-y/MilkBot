@@ -37,8 +37,8 @@ test('the pot climbs the ladder and banking pays it', () => {
   assert.equal(dice.isOn('g', A), false)
 })
 
-test('a wrong guess leaves only the base, the same number loses too, and it is once a day', () => {
-  const { coins, dice, clock } = setup([4, 6, 4, 1, 5, 5])
+test('a wrong guess leaves only the base, the same number gives another roll for free, and it is once a day', () => {
+  const { coins, dice, clock } = setup([4, 6, 4, 1, 5, 5, 2])
   dice.start('g', A, 'Asha')
   assert.equal(dice.move('g', A, 'h'), LINES.diceRight(6, 1.5, 45, { mult: 2, pot: 60 }))
   assert.equal(dice.move('g', A, 'l'), LINES.diceRight(4, 2, 60, { mult: 3, pot: 90 }))
@@ -47,8 +47,12 @@ test('a wrong guess leaves only the base, the same number loses too, and it is o
   assert.equal(dice.start('g', A, 'Asha'), LINES.diceDone)
   clock.time += DAY
   dice.start('g', A, 'Asha')
-  assert.equal(dice.move('g', A, 'h'), LINES.diceSame(5, 30, 160, 30))
-  assert.equal(coins.balance('g', A), 160)
+  assert.equal(dice.move('g', A, 'h'), LINES.diceTie(5, 30))
+  // Nothing was paid or taken, and the game is still going on the same step.
+  assert.equal(coins.balance('g', A), 130)
+  assert.equal(dice.start('g', A, 'Asha'), LINES.diceOn)
+  assert.equal(dice.move('g', A, 'l'), LINES.diceRight(2, 1.5, 45, { mult: 2, pot: 60 }))
+  assert.equal(dice.move('g', A, 'bank'), LINES.diceBanked(45, 175))
   assert.equal(dice.start('g', A, 'Asha'), LINES.diceDone)
 })
 
