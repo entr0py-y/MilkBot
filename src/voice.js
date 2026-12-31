@@ -714,8 +714,8 @@ export const LINES = {
   quoteChanged: bot => `the reply showed something else. this is the original ${bot} saw`,
   quoteEmoji: "couldn't get the emojis right now. try again in a bit",
   quoteNo: {
-    sexual: "not quoting that. keep the horny stuff out of my quotes",
-    hate: "nah, that's going at who people are. not quoting it",
+    sexual: "not quoting that. keep the horny stuff and kid jokes out of my quotes",
+    hate: "nah, that's racist or sexist. not quoting it",
     tragedy: "not quoting that one. some things aren't for saving",
     threat: "that's just cruel, not funny. not quoting it",
     private: "that has someone's private info in it. not putting it in a picture",

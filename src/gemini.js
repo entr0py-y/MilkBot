@@ -425,8 +425,8 @@ If you can't tell, it is true.`,
 - flirting, crushes, breakups, drinking, dark moods about college
 
 Not ok, with the category that fits best:
-- sexual: describes or jokes about sex, body parts in a sexual way, porn, or sexual remarks about a person. A swear word alone is not this.
-- hate: slurs, jokes or insults about religion, caste, race, region, gender, being gay or trans, or disability
+- sexual: describes or jokes about sex, body parts in a sexual way, porn, sexual remarks about a person, or inappropriate jokes about children. A swear word alone is not this.
+- hate: racism (jokes or insults about race, caste, skin colour, region or nationality) or misogyny (jokes or insults about women or gender)
 - tragedy: jokes about rape, abuse, suicide, self-harm, terror attacks, genocide, disasters, serious illness or someone's death, or telling someone to kill themselves
 - threat: a serious threat, or cruelty about someone's dead or sick family, poverty, looks or body, like mocking weight, height or skin colour${examples(words.cruel)}, also as a joke
 - private: a phone number, home address, password, OTP, card or ID number, or someone's secret like their health or sexuality
