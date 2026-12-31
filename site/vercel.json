@@ -1,12 +1,52 @@
 {
-  "rewrites": [{ "source": "/p/:id", "destination": "/player.html" }, { "source": "/draw", "destination": "/draw.html" }],
-  "headers": [{
-    "source": "/(.*)",
-    "headers": [
-      { "key": "content-security-policy", "value": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'" },
-      { "key": "x-frame-options", "value": "DENY" },
-      { "key": "x-content-type-options", "value": "nosniff" },
-      { "key": "referrer-policy", "value": "same-origin" }
-    ]
-  }]
+  "rewrites": [
+    {
+      "source": "/p/:id",
+      "destination": "/player.html"
+    },
+    {
+      "source": "/draw",
+      "destination": "/draw.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.+)",
+      "headers": [
+        {
+          "key": "content-security-policy",
+          "value": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        },
+        {
+          "key": "x-frame-options",
+          "value": "DENY"
+        },
+        {
+          "key": "x-content-type-options",
+          "value": "nosniff"
+        },
+        {
+          "key": "referrer-policy",
+          "value": "same-origin"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "content-security-policy",
+          "value": "frame-ancestors https://www.sylk.monster https://sylk.monster http://localhost:3000; base-uri 'none'; object-src 'none'"
+        },
+        {
+          "key": "x-content-type-options",
+          "value": "nosniff"
+        },
+        {
+          "key": "referrer-policy",
+          "value": "same-origin"
+        }
+      ]
+    }
+  ]
 }
