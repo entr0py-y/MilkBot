@@ -27,7 +27,7 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
   const nameOf = ids => activity.nameOf(chatId, ids)
 
   return {
-    /** A message as a picture. "/quote sticker" makes a sticker of it instead. */
+    /** A message as a sticker. "/quote image" makes a picture of it instead. */
     async quote() {
       const seen = quotedKey?.id ? chat.seen?.(quotedKey.id) : null, raw = seen?.text || quotedText
       if (!raw) return say(LINES.quoteHow)
@@ -44,7 +44,8 @@ export function funCommands({ request, args, chatId, send, say, chat, state, act
       ])
       if (verdict !== 'ok') return say(LINES.quoteNo[verdict])
 
-      const sticker = /^stickers?$/i.test(args), changed = seen && quotedText.trim() !== seen.text.trim()
+      // A sticker is the default now. "/quote image" still gives the picture.
+      const sticker = !/^(?:image|images|picture|pic|photo)$/i.test(args), changed = seen && quotedText.trim() !== seen.text.trim()
       const time = seen ? `${seen.edited ? 'edited  ' : ''}${new Date(seen.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}` : ''
       const note = own ? '' : (changed ? LINES.quoteChanged : seen ? LINES.quoteSeen : LINES.quoteUnseen)(chat.botName)
       const draw = photo => quotePicture({ name: who || 'someone', text, photo, time, note, sticker, getEmoji: chat.getEmoji })

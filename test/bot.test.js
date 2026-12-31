@@ -1101,16 +1101,16 @@ test('quote shows a message the way it was written, and hangs it onto the origin
   })
   const reply = { quotedText: original.text, quotedName: 'Rahul', quotedAuthor: ['b@lid'], quotedKey: { id: 'm1', fromMe: false } }
   // A broken profile picture is no reason to fail.
-  assert.equal(await run('/quote', reply), undefined)
+  assert.equal(await run('/quote image', reply), undefined)
   const [id, text, { image }] = onto[0], { width, height } = await sharp(image).metadata()
   assert.deepEqual([id, text, width, height > 300, asked, wanted.includes('😭')], ['m1', original.text, 1080, true, ['b@lid'], true])
   // A reply with changed words inside gets the real ones, and the bot says when it can't tell.
-  await run('/quote', { ...reply, quotedText: 'i did it' })
+  await run('/quote image', { ...reply, quotedText: 'i did it' })
   assert.equal(onto[1][1], original.text)
-  assert.ok((await run('/quote', { ...reply, quotedKey: { id: 'old', fromMe: false } })).image)
-  const { sticker } = await run('/quote sticker', reply), made = await sharp(sticker).metadata()
+  assert.ok((await run('/quote image', { ...reply, quotedKey: { id: 'old', fromMe: false } })).image)
+  const { sticker } = await run('/quote', reply), made = await sharp(sticker).metadata()
   assert.deepEqual([made.width, made.height, made.format], [512, 512, 'webp'])
-  assert.ok((await run('/quote', { ...reply, quotedKey: null, quotedText: '😂😂' })).image)
+  assert.ok((await run('/quote image', { ...reply, quotedKey: null, quotedText: '😂😂' })).image)
   assert.deepEqual(await run('/quote'), { text: LINES.quoteHow })
   assert.deepEqual(await run('/quote', { quotedText: 'hello 山田' }), { text: LINES.quoteCant })
   const { run: offline } = funSetup({ getEmoji: async () => { throw Object.assign(new Error('x'), { emoji: true }) } })
@@ -1119,7 +1119,7 @@ test('quote shows a message the way it was written, and hangs it onto the origin
 test('a quote carries the name of who really wrote it, whatever the reply says', async () => {
   const pictures = [], { run, activity } = funSetup({ seen: () => ({ ids: ['b@lid'], text: 'hello there', at: 0 }), sendOnto: async (key, text, { image }) => { pictures.push(image) } })
   activity.count('1@g.us', ['b@lid'], 'Rahul')
-  for (const [quotedName, author, fromMe] of [['Rahul', 'b@lid', false], ['Someone Else', 'c@lid', false], ['your own', 'bot@lid', true]]) await run('/quote', { quotedText: 'hello there', quotedName, quotedAuthor: [author], quotedKey: { id: 'm1', fromMe } })
+  for (const [quotedName, author, fromMe] of [['Rahul', 'b@lid', false], ['Someone Else', 'c@lid', false], ['your own', 'bot@lid', true]]) await run('/quote image', { quotedText: 'hello there', quotedName, quotedAuthor: [author], quotedKey: { id: 'm1', fromMe } })
   assert.equal(pictures.length, 3)
   assert.ok(pictures.every(picture => picture.equals(pictures[0])))
 })
@@ -1766,7 +1766,7 @@ test('qr makes a picture from text, a reply, or says why not', async () => {
 test('quote refuses what should not be a sticker, and says why', async () => {
   const { run } = funSetup({ judgeQuote: async text => { if (text === 'down') throw new Error('limit'); return text } })
   const quote = quotedText => run('/quote', { quotedText, quotedAuthor: ['b@lid'] })
-  assert.ok((await quote('ok')).image)
+  assert.ok((await quote('ok')).sticker)
   for (const verdict of ['sexual', 'hate', 'tragedy', 'threat', 'private']) assert.deepEqual(await quote(verdict), { text: LINES.quoteNo[verdict] })
   assert.equal(new Set(Object.values(LINES.quoteNo)).size, 6)
   // No answer means no sticker.

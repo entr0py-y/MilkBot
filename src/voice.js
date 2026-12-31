@@ -130,7 +130,7 @@ anime stickers, in weeb mode:
 > \`/dead\` and those two take photos too`,
 
   fun: `*🎲 FUN & CHAT*
-\`/quote\` reply to a text for a quote pic
+\`/quote\` reply to a text for a quote sticker
 \`/ship @a @b\` their love score
 \`/lore\` saves a legend, alone shows one
 \`/roast @someone\` a friendly dig
@@ -146,7 +146,7 @@ anime stickers, in weeb mode:
 \`/flip\` flips a coin, heads or tails
 \`/poll q | a | b\` starts a poll
 \`/score arsenal\` football scores
-> \`/quote sticker\` sends it as a sticker`,
+> \`/quote image\` sends it as a picture`,
 
   games: `*🎮 GAMES*
 \`/hangman\` guess the word, letter by letter
@@ -1705,7 +1705,7 @@ export const LINES = {
   intro: (language, isClosed) => language === 'hinglish' ? `lo, main aa gaya. ab ye group thoda kam boring hoga
 
 \`/sticker\` kisi bhi pic pe reply karo
-\`/quote\` kisi ke text pe reply karo, pic ban jayegi
+\`/quote\` kisi ke text pe reply karo, sticker ban jayega
 \`/hangman\` letters bhejo, coins jeeto
 \`/bomb\` phatne se pehle naam batao
 \`/ship @a @b\` kitna pyaar hai, sach sach
@@ -1713,7 +1713,7 @@ export const LINES = {
 baaki \`/help\` mein hai. ya bas mujhe tag karo${isClosed ? '\n> abhi sirf boss use kar sakta hai. `/register @all` se sab kar sakte hain' : ''}` : `ok i'm here. this group just got less boring
 
 \`/sticker\` reply to any pic
-\`/quote\` reply to a text, get it as a picture
+\`/quote\` reply to a text, get it as a sticker
 \`/hangman\` text letters, win coins
 \`/bomb\` name things before it blows
 \`/ship @a @b\` love score, no refunds
