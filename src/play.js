@@ -17,6 +17,7 @@ import { ROULETTE_MAX, ROULETTE_MIN } from './roulette.js'
 import { CRASH_MAX, CRASH_MIN } from './crash.js'
 import { FINE, FINE_MAX, FINE_MIN } from './taboo.js'
 import { BOUNTY_MIN } from './bounty.js'
+import { BOOST_MOST, CROWBAR_MOST, leftOf, ROB_MOST, spend } from './powers.js'
 import { createLoans, INTEREST, LOAN_MIN } from './loan.js'
 import { LEAST as LEAST_DRAWING } from './sketch.js'
 import { LEAST as LEAST_SURVIVING } from './survive.js'
@@ -405,17 +406,21 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       // Slightly under half, or everyone would be rich by Friday.
       const won = random(100) < 48
       const landed = won ? side : side === 'up' ? 'down' : 'up'
-      const total = coins.add(chatId, me, won ? amount : -amount)
+      // A charm or insurance from the shop is only used up when there is something to add.
+      const extra = Math.min(Math.floor(amount / 2), BOOST_MOST), power = won ? 'charm' : 'insurance'
+      const boost = extra && leftOf(coins, chatId, me, power, now()) ? extra : 0
+      const uses = boost ? spend(coins, chatId, me, power) : 0
+      const total = coins.add(chatId, me, (won ? amount : -amount) + boost)
       if (won && amount === BET_MAX) mark(chatId, me, request.name, 'highRoll')
       if (!total) mark(chatId, me, request.name, 'broke')
       mark(chatId, me, request.name, won ? 'betsWon' : 'betsLost')
       // The arrow comes first, then the verdict. The coins are already counted, so a sticker that fails changes nothing.
       const sticker = await arrowSticker(landed).catch(error => { console.error('Could not draw the arrow:', error.message); return null })
       // Half of a lost bet goes into the group's lottery, so it comes back to someone. The other half is gone for good.
-      const toPot = !won && lottery ? Math.floor(amount / 2) : 0
+      const toPot = !won && lottery ? Math.floor((amount - boost) / 2) : 0
       lottery?.feed(chatId, toPot)
       if (sticker) await send({ sticker })
-      await say(LINES.betResult(landed, oneOf(won ? LINES.betWon : LINES.betLost)(amount, total)) + (toPot ? `\n${LINES.betToPot(toPot)}` : ''))
+      await say(LINES.betResult(landed, oneOf(won ? LINES.betWon : LINES.betLost)(amount, total)) + (boost ? `\n${LINES[won ? 'betCharm' : 'betInsured'](boost, uses)}` : '') + (toPot ? `\n${LINES.betToPot(toPot)}` : ''))
     }),
 
     /** Bets on real football matches: "/match" lists them, "/match arsenal 50" or "/match arsenal draw 50" bets. */
@@ -570,17 +575,28 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (balance(victim) < ROB_MIN) return say(LINES.robThem)
       const safe = (coins.get(chatId, victim, 'robbedAt') ?? 0) + ROB_EVERY - now()
       if (safe > 0) return say(LINES.robSafe(duration(Math.ceil(safe / 60_000) * 60)))
-      coins.set(chatId, me, { robbed: now() })
-      const worked = random(100) < 40
+      const shield = leftOf(coins, chatId, victim, 'shield', now())
+      if (shield) return say(LINES.robShield(duration(Math.ceil(shield / 60_000) * 60)))
+      // Nobody robs from behind a shield.
+      const dropped = leftOf(coins, chatId, me, 'shield', now()) > 0
+      coins.set(chatId, me, { robbed: now(), shield: undefined })
+      const crowbar = leftOf(coins, chatId, me, 'crowbar', now()) > 0
+      if (crowbar) spend(coins, chatId, me, 'crowbar')
+      const worked = random(100) < (crowbar ? 60 : 40)
       const [from, to] = worked ? [victim, me] : [me, victim]
       // Nobody takes more than they have themselves, so robbing the richest means having something to lose.
-      const amount = Math.min(Math.max(1, Math.floor(balance(from) * (10 + random(21)) / 100)), balance(me))
+      const amount = Math.min(Math.max(1, Math.floor(balance(from) * (10 + random(21)) / 100)), balance(me), crowbar ? CROWBAR_MOST : ROB_MOST)
+      const masked = !worked && leftOf(coins, chatId, me, 'mask', now()) > 0
+      if (masked) spend(coins, chatId, me, 'mask')
+      const bitten = !worked && !masked && leftOf(coins, chatId, victim, 'dog', now()) > 0
+      const moved = masked ? 0 : bitten ? Math.min(amount * 2, balance(me)) : amount
       if (worked) coins.set(chatId, victim, { robbedAt: now() })
-      coins.add(chatId, from, -amount)
-      coins.add(chatId, to, amount)
+      coins.add(chatId, from, -moved)
+      coins.add(chatId, to, moved)
       if (worked) mark(chatId, me, request.name, 'robberies')
       else mark(chatId, me, request.name, 'robFails')
-      await send({ text: oneOf(worked ? LINES.robbed : LINES.robFailed)(tag(victim[0]), amount), mentions: [victim[0]] })
+      const text = masked ? LINES.robMasked(tag(victim[0])) : oneOf(worked ? LINES.robbed : LINES.robFailed)(tag(victim[0]), moved)
+      await send({ text: text + (bitten ? `\n${LINES.robDog}` : '') + (dropped ? `\n${LINES.robDropped}` : ''), mentions: [victim[0]] })
     }),
 
     give: inGroup(async ({ idsOf, me }) => {

@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { tag } from './fun.js'
+import { leftOf, spend } from './powers.js'
 import { createStakes } from './stakes.js'
 import { LINES } from './voice.js'
 
@@ -79,6 +80,13 @@ export function createRoulette({ store, say, coins, lottery = null, mark = () =>
     if (!isHit) {
       game.turn = next
       return ask(chat, game, late + LINES.rouletteClick(nameOf(player), player.bot), [player])
+    }
+    // A vest from the shop takes the bullet, once, and then it goes back in.
+    if (!player.bot && leftOf(coins, chat, player.ids, 'vest')) {
+      spend(coins, chat, player.ids, 'vest')
+      load(game)
+      game.turn = next
+      return ask(chat, game, late + LINES.rouletteVest(nameOf(player)), [player])
     }
     player.isOut = player.isDead = true
     game.turn = next

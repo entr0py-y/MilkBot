@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { tag } from './fun.js'
+import { BOOST_MOST, leftOf, spend } from './powers.js'
 import { createStakes } from './stakes.js'
 import { LINES } from './voice.js'
 
@@ -72,8 +73,15 @@ export function createCrash({ store, say, coins, lottery = null, mark = () => {}
     games.delete(chat)
     stakes.settle(chat)
     const { players } = game, lost = players.filter(({ out }) => !out), best = Math.max(0, ...players.map(({ out }) => out ?? 0))
+    // A parachute from the shop gives some of it back.
+    for (const player of lost) {
+      if (!leftOf(coins, chat, player.ids, 'parachute')) continue
+      player.back = Math.min(Math.floor(player.stake / 2), BOOST_MOST)
+      spend(coins, chat, player.ids, 'parachute')
+      coins.add(chat, player.ids, player.back)
+    }
     // Like a lost /bet: half of it comes back to someone.
-    const toPot = lottery ? Math.floor(lost.reduce((sum, { stake }) => sum + stake, 0) / 2) : 0
+    const toPot = lottery ? Math.floor(lost.reduce((sum, { stake, back = 0 }) => sum + stake - back, 0) / 2) : 0
     lottery?.feed(chat, toPot)
     // Alone anyone could do this all day, so only flights with other people count for the boards.
     if (players.length > 1) for (const { ids, name, out } of players) {
@@ -84,7 +92,7 @@ export function createCrash({ store, say, coins, lottery = null, mark = () => {}
     beat(chat, 'crash', players.filter(({ out }) => out && out === best), players.filter(({ out }) => out !== best))
     for (const { ids, name } of lost) if (!coins.balance(chat, ids)) mark(chat, ids, name, 'broke')
     const ranked = [...players].sort((a, b) => (b.out ?? 0) - (a.out ?? 0) || b.stake - a.stake)
-    tell(chat, LINES.crashOver(news, ranked.map(({ ids, stake, out, pays }) => ({ who: tag(ids[0]), stake, out, gain: out ? pays - stake : 0 })), toPot), ranked).catch(() => null)
+    tell(chat, LINES.crashOver(news, ranked.map(({ ids, stake, out, pays, back }) => ({ who: tag(ids[0]), stake, back, out, gain: out ? pays - stake : 0 })), toPot), ranked).catch(() => null)
   }
 
   return {

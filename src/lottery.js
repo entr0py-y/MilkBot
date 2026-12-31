@@ -3,6 +3,8 @@ import { dayOf } from './activity.js'
 
 export const TICKET = 20
 export const MOST_TICKETS = 5
+/** How the pot is split between first, second and third, in percent. With only two people it's between those. */
+const SHARES = { 2: [70, 30], 3: [60, 25, 15] }
 /** The draw is on Sunday evening, in the phone's time. */
 export const DRAW_DAY = 0, DRAW_HOUR = 22
 
@@ -17,7 +19,7 @@ export function nextDraw(at) {
 
 /**
  * A lottery in every group, drawn once a week. Tickets go into the pot, up to a few a day each, and so does half of what people lose on /bet there.
- * It takes two people with tickets to draw: alone, the ticket money goes back and the rest of the pot waits for next week.
+ * Up to three people win, the first one the most. It takes two people with tickets to draw: alone, the ticket money goes back and the rest of the pot waits for next week.
  */
 export function createLottery({ store, coins, random = randomInt, now = Date.now }) {
   const { data } = store
@@ -61,7 +63,7 @@ export function createLottery({ store, coins, random = randomInt, now = Date.now
       if (time.getDay() !== DRAW_DAY || time.getHours() < DRAW_HOUR) return []
       return Object.keys(data).filter(chat => data[chat].tickets.length && data[chat].drawnOn !== dayOf(at))
     },
-    /** Draws this week's winner, weighted by tickets: { winner, pot, tickets, balance }, or { refunded } when only one person played. */
+    /** Draws this week's winners, weighted by tickets: { winners, pot, tickets }, the first one first, or { refunded } when only one person played. */
     draw(chat, now) {
       const round = roundOf(chat), tickets = round.tickets.reduce((sum, { count }) => sum + count, 0)
       round.drawnOn = dayOf(now)
@@ -74,12 +76,19 @@ export function createLottery({ store, coins, random = randomInt, now = Date.now
         store.save()
         return { refunded: alone, pot: round.pot }
       }
-      let pick = random(tickets)
-      const winner = round.tickets.find(({ count }) => (pick -= count) < 0)
-      const pot = round.pot, balance = coins.add(chat, winner.ids, pot)
+      // One after the other out of whoever is left, so nobody wins twice.
+      const left = [...round.tickets], drawn = [], shares = SHARES[Math.min(3, left.length)]
+      while (drawn.length < shares.length) {
+        let pick = random(left.reduce((sum, { count }) => sum + count, 0))
+        drawn.push(...left.splice(left.findIndex(({ count }) => (pick -= count) < 0), 1))
+      }
+      const pot = round.pot, prizes = shares.map(share => Math.floor(pot * share / 100))
+      // What doesn't divide goes to the first one.
+      prizes[0] += pot - prizes.reduce((sum, prize) => sum + prize, 0)
+      const winners = drawn.map((entry, place) => ({ ...entry, prize: prizes[place], balance: coins.add(chat, entry.ids, prizes[place]) }))
       Object.assign(round, { pot: 0, tickets: [] })
       store.save()
-      return { winner, pot, tickets, balance }
+      return { winners, pot, tickets }
     }
   }
 }

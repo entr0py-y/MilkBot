@@ -78,7 +78,7 @@ test('a duel is off when the one who asked spent the coins meanwhile', async () 
   assert.deepEqual([has(A), has(B)], [50, 100])
 })
 
-test('the weekly lottery sells up to 5 tickets a day and draws one winner by tickets on sunday', async () => {
+test('the weekly lottery sells up to 5 tickets a day and draws three winners by tickets on sunday', async () => {
   // The fourth ticket of five wins: Asha has 1, Bo has 3.
   const { run, lottery, has, world } = setup({ rolls: [3] })
   assert.match(await run('lottery'), /WEEKLY LOTTERY\*\npot: \*0\* 🪙\nyou have \*0\* tickets this week/)
@@ -99,11 +99,11 @@ test('the weekly lottery sells up to 5 tickets a day and draws one winner by tic
   assert.deepEqual([lottery.due(tuesday), lottery.due(sundayNoon)], [[], []])
   assert.deepEqual(lottery.due(night), ['g'])
   const won = lottery.draw('g', night)
-  assert.equal(won.winner.name, 'Bo')
-  assert.deepEqual([won.pot, won.tickets, won.balance], [120, 6, 160])
+  assert.deepEqual(won.winners.map(({ name, prize }) => [name, prize]), [['Bo', 72], ['Asha', 30], ['Cy', 18]])
+  assert.deepEqual([won.pot, won.tickets, has(A), has(B), has(C)], [120, 6, 110, 112, 78])
   assert.deepEqual(lottery.due(night + 60_000), [])
   assert.deepEqual(lottery.status('g'), { pot: 0, tickets: 0, people: 0, mine: 0 })
-  assert.match(LINES.lotteryWon({ who: '@b', pot: 100, mine: 3, tickets: 5, balance: 140 }), /@b wins \*100\* 🪙 with 3 of 5 tickets/)
+  assert.match(LINES.lotteryWon({ winners: [{ who: '@b', prize: 70, count: 3 }, { who: '@a', prize: 30, count: 2 }], pot: 100, tickets: 5 }), /🥇 @b wins \*70\* 🪙 with 3\n🥈 @a wins \*30\*/)
 })
 
 test('lost bets feed the lottery, and someone alone in it gets their tickets back', async () => {

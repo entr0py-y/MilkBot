@@ -183,6 +183,7 @@ anime stickers, in weeb mode:
 \`/beg\` broke? 25 coins, once a day
 \`/loan 100\` borrow, pay back in 3 days
 \`/coins\` your balance
+\`/items\` shields and other power-ups
 \`/shop\` new looks for your /profile
 \`/lb coins\` richest, from every group
 \`/lb xp\` highest ranks
@@ -433,8 +434,25 @@ const GAME_HELP = {
 > works 40% of the time, or you pay them
 > once an hour, and you both need 50 coins
 > you can't take more than you have yourself
+> 200 at the very most, 300 with a crowbar
 > someone who got robbed is safe for an hour
-> people who never played can't be robbed`,
+> people who never played can't be robbed
+> \`/items\` sells shields, a crowbar and more`,
+  items: `*🎒 ITEMS*
+\`/items\` everything and your coins
+\`/items shield\` or \`/items 1\` buys one
+
+> 🛡️ shield 150: no robbing you for 8h
+> 🐕 guard dog 120: a caught robber pays double
+> 🔧 crowbar 200: 3 robs at 60%, up to 300
+> 🎭 mask 150: get caught twice for free
+> 🍀 charm 400: 3 /bet wins +50%, max 250
+> ☂️ insurance 400: 3 /bet losses half back
+> 🦺 vest 300: one roulette bullet misses
+> 🪂 parachute 300: 2 crashes, half back
+> a rob moves 200 coins at the very most
+> all but shield and dog: 1 a day
+> robbing someone drops your shield`,
   daily: `*🪙 DAILY*
 \`/daily\` once a day
 
@@ -480,6 +498,8 @@ const GAME_HELP = {
 
 > up to 5 tickets a day, all week
 > drawn sunday at 10 pm in this group
+> 3 winners: 60%, 25% and 15% of the pot
+> only 2 of you? 70% and 30%
 > more tickets, better odds
 > half of what's lost on /bet goes in the pot
 > alone? you get your coins back`,
@@ -503,7 +523,7 @@ const GAME_ALIASES = {
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
-const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'bounty', 'loan', 'lottery', 'match'].includes(name)).length
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'bounty', 'loan', 'items', 'lottery', 'match'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -960,7 +980,7 @@ export const LINES = {
   crashBoom: mult => mult ? `💥 *CRASHED* right after ${mult}x` : '💥 *CRASHED* on takeoff. rip',
   crashTop: mult => `🌕 *${mult}x.* that's as far as it goes, everyone gets paid`,
   crashEmpty: (mult, isLast) => isLast ? `🪂 everyone's out, and it blew up right after ${mult}x. perfect timing` : `🪂 everyone's out. it would've made it to *${mult}x*`,
-  crashOver: (news, rows, toPot) => `${news}\n\n${rows.map(({ who, stake, out, gain }) => out ? `✅ ${who} out at ${out}x, +${gain} 🪙` : `❌ ${who} -${stake} 🪙`).join('\n')}${toPot ? `\n> ${toPot} 🪙 of it went into the lottery pot` : ''}`,
+  crashOver: (news, rows, toPot) => `${news}\n\n${rows.map(({ who, stake, back, out, gain }) => out ? `✅ ${who} out at ${out}x, +${gain} 🪙` : back ? `🪂 ${who} -${stake - back} 🪙, the parachute saved ${back}` : `❌ ${who} -${stake} 🪙`).join('\n')}${toPot ? `\n> ${toPot} 🪙 of it went into the lottery pot` : ''}`,
   crashPoor: (who, have, min) => `${who}, you only have ${have} 🪙. ${have >= min ? `\`/crash ${have}\` bets what you have` : '`/daily` has some'}`,
   crashHow: 'how much do you want to bet. like `/crash 100`',
   crashRange: (min, max) => `crash is ${min} to ${max} 🪙`,
@@ -983,6 +1003,7 @@ export const LINES = {
       : `${who}, your turn. *1 in ${left}* that it goes off\ntext *pull*, or *run* and get ${back} 🪙 back. ${seconds} seconds`,
   rouletteClick: (who, isMe) => isMe ? "*click.* i'm fine. obviously" : `*click.* ${who} lives`,
   rouletteBang: (who, isMe, stake) => isMe ? '💥 *BANG.* that was me' : `💥 *BANG.* ${who} is out, -${stake} 🪙`,
+  rouletteVest: who => `💥 *BANG.* but ${who} had a vest on 🦺 new bullet`,
   rouletteLate: who => `${who} fell asleep, so i pulled for them`,
   rouletteReload: left => `${left} left. new bullet, six chambers again`,
   rouletteRan: (who, back, rest) => `🏃 ${who} ran away. ${back} 🪙 back, ${rest} goes to the lottery`,
@@ -1214,12 +1235,12 @@ export const LINES = {
   duelNo: who => `${who}, they said no. scared, clearly`,
   duelGone: name => `${name} doesn't have the coins anymore. duel's off`,
   duelResult: ({ them, theirs, me, mine, winner, amount, theirTotal, myTotal }) => `⚔️ 🎲 ${them} *${theirs}* · ${me} *${mine}*\n${winner} wins *${amount}* 🪙\n> ${them} has ${theirTotal}, ${me} has ${myTotal}`,
-  lotteryShow: ({ pot, tickets, people, mine, price, most }) => `*🎟️ WEEKLY LOTTERY*\npot: *${pot}* 🪙${tickets ? `, ${tickets} ticket${tickets === 1 ? '' : 's'} from ${people} ${people === 1 ? 'person' : 'people'}` : ''}\nyou have *${mine}* ticket${mine === 1 ? '' : 's'} this week\n\n\`/ticket\` buys one for ${price} 🪙, \`/ticket 3\` buys 3\n> up to ${most} a day, drawn sunday at 10 pm\n> half of what's lost on /bet goes in the pot`,
+  lotteryShow: ({ pot, tickets, people, mine, price, most }) => `*🎟️ WEEKLY LOTTERY*\npot: *${pot}* 🪙${tickets ? `, ${tickets} ticket${tickets === 1 ? '' : 's'} from ${people} ${people === 1 ? 'person' : 'people'}` : ''}\nyou have *${mine}* ticket${mine === 1 ? '' : 's'} this week\n\n\`/ticket\` buys one for ${price} 🪙, \`/ticket 3\` buys 3\n> up to ${most} a day, drawn sunday at 10 pm, 3 winners\n> half of what's lost on /bet goes in the pot`,
   ticketHow: most => `how many? like \`/ticket\` or \`/ticket 3\`, up to ${most} a day`,
   ticketMax: (most, left) => left ? `only ${left} more today. ${most} tickets a day max` : `that's your ${most} tickets for today. more tomorrow`,
   ticketPoor: (price, have) => `a ticket is ${price} 🪙. you have *${have}*`,
   ticketBought: ({ bought, mine, pot, balance, most }) => `🎟️ +${bought} ticket${bought === 1 ? '' : 's'}, you have ${mine} this week\npot is *${pot}* 🪙, drawn sunday at 10 pm. you have *${balance}* left`,
-  lotteryWon: ({ who, pot, mine, tickets, balance }) => `*🎟️ WEEKLY LOTTERY*\n${who} wins *${pot}* 🪙 with ${mine} of ${tickets} tickets\n> they have ${balance} now. next week's tickets: \`/ticket\``,
+  lotteryWon: ({ winners, pot, tickets }) => `*🎟️ WEEKLY LOTTERY*\n*${pot}* 🪙, ${tickets} tickets\n\n${winners.map(({ who, prize, count }, place) => `${['🥇', '🥈', '🥉'][place]} ${who} wins *${prize}* 🪙 with ${count}`).join('\n')}\n> next week's tickets: \`/ticket\``,
   lotteryAlone: ({ who, refund, pot }) => `*🎟️ LOTTERY*\nonly ${who} bought tickets, so no draw. ${refund} 🪙 back to them${pot ? `\n> the other ${pot} 🪙 stay in for next week` : ''}`,
   betMax: max => `max bet is ${max}. i'm saving you from yourself`,
   betWait: seconds => `breathe. next bet in ${seconds}s`,
@@ -1260,6 +1281,7 @@ export const LINES = {
 > /match up to 500 a match, closes at kickoff
 > /duel 10 to 500, winner takes it
 > /ticket 20 each, 5 a day, drawn sundays 10 pm
+> the lottery has 3 winners: 60%, 25%, 15%
 > /beg 25 when you're broke, once a day
 > /loan costs 20%, due in 3 days, first one up to 100
 > /give as much as you want, no limit
@@ -1269,6 +1291,7 @@ export const LINES = {
 > works 40% of the time, or you pay them
 > once an hour, and you both need 50 coins
 > you can't take more than you have yourself
+> 200 at the very most, 300 with a crowbar
 > someone who got robbed is safe for an hour
 > people who never played can't be robbed
 
@@ -1483,6 +1506,17 @@ export const LINES = {
   divorcePoor: (price, has) => `a divorce costs ${price} 🪙 and you have *${has}*. looks like love wins`,
   divorced: (name, price) => `💔 you and *${name}* are divorced. the lawyer took ${price} 🪙`,
   shop: (items, coins) => ['*🛍️ SHOP*, for your /profile', '', ...items.map(({ n, name, price, isOwned, isOn }) => `*${n}.* ${name}${isOn ? ' ✅' : isOwned ? ', yours' : ` *${price}* 🪙`}`), '', "`/shop 3` buys number 3, or puts it on if it's yours", '`/shop 9 milk` puts your word on the beads', '`/shop reset` goes back to pink', `you have *${coins}* 🪙`].join('\n'),
+  items: (powers, coins) => ['*🎒 ITEMS*', '', ...powers.flatMap(({ n, sign, name, price, does, active }) => [`*${n}.* ${sign} ${name}${active ? `, ${active}` : ` *${price}* 🪙`}`, `> ${does}`]), '', '`/items shield` or `/items 1` buys one', `you have *${coins}* 🪙`].join('\n'),
+  itemsNo: 'no such item. `/items` shows them all',
+  powerBought: ({ sign, name, does }, left) => `bought ${sign} *${name}*, you have *${left}* 🪙 left\n> ${does}`,
+  powerHave: ({ sign, name }, left) => `you already have the ${sign} *${name}*, ${left}`,
+  powerToday: name => `one ${name} a day. come back tomorrow`,
+  betCharm: (extra, left) => `> 🍀 +${extra} 🪙 from your charm, ${left} left`,
+  betInsured: (back, left) => `> ☂️ insurance gave ${back} 🪙 back, ${left} left`,
+  robShield: time => `🛡️ they have a shield up for ${time}`,
+  robMasked: who => `caught robbing ${who}, but nobody saw your face. you pay nothing 🎭`,
+  robDog: '> 🐕 their dog got you, so you paid double',
+  robDropped: '> your shield is gone. no robbing from behind it',
   shopNo: 'there is no such number. `/shop` shows everything',
   shopPoor: (name, price, has) => `*${name}* costs ${price} 🪙 and you have *${has}*. go win something`,
   shopBought: (name, price, left) => `bought *${name}* for ${price} 🪙, you have *${left}* left. it's on, check \`/profile\``,

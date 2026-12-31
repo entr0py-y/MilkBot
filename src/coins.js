@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { DATA_DIR } from './config.js'
+import { POWERS } from './powers.js'
 import { findPerson, openForEveryone, openStore } from './store.js'
 
 const START = 100
@@ -22,6 +23,9 @@ function merge(wallet, other) {
   // Both loans are still owed, and the bank comes when the first one is due.
   if (wallet.loan && other.loan) facts.loan = { ...wallet.loan, owes: wallet.loan.owes + other.loan.owes, due: Math.min(wallet.loan.due, other.loan.due), late: Boolean(wallet.loan.late || other.loan.late) }
   else facts.loan = wallet.loan ?? other.loan
+  // Power-ups from the shop: whichever has more left.
+  for (const { id: power } of POWERS) if (wallet[power] || other[power]) facts[power] = Math.max(wallet[power] ?? 0, other[power] ?? 0)
+  if (wallet.powerDays || other.powerDays) facts.powerDays = { ...other.powerDays, ...wallet.powerDays }
   Object.assign(wallet, { ...other, ...wallet, ...facts })
 }
 

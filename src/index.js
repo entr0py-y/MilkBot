@@ -541,9 +541,11 @@ function drawLotteries() {
     // Drawn first, then told. A message that fails is better than paying twice.
     const result = lottery.draw(jid, Date.now())
     if (!result) continue
-    const person = result.winner ?? result.refunded, mention = person.ids[0], who = tag(mention)
-    const text = result.winner ? LINES.lotteryWon({ who, pot: result.pot, mine: result.winner.count, tickets: result.tickets, balance: result.balance }) : LINES.lotteryAlone({ who, refund: person.count * TICKET, pot: result.pot })
-    inOrder(jid, () => tell(jid, { text, mentions: [mention] }))
+    const people = result.winners ?? [result.refunded], mentions = people.map(({ ids }) => ids[0])
+    const text = result.winners
+      ? LINES.lotteryWon({ winners: result.winners.map(winner => ({ ...winner, who: tag(winner.ids[0]) })), pot: result.pot, tickets: result.tickets })
+      : LINES.lotteryAlone({ who: tag(mentions[0]), refund: result.refunded.count * TICKET, pot: result.pot })
+    inOrder(jid, () => tell(jid, { text, mentions }))
   }
 }
 setInterval(() => { try { drawLotteries() } catch (error) { console.error('Could not draw a lottery:', error.message) } }, 60_000).unref()
