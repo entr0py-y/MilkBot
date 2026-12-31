@@ -81,14 +81,14 @@ const cleanName = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone
  * The page of everyone who got a link to one, by its code. Only whoever has the code sees it, the live page never lists them.
  * Like the rest, names and counts. Nothing about who they are married to, that stays in its group.
  */
-export function pagesOf({ stones, people, coins, activity, cards, poke }) {
+export function pagesOf({ stones, people, coins, activity, poke }) {
   return Object.fromEntries((stones.paged?.() ?? []).map(({ page, ids, name }) => {
     const { total, parts, rank, place, people: ranked } = standingOf({ stones, poke }, ids), counts = stones.countsOf(ids), all = stones.of(ids)
     const { badges = 0, dex = 0 } = poke?.progress(ids) ?? {}, money = coins.standing(ids)
     return [page, {
       name: cleanName(name || people?.nameOf?.(ids)),
       xp: total, place, people: ranked, rank: { emoji: rank.emoji, name: rank.name, at: rank.at }, next: rank.next && { emoji: rank.next.emoji, name: rank.next.name, at: rank.next.at }, parts,
-      coins: coins.balance(null, ids), coinRank: money.rank, week: activity?.everywhere?.(ids) ?? 0, cards: cards?.everywhere(ids).length ?? 0, badges, dex,
+      coins: coins.balance(null, ids), coinRank: money.rank, week: activity?.everywhere?.(ids) ?? 0, badges, dex,
       wins: Object.entries(WINS).map(([what, game]) => ({ title: GAME_TITLES[game] ?? game, count: counts[what] ?? 0 })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
       stones: all.filter(({ has }) => has).map(({ name: stone, colour }) => ({ name: stone, colour })), totalStones: all.length
     }]
@@ -96,13 +96,13 @@ export function pagesOf({ stones, people, coins, activity, cards, poke }) {
 }
 
 /** What the live page shows. Public, so only names people gave themselves and counts: no numbers, no group names, nothing anyone wrote. */
-export function snapshotOf({ bot, stones, people, coins, usage, poke, lottery, trouble, activity, cards, now = Date.now() }) {
+export function snapshotOf({ bot, stones, people, coins, usage, poke, lottery, trouble, activity, now = Date.now() }) {
   const named = ids => stones.nameOf?.(ids) || people?.nameOf?.(ids) || ''
   const played = stones.totals(), money = coins.totals(), all = usage.totals([...played.active, ...money.active, ...poke.players()])
   return {
     at: now,
     bot,
-    totals: { users: all.users, commands: all.commands, today: all.today, sent: all.sent, chats: all.chats, stickers: all.stickers, songs: all.songs, coins: money.coins, claims: played.claims, since: all.since },
+    totals: { users: all.users, commands: all.commands, today: all.today, sent: all.sent, chats: all.chats, stickers: all.stickers, songs: all.songs, coins: money.coins, since: all.since },
     commands: Object.entries(usage.counts()).sort(([, a], [, b]) => b - a).slice(0, 12).map(([name, count]) => ({ name, count })),
     boards: {
       xp: boardOf(stones.everyone ? xpBoard({ stones, poke }).map(({ name, ids, total }) => ({ name, ids, count: total, badge: rankOf(total).emoji, rank: rankOf(total).name })) : [], named),
@@ -115,6 +115,6 @@ export function snapshotOf({ bot, stones, people, coins, usage, poke, lottery, t
     },
     lottery: { ...lottery.overview(), drawAt: nextDraw(now) },
     problems: trouble.list().map(({ what, count, at, isFixed }) => ({ what, count, at, isFixed })),
-    players: pagesOf({ stones, people, coins, activity, cards, poke })
+    players: pagesOf({ stones, people, coins, activity, poke })
   }
 }

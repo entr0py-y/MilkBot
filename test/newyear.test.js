@@ -18,14 +18,13 @@ test('awards go to people who are still here, and only for things that happened'
   const people = [['a@lid', '91@s'], ['b@lid'], ['c@lid']], none = { ranking: () => [] }
   const activity = { ranking: () => [{ ids: people[0], count: 9 }, { ids: people[1], count: 4 }, { ids: people[2], count: 0 }] }
   const coins = { hasPlayed: (_, ids) => ids !== people[2], balance: (_, ids) => ids === people[1] ? 700 : 100 }
-  const cards = { ranking: () => [{ ids: ['left@lid'], unique: 99 }, { ids: ['91@s'], unique: 12 }] }
-  const all = { chat: 'g', people, activity, coins, cards, stones: { ranking: () => [{ ids: ['b@lid'], count: 5 }] }, poke: { ranking: () => [{ ids: ['c@lid'], badges: 1, level: 18 }] } }
-  const { text, mentions } = greeting({ year: 2027, awards: awardsOf(all), hero: true })
-  assert.match(text, /HAPPY NEW YEAR 2027[\s\S]*@a, 9 messages[\s\S]*collector: @a, 12 heroes[\s\S]*richest: @b, 700[\s\S]*stones: @b, 5[\s\S]*trainer: @c, 1 badge, lv 18[\s\S]*@c\n\n.*mythic/)
+  const all = { chat: 'g', people, activity, coins, stones: { ranking: () => [{ ids: ['left@lid'], count: 99 }, { ids: ['b@lid'], count: 5 }] }, poke: { ranking: () => [{ ids: ['c@lid'], badges: 1, level: 18 }] } }
+  const { text, mentions } = greeting({ year: 2027, awards: awardsOf(all) })
+  assert.match(text, /HAPPY NEW YEAR 2027[\s\S]*@a, 9 messages[\s\S]*richest: @b, 700[\s\S]*stones: @b, 5[\s\S]*trainer: @c, 1 badge, lv 18[\s\S]*@c$/)
   assert.deepEqual(mentions, ['a@lid', 'b@lid', 'c@lid'])
   // The preview names them without tagging.
   const preview = greeting({ year: 2027, awards: awardsOf(all), nameOf: ids => ids[0] === 'a@lid' ? 'Asha' : '' })
-  assert.ok(/Asha, 9/.test(preview.text) && !preview.mentions && !/mythic/.test(preview.text))
-  const empty = greeting({ year: 2027, awards: awardsOf({ ...all, activity: { ranking: () => people.map(ids => ({ ids, count: 0 })) }, coins: { hasPlayed: () => false }, cards: none, stones: none, poke: none }) })
+  assert.ok(/Asha, 9/.test(preview.text) && !preview.mentions)
+  const empty = greeting({ year: 2027, awards: awardsOf({ ...all, activity: { ranking: () => people.map(ids => ({ ids, count: 0 })) }, coins: { hasPlayed: () => false }, stones: none, poke: none }) })
   assert.deepEqual([empty.text.split('\n').length, empty.mentions], [2, []])
 })

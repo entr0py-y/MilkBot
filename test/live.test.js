@@ -37,7 +37,7 @@ test('a whole snapshot has no ids or group names in it', () => {
   const person = { name: 'Asha', ids: ['91@s.whatsapp.net', 'a@lid'] }
   const snapshot = snapshotOf({
     now: new Date('2026-12-29T13:00').getTime(), bot: { online: true },
-    stones: { nameOf: () => 'Asha', totals: () => ({ claims: 3, active: [person.ids] }), ranking: () => [{ ...person, count: 4 }], winsRanking: () => [{ ...person, total: 7, games: { flag: 7 } }], countRanking: () => [{ ...person, count: 99 }], gameRanking: (_, game) => game === 'flag' ? [{ ...person, count: 7 }] : [] },
+    stones: { nameOf: () => 'Asha', totals: () => ({ active: [person.ids] }), ranking: () => [{ ...person, count: 4 }], winsRanking: () => [{ ...person, total: 7, games: { flag: 7 } }], countRanking: () => [{ ...person, count: 99 }], gameRanking: (_, game) => game === 'flag' ? [{ ...person, count: 7 }] : [] },
     coins: { totals: () => ({ coins: 500, active: [] }), ranking: () => [{ ids: person.ids, coins: 500 }] },
     usage: { totals: () => ({ users: 1, commands: 10, today: 2, sent: 30, chats: 4, stickers: 5, songs: 1, since: '2026-12-28' }), counts: () => ({ flag: 6, help: 4 }) },
     poke: { players: () => [], ranking: () => [{ ...person, badges: 2, caught: 12, level: 18 }] },

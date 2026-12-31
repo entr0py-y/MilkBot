@@ -4,7 +4,6 @@ import { el, n, paper, plural } from '/common.js'
 const SETTINGS = [
   ['ai', 'AI chat', 'Answers when people talk to it. Commands work either way.'],
   ['everyone', 'Everyone can use it', 'Off means only you and the people on the list.'],
-  ['cards', 'Hero cards', 'Cards drop in the chat to claim.'],
   ['weeb', 'Weeb mode', 'Reacts with anime stickers.'],
   ['welcome', 'Welcome', 'Greets people who join.'],
   ['newyear', 'New Year wishes', 'Says something at midnight.']

@@ -1,7 +1,7 @@
 /** Other words people use for a command. Letters alone wouldn't lead there. */
 const MEANS = {
   ban: 'remove', kickout: 'remove', invite: 'add', clear: 'delete', unsend: 'delete', everyone: 'tagall', all: 'tagall', tag: 'tagall',
-  hero: 'card', heroes: 'card', collection: 'card', achievements: 'stones', badges: 'stones',
+  achievements: 'stones', badges: 'stones',
   money: 'coins', wallet: 'coins', cash: 'coins', gamble: 'bet', loot: 'rob', hunt: 'bounty', hitman: 'bounty', kill: 'bounty', revenge: 'bounty', richest: 'rich', reward: 'daily', buy: 'shop', beads: 'shop', wedding: 'marry', marriage: 'marry', wife: 'marry', husband: 'marry', breakup: 'divorce',
   meme: 'sound', reel: 'download', insta: 'download', instagram: 'download', video: 'download', yt: 'download', youtube: 'download',
   copy: 'copify', transfer: 'copify', soccer: 'score', speak: 'say', voice: 'say', insult: 'roast', hilo: 'dice', jackpot: 'lottery', lotto: 'lottery', fight: 'duel', pvp: 'duel', bheek: 'beg', bank: 'loan', debt: 'loan', credit: 'loan', lend: 'loan', repay: 'loan', emi: 'loan', udhaar: 'loan', karz: 'loan', higherlower: 'dice', dices: 'dice', rank: 'lb', ranking: 'lb', ranks: 'lb', standings: 'lb', wimm: 'catchup',
@@ -13,7 +13,7 @@ const MEANS = {
 }
 /** The short and other forms of a command, and the one to suggest instead. */
 const BETTER = {
-  mp3: 'audio', missed: 'catchup', catch: 'catchup', tts: 'say', scores: 'score', football: 'score', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', rule: 'rules', pokemon: 'poke', cards: 'card', flags: 'flag', stone: 'stones',
+  mp3: 'audio', missed: 'catchup', catch: 'catchup', tts: 'say', scores: 'score', football: 'score', toimg: 'image', coin: 'coins', bal: 'coins', balance: 'coins', rule: 'rules', pokemon: 'poke', flags: 'flag', stone: 'stones',
   del: 'delete', lang: 'language', setlanguage: 'language', setlang: 'language', group: 'groups', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', loans: 'loan', borrow: 'loan', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive', matches: 'match', matchbet: 'match', matchbets: 'match', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', propose: 'marry', store: 'shop', reminder: 'remind', reminders: 'remind', remindme: 'remind', mausam: 'weather'
 }
 const FOR_OWNER = new Set(['update', 'backup', 'health', 'register', 'unregister', 'groups', 'group', 'mod', 'portal'])

@@ -38,9 +38,6 @@ import { createPoke } from './poke.js'
 import { createPokedata } from './pokedata.js'
 import { createSeen } from './seen.js'
 import { createState } from './state.js'
-import { createPortraits } from './cardart.js'
-import { claimCard, claimOf, dealCard, pickStat } from './cardgame.js'
-import { createCards } from './cards.js'
 import { createClosest } from './closest.js'
 import { createMath } from './math.js'
 import { createScramble } from './scramble.js'
@@ -180,20 +177,13 @@ const poke = createPoke({
     return null
   }
 })
-const cards = createCards({
-  store: openStore(path.join(DATA_DIR, 'cards.json')), coins, today: () => dayOf(Date.now()), mark, beat,
-  announce: (jid, text) => sayInGame(jid, text)
-})
-const portrait = createPortraits(), claimLimit = createLimit()
 /** New stones that still have to be announced, by group and person. One action can earn several, and they go into one message. */
 const found = new Map()
 const stones = createStones({
   store: openStore(path.join(DATA_DIR, 'stones.json')), today: () => dayOf(Date.now()),
   lookUp(ids) {
-    const own = cards.everywhere(ids), of = verse => own.filter(({ hero }) => hero.verse === verse).length, withStars = stars => own.filter(({ hero }) => hero.stars === stars).length
     return {
-      heroes: own.length, fives: withStars(5), sixes: withStars(6), both: Math.min(of('Marvel'), of('DC')), level: Math.max(0, ...own.map(({ level }) => level)),
-      royal: cards.royals(ids), married: people.isMarried(ids) ? 1 : 0,
+      married: people.isMarried(ids) ? 1 : 0,
       coins: coins.balance(null, ids), streak: [0, 1].some(ago => dayOf(Date.now() - ago * 24 * 60 * 60_000) === coins.get(null, ids, 'daily')) ? coins.get(null, ids, 'streak') ?? 0 : 0, ...poke.progress(ids)
     }
   },
@@ -209,7 +199,7 @@ const stones = createStones({
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash: crashes, taboo, bounties, sketch, survive, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash: crashes, taboo, bounties, sketch, survive, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -505,24 +495,10 @@ async function checkSpace() {
 setInterval(checkSpace, 60 * 60_000).unref()
 checkSpace()
 
-/** Sends the next hero in every group that is due for one. */
-function dealCards() {
-  if (!online) return
-  for (const chat of cards.due()) {
-    if (!state.isGroupOn(chat) || pace.breakFor(chat)) continue
-    inOrder(chat, async () => {
-      if (!cards.due().includes(chat)) return
-      const { people } = await groupInfo(chat).catch(() => ({}))
-      cards.posted(chat, Boolean(await tell(chat, await dealCard({ cards, portrait, chat, people }))))
-    })
-  }
-}
-setInterval(dealCards, 15_000).unref()
-
-const awards = async chat => awardsOf({ chat, people: (await groupInfo(chat)).people, activity, cards, coins, stones, poke })
+const awards = async chat => awardsOf({ chat, people: (await groupInfo(chat)).people, activity, coins, stones, poke })
 /** When someone last wrote in each group, since the bot started. */
 const wroteAt = new Map()
-/** On New Year's Eve: a word an hour and five minutes before, and at midnight the awards and a mythic hero. Looks every second, to be on time. */
+/** On New Year's Eve: a word an hour and five minutes before, and at midnight the awards. Looks every second, to be on time. */
 function celebrate() {
   const moment = online && momentAt(Date.now())
   if (!moment) return
@@ -535,11 +511,7 @@ function celebrate() {
     if (key !== 'midnight' && Date.now() - (wroteAt.get(jid) ?? 0) > 2 * 60 * 60_000) continue
     inOrder(jid, async () => {
       if (key !== 'midnight') return tell(jid, { text: LINES.countdown[key](year) })
-      const hero = cards.isOn(jid)
-      await tell(jid, greeting({ year, awards: await awards(jid).catch(() => []), hero }))
-      if (!hero) return
-      await tell(jid, await dealCard({ cards, portrait, chat: jid, stars: 6 }))
-      cards.posted(jid)
+      await tell(jid, greeting({ year, awards: await awards(jid).catch(() => []) }))
     })
   }
 }
@@ -692,7 +664,7 @@ async function respond(message, request) {
   try {
     // Only the owner's commands need the list. For everything else, having it already makes sending faster.
     const metadata = isGroup(chat) ? await groupMetadata(chat).catch(error => { if (request.admin) throw error; return null }) : null
-    if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject, members: membersOf(metadata) }, state, send, resolve: allIds, findNumber, cards })
+    if (request.admin) await runAdmin({ request, chatId: chat, group: metadata && { jid: chat, name: metadata.subject, members: membersOf(metadata) }, state, send, resolve: allIds, findNumber })
     else await handle({ chatId: chat, request, send, download, chat: chatTools, language, weeb: state.isWeeb(chat) })
     // It copies the language of its own last messages, so after a switch those have to go.
     if (state.languageOf(chat) !== language) gemini.forget(chat, { keepNotes: true })
@@ -853,7 +825,7 @@ const liveBot = () => ({
   memoryMb: Math.round(process.memoryUsage().rss / 1e6), battery: batteryLevel(), groups: state.groups().length,
   lastReplyAt: Math.max(0, ...talkedAt.values()), limited: limitedUntil() > Date.now()
 })
-const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: liveBot(), stones, people, coins, usage, poke, lottery, trouble, activity, cards }) })
+const live = createLive({ ...config.live, snapshot: () => snapshotOf({ bot: liveBot(), stones, people, coins, usage, poke, lottery, trouble, activity }) })
 live.start()
 
 /** Owner mode on the portfolio: a code to the owner's WhatsApp, then a signed sign-in. Nothing else. */
@@ -864,7 +836,7 @@ createPortal({
 
 /** The owner's hidden page on the live site. */
 const portal = createPortal({
-  ...config.live, state, cards, nameOf: ids => stones.nameOf(ids) || people.nameOf(ids) || ids.map(id => names.get(id)).find(Boolean) || '',
+  ...config.live, state, nameOf: ids => stones.nameOf(ids) || people.nameOf(ids) || ids.map(id => names.get(id)).find(Boolean) || '',
   whatsapp: {
     sendCode: async text => Boolean(online && owner.length && await inTime(tell(owner[0], { text }, {}, { isUrgent: true }), 15_000).catch(() => null)),
     groups: async () => Object.values(await inTime(sock.groupFetchAllParticipating(), 15_000)).filter(({ isCommunity }) => !isCommunity).map(({ id, subject, participants }) => ({ jid: id, name: subject, people: participants.length })),
@@ -961,18 +933,17 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   if (caught) inOrder(`bomb ${chat}`, () => tell(chat, { text: LINES.tabooCaught(tag(sender[0]), caught.word, caught.paid), mentions: [sender[0]] }, { quoted: { key, message } }))
   // A number that answers somebody else's message isn't a move.
   const isForOthers = Boolean(context?.stanzaId) && !userIds(context.participant).some(id => userIds(sock.user.id, sock.user.lid).includes(id)), isPlain = !tooOld && !media && !isForOthers
-  // In a card fight there's only a minute for each number, while a /poke screen can wait.
-  const fights = isPlain && cards.isInput(chat, sender, text), isNumber = isPlain && mayPlay && !fights && closest.isGuess(chat, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
-  const isSum = isPlain && mayPlay && !fights && math.isGuess(chat, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
-  const isClue = isPlain && mayPlay && !fights && imposter.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
-  if (isClue || (isPlain && mayPlay && !fights && ttt.isMove(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid))))) {
+  const isNumber = isPlain && mayPlay && closest.isGuess(chat, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
+  const isSum = isPlain && mayPlay && math.isGuess(chat, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
+  const isClue = isPlain && mayPlay && imposter.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
+  if (isClue || (isPlain && mayPlay && ttt.isMove(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid))))) {
     wroteAt.set(chat, Date.now())
     const emoji = (isClue ? imposter.play : ttt.move).call(isClue ? imposter : ttt, chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))
     if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } }))
     return true
   }
   const asMove = withoutTag(text, userIds(sock.user.id, sock.user.lid))
-  const table = isPlain && mayPlay && !fights ? [roulette, crashes, sketch].find(game => game.isMove(chat, sender, asMove)) : null
+  const table = isPlain && mayPlay ? [roulette, crashes, sketch].find(game => game.isMove(chat, sender, asMove)) : null
   if (table) {
     wroteAt.set(chat, Date.now())
     const emoji = table.move(chat, sender, asMove)
@@ -980,7 +951,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     return true
   }
   // Someone who plays /closest means that one, even with a /poke screen open. Until they've answered.
-  const move = isPlain && mayPlay && !fights && !(isNumber && closest.race.isIn(chat, sender) && !closest.race.hasSaid(chat, sender)) && !(isSum && math.race.isIn(chat, sender)) ? poke.isInput(chat, sender, text) : null
+  const move = isPlain && mayPlay && !(isNumber && closest.race.isIn(chat, sender) && !closest.race.hasSaid(chat, sender)) && !(isSum && math.race.isIn(chat, sender)) ? poke.isInput(chat, sender, text) : null
   if (move) {
     // Playing isn't talking, so it doesn't count for /top.
     if (needsBreak(chat)) return true
@@ -999,7 +970,7 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     })
     return true
   }
-  if (!tooOld && !media && mayPlay && !fights && bomb.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))) {
+  if (!tooOld && !media && mayPlay && bomb.isInput(chat, sender, withoutTag(text, userIds(sock.user.id, sock.user.lid)))) {
     wroteAt.set(chat, Date.now())
     // Not awaited: looking twice at one answer shouldn't hold up anything else.
     Promise.resolve(bomb.play(chat, sender, cleanName(pushName), withoutTag(text, userIds(sock.user.id, sock.user.lid))))
@@ -1008,21 +979,9 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
   }
   if (!tooOld) {
     wroteAt.set(chat, Date.now())
-    cards.talked(chat)
-    // Everyone in the group can play this one, registered or not.
-    const plain = withoutTag(text, userIds(sock.user.id, sock.user.lid))
-    const guess = media || !cards.isOn(chat) ? null : claimOf(plain)
-    const line = guess !== null && (plain.startsWith('/') || cards.isUnnamed(chat)) ? () => claimCard({ cards, chat, sender, name: cleanName(pushName), guess })
-      : fights ? () => pickStat({ cards, chat, sender, text }) : null
-    if (line) {
-      if (!fights && claimLimit(`${chat} ${personOf(sender)}`) !== 'ok') return true
-      // A fight runs against the clock, so it has the queue of the other games like that.
-      inOrder(fights ? `bomb ${chat}` : chat, async () => { const says = line(); if (says) await tell(chat, { text: says }, { quoted: { key, message } }); stones.check(chat, sender, cleanName(pushName)) })
-      return true
-    }
   }
   activity.count(chat, sender, cleanName(pushName), sentAt)
-  if (mayPlay || cards.isOn(chat)) {
+  if (mayPlay) {
     mark(chat, sender, cleanName(pushName), 'messages')
     const hour = new Date(sentAt).getHours()
     if (hour >= 2 && hour < 5) mark(chat, sender, cleanName(pushName), 'night')
@@ -1154,7 +1113,6 @@ function receive(message) {
     isGroupOn: state.isGroupOn(key.remoteJid),
     isOpen: state.isOpen(key.remoteJid),
     isRegistered: state.isRegistered,
-    isCardOn: cards.isOn(key.remoteJid),
     isPlayer: ids => poke.isKnown(ids),
     isBotMessage: id => sent.has(id)
   })

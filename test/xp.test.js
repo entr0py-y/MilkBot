@@ -23,6 +23,8 @@ test('ranks start where they say, and only the last one has nothing above it', (
 test('what someone already did counts, biggest first', () => {
   const { total, parts } = xpOf({ counts: { messages: 100, commands: 5, stickers: 2, 'played:flag': 3, flagWins: 1, 'won:flag': 1 }, stones: 2, badges: 1, dex: 4 })
   assert.equal(total, 100 + 10 + 6 + 30 + 25 + 200 + 150 + 40)
+  // From when there was a card game. Nobody loses a rank they had.
+  assert.equal(xpOf({ counts: { claims: 4, cardWins: 2, cardTrades: 1 } }).total, 60 + 50 + 10)
   assert.deepEqual(parts.map(({ xp }) => xp), parts.map(({ xp }) => xp).sort((a, b) => b - a))
 })
 

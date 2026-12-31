@@ -30,7 +30,7 @@ export function createLoans({ coins, now = Date.now }) {
     of, limitOf,
     /** Lends someone coins, or says why not: { error: 'open' | 'today' | 'new' | 'limit' }. */
     take(chat, ids, amount) {
-      const today = dayOf(now()), { wait } = coins.handing(chat, ids, today), limit = limitOf(ids)
+      const today = dayOf(now()), { wait } = coins.handing(chat, ids), limit = limitOf(ids)
       if (of(ids)) return { error: 'open' }
       // Extra numbers would be free money. Their day starts now, also when they never used a coin before.
       if (wait) { coins.set(chat, ids, {}); return { error: 'new', wait } }

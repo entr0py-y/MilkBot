@@ -5,8 +5,6 @@ import { findPerson, openForEveryone, openStore } from './store.js'
 const START = 100
 /** How many games a day can pay someone coins. Any more are just for fun. */
 export const PAID_GAMES = 3
-/** What someone can hand to other people in a day, with /give and on the card market together. */
-export const GIVE_A_DAY = 500
 /** A new wallet can't hand out coins for this long, or extra numbers would be free money. */
 const NEW_MS = 24 * 60 * 60_000
 
@@ -89,17 +87,17 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
       save()
       return { paid: prize, full: last }
     },
-    /** What someone may still hand to others today, as { wait, left, owes }. `wait` is how long a new wallet has to, in milliseconds. With a loan open they can't, or the bank would find nothing. */
-    handing(group, ids, day) {
+    /** What keeps someone from handing coins to others, as { wait, owes }. `wait` is how long a new wallet has to, in milliseconds. With a loan open they can't, or the bank would find nothing. How much they hand over is up to them. */
+    handing(group, ids) {
       const wallet = find(group, ids)
-      return { wait: wallet ? Math.max(0, (wallet.since ?? 0) + NEW_MS - now()) : NEW_MS, left: GIVE_A_DAY - (wallet?.givenOn === day ? wallet.given ?? 0 : 0), owes: wallet?.loan?.owes ?? 0 }
+      return { wait: wallet ? Math.max(0, (wallet.since ?? 0) + NEW_MS - now()) : NEW_MS, owes: wallet?.loan?.owes ?? 0 }
     },
     /** Everyone with a loan. */
     owing: () => wallets.filter(({ loan }) => loan).map(({ ids, loan }) => ({ ids, loan })),
-    /** Hands coins from one person to another, and counts it for today. */
+    /** Hands coins from one person to another. */
     pass(group, from, to, amount, day) {
-      const giver = open(group, from), given = giver.givenOn === day ? giver.given ?? 0 : 0
-      Object.assign(giver, { coins: Math.max(0, giver.coins - amount), givenOn: day, given: given + amount })
+      const giver = open(group, from)
+      Object.assign(giver, { coins: Math.max(0, giver.coins - amount), givenOn: day })
       open(group, to).coins += amount
       save()
     },

@@ -33,7 +33,8 @@ const SOURCES = [
   { emoji: '🏆', label: 'games won', each: 25, count: ({ counts }) => sum(counts, [...Object.keys(WINS), 'duelsWon']) },
   { emoji: '🚩', label: 'flags named', each: 5, count: ({ counts }) => counts.flags ?? 0 },
   { emoji: '🎲', label: 'bets and robberies', each: 2, count: ({ counts }) => sum(counts, ['betsWon', 'betsLost', 'robberies', 'robFails']) },
-  { emoji: '🃏', label: 'heroes claimed', each: 15, count: ({ counts }) => counts.claims ?? 0 },
+  // The card game is gone, but nobody loses the rank they got with it.
+  { emoji: '🃏', label: 'old hero cards', each: 15, count: ({ counts }) => counts.claims ?? 0 },
   { emoji: '🔁', label: 'trades', each: 10, count: ({ counts }) => sum(counts, ['cardTrades', 'pokeTrades']) },
   { emoji: '🏅', label: 'gym badges', each: 150, count: ({ badges }) => badges },
   { emoji: '📕', label: 'pokemon caught', each: 10, count: ({ dex }) => dex },

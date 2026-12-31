@@ -31,7 +31,7 @@ test('game wins earn the new stones, also counted across games', () => {
 
 test('the newest 3 stones come first, with the day they were found', () => {
   const day = { value: '2026-12-01' }, stones = stonesOf(day)
-  stones.mark('g', A, 'Asha', 'claims')
+  stones.mark('g', A, 'Asha', 'diceTop')
   day.value = '2026-12-05'
   stones.mark('g', A, 'Asha', 'quotes', 5)
   day.value = '2026-12-09'
@@ -55,7 +55,7 @@ test('the profile card shows stamps under the list, and empty places without the
 function setup(more = () => {}) {
   const stones = stonesOf(), coins = createCoins(path.join(dir, `${Math.random()}-coins.json`))
   coins.add('g', A, 50), coins.add('g', B, 900), coins.add('other', D, 4000)
-  stones.mark('g', A, 'Asha', 'words', 2), stones.mark('g', B, 'Bo', 'words'), stones.mark('g', B, 'Bo', 'bombWins', 4), stones.mark('g', A, 'Asha', 'claims')
+  stones.mark('g', A, 'Asha', 'words', 2), stones.mark('g', B, 'Bo', 'words'), stones.mark('g', B, 'Bo', 'bombWins', 4), stones.mark('g', A, 'Asha', 'diceTop')
   // Someone who was never in this group.
   stones.mark('other', D, 'Dev', 'words', 5), stones.mark('other', D, 'Dev', 'messages', 120), stones.mark('g', A, 'Asha', 'messages', 30)
   more(stones)

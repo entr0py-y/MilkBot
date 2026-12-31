@@ -6,7 +6,7 @@ import { readCommand } from '../src/commands.js'
 import { renderRulesCard } from '../src/rulecard.js'
 import { help, isGamePage } from '../src/voice.js'
 
-const GAMES = ['hangman', 'flag', 'pokeguess', 'zoom', 'closest', 'math', 'scramble', 'wyr', 'bet', 'dice', 'rob', 'daily', 'bomb', 'imposter', 'ttt', 'roulette', 'crash', 'taboo', 'bounty', 'draw', 'survive', 'card', 'poke', 'loan']
+const GAMES = ['hangman', 'flag', 'pokeguess', 'zoom', 'closest', 'math', 'scramble', 'wyr', 'bet', 'dice', 'rob', 'daily', 'bomb', 'imposter', 'ttt', 'roulette', 'crash', 'taboo', 'bounty', 'draw', 'survive', 'poke', 'loan']
 
 test('every game has a rules picture, taller when there is more to read', async () => {
   const sizes = {}
@@ -15,7 +15,7 @@ test('every game has a rules picture, taller when there is more to read', async 
     assert.deepEqual([format, width], ['jpeg', 1080], game)
     sizes[game] = height
   }
-  assert.ok(sizes.card > sizes.hangman && sizes.hangman > 600)
+  assert.ok(sizes.poke > sizes.hangman && sizes.hangman > 600)
   // The sticker in the corner is a drawn emoji, and without one the card is still whole.
   const load = async list => new Map(list.map(letter => [letter, '<circle cx="18" cy="18" r="18" fill="#f00"/>']))
   const [withSticker, without] = await Promise.all([renderRulesCard(help(false, 'dice'), { load }), renderRulesCard(help(false, 'dice'), { load: async () => { throw new Error('offline') } })])

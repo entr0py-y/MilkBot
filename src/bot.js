@@ -36,7 +36,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, scramble = null, photos = createPhotos(), poke = null, cards = null, portrait = async () => null, stones = null, dice = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, usage = null, reminders = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, scramble = null, photos = createPhotos(), poke = null, stones = null, dice = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, usage = null, reminders = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -203,7 +203,6 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       if (hangman.isSpoiled(chatId, reply)) return LINES.hangNoHelp
       if (pokeGuess?.isSpoiled(chatId, reply) || pokeZoom?.isSpoiled(chatId, reply) || closest?.isSpoiled(chatId, reply) || math?.isSpoiled(chatId, reply) || scramble?.isSpoiled(chatId, reply) || sketch?.isSpoiled(chatId, reply) || (flags.race?.isOn(chatId) && flags.isSpoiled(chatId, reply))) return LINES.raceNoHelp
       if (flags.isSpoiled(chatId, reply)) return `${reply}\n\n${LINES.flagTold(flags.giveUp(chatId))}`
-      if (cards?.isSpoiled(chatId, reply)) return LINES.cardNoHelp
       // With every part that can be in there. What it remembers about people is no secret, only how it's introduced.
       if (!givesAway(reply, prompt, systemPrompt(language, { weeb: true, moods: true, isGroup: Boolean(chat?.isGroup), notes: ['...'] }))) return reply
       gemini.forget(chatId, { keepNotes: true })
@@ -277,7 +276,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker, changeSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker, changeSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
@@ -323,8 +322,6 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
     if (flags.isOn(chatId) && asksForAnswer(prompt)) return send({ text: LINES.flagTold(flags.giveUp(chatId)) })
     if (hangman.board(chatId) && (asksForAnswer(prompt) || /\b(?:hangman|solve|(?:what|which|whats|tell|give|konsa|kaunsa|kya)\b.*\b(?:word|letter|hint|shabd))\b/i.test(prompt))) return send({ text: LINES.hangNoHelp })
 
-    // Otherwise the AI could look at the card and win it for them.
-    if (cards?.isUnnamed(chatId) && request.quotedKey?.fromMe && attachments.some(({ kind }) => kind === 'image') && /\b(?:who|whos|name|naam|kaun|kon|kiska|which|identify|character|hero|answer|tell|hint)\b/i.test(prompt.replace(/['’]/g, ''))) return send({ text: LINES.cardNoHelp })
 
     // Plain sticker requests never touch the AI: it's faster, free, and the picture stays on this device.
     const plain = readStickerRequest(prompt)

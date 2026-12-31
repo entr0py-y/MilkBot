@@ -4,7 +4,6 @@ import { config } from './config.js'
 import { labelSticker } from './label.js'
 import { renderProfileCard } from './profile.js'
 import { bombCommands } from './bomb.js'
-import { cardCommands } from './cardgame.js'
 import { loreCommands } from './lore.js'
 import { funCommands, oneOf, pickRandom, tag } from './fun.js'
 import { MAX_MINUTES } from './photos.js'
@@ -36,7 +35,7 @@ import { LINES } from './voice.js'
 const ALIASES = {
   s: 'sticker', p: 'profile', d: 'download', m: 'song', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
   invert: 'invert', reverse: 'reverse', dead: 'dead', toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
-  wyr: 'wyr', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', loan: 'loan', loans: 'loan', borrow: 'loan', duel: 'duel', match: 'match', matches: 'match', matchbet: 'match', matchbets: 'match', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', scramble: 'scramble', unscramble: 'scramble', jumble: 'scramble', cancel: 'cancel', bomb: 'bomb', fuse: 'bomb', imposter: 'imposter', impostor: 'imposter', undercover: 'imposter', ttt: 'ttt', tictactoe: 'ttt', xo: 'ttt', roulette: 'roulette', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', crash: 'crash', taboo: 'taboo', banword: 'taboo', bannedword: 'taboo', bounty: 'bounty', bounties: 'bounty', draw: 'draw', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survive: 'survive', survival: 'survive', disaster: 'survive', rules: 'rules', rule: 'rules', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', card: 'cards', cards: 'cards', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', remind: 'remind', reminder: 'remind', reminders: 'remind', remindme: 'remind', translate: 'translate', tr: 'translate', weather: 'weather', mausam: 'weather', ask: 'ask', ping: 'info', info: 'info', groups: 'groups', group: 'groups', mod: 'mod', portal: 'mod', help: 'help',
+  wyr: 'wyr', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', loan: 'loan', loans: 'loan', borrow: 'loan', duel: 'duel', match: 'match', matches: 'match', matchbet: 'match', matchbets: 'match', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', scramble: 'scramble', unscramble: 'scramble', jumble: 'scramble', cancel: 'cancel', bomb: 'bomb', fuse: 'bomb', imposter: 'imposter', impostor: 'imposter', undercover: 'imposter', ttt: 'ttt', tictactoe: 'ttt', xo: 'ttt', roulette: 'roulette', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', crash: 'crash', taboo: 'taboo', banword: 'taboo', bannedword: 'taboo', bounty: 'bounty', bounties: 'bounty', draw: 'draw', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survive: 'survive', survival: 'survive', disaster: 'survive', rules: 'rules', rule: 'rules', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', remind: 'remind', reminder: 'remind', reminders: 'remind', remindme: 'remind', translate: 'translate', tr: 'translate', weather: 'weather', mausam: 'weather', ask: 'ask', ping: 'info', info: 'info', groups: 'groups', group: 'groups', mod: 'mod', portal: 'mod', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
 }
 /** Commands a group's admins may use even when the owner never registered them. */
@@ -52,7 +51,7 @@ const LEADERBOARDS = Object.fromEntries(Object.entries({
   bets: 'bets bet betting better betters gamblers gambler gambling betwins', wins: 'wins win games game all', top: 'messages message yap yappers yapper chat talk',
   'game:flag': 'flag flags flagrace', 'game:whosthat': 'pokeguess whosthat wtp', 'game:zoom': 'zoom', 'game:closest': 'closest nearest',
   'game:math': 'math maths', 'game:scramble': 'scramble unscramble jumble', 'game:hangman': 'hangman hm', 
-  'game:bomb': 'bomb fuse', 'game:imposter': 'imposter impostor undercover', 'game:ttt': 'ttt tictactoe xo', 'game:roulette': 'roulette russian russianroulette rr', 'game:crash': 'crash', 'game:draw': 'draw sketch skribbl scribble pictionary', 'game:survive': 'survive survival disaster', 'game:cards': 'cards card battle battles', 'game:poke': 'poke pokemon'
+  'game:bomb': 'bomb fuse', 'game:imposter': 'imposter impostor undercover', 'game:ttt': 'ttt tictactoe xo', 'game:roulette': 'roulette russian russianroulette rr', 'game:crash': 'crash', 'game:draw': 'draw sketch skribbl scribble pictionary', 'game:survive': 'survive survival disaster', 'game:poke': 'poke pokemon'
 }).flatMap(([board, words]) => words.split(' ').map(word => [word, board])))
 export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify', 'score', 'match', 'catchup', 'ask', 'weather'])
 const MAX_DELETE = 20
@@ -74,8 +73,6 @@ const LINK = /https?:\/\/[^\s<>"]+/i
 export function readCommand(prompt) {
   // "/set language hinglish" is what people type before they read the help.
   const [, word, args = ''] = prompt.replace(/^\/set\s+lang(?:uage)?\b/i, '/language').match(/^\/([a-z0-9]+)(?:\s+(.*))?$/is) ?? []
-  // Decks and packs are part of the card game.
-  if (/^(?:deck|pack)$/i.test(word ?? '')) return { name: 'cards', word: word.toLowerCase(), args: `${word.toLowerCase()} ${args}`.trim() }
   // "/pdf3" is about the last 3 minutes.
   const [, minutes] = /^pdf(\d{1,3})(?:m|mins?)?$/i.exec(word ?? '') ?? []
   if (minutes) return { name: 'pdf', word: 'pdf', args: `${minutes} min ${args}`.trim() }
@@ -98,7 +95,7 @@ export function readNumber(text) {
 }
 
 /** Everything after a slash that means something somewhere, also what other parts of the bot answer or only the owner may use. */
-const KNOWN = [...Object.keys(ALIASES), 'deck', 'pack', 'claim', 'register', 'unregister']
+const KNOWN = [...Object.keys(ALIASES), 'register', 'unregister']
 /** What people put behind a joke. That's no command. */
 const TONES = new Set('j hj srs gen lh nm neu pos neg jk'.split(' '))
 
@@ -148,7 +145,7 @@ function readPick(args) {
 }
 
 /** Runs a slash command. None of these use the AI. */
-export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, cards, portrait, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, translate, askAbout, reminders = null, weather = weatherIn, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, changeSticker, presentable = text => text }) {
+export async function runCommand({ command: { name, word = name, args }, request, chatId, send, chat, load, findVisual, makeSticker, sendPost, sendPoll, search, fetchSound, fetchTrack = downloadTrack, fetchPost, mode, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, stones, dice, lottery, duels, matchBets, imposter, ttt, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote, readText, transcribe, summarize, speak, roast, catchUp, translate, askAbout, reminders = null, weather = weatherIn, scores = footballScores, upload = copify, fetchReaction = fetchAnimeGif, postSticker, changeSticker, presentable = text => text }) {
   const { attachments, quotedText, isOwner, sender, quotedKey, quotedAuthor = [], targets = [], allowed = true } = request
   // Someone who may not use the bot gets no answer at all, unless they turn out to be an admin here.
   if (!allowed && !(await chat.group()).isAdmin(sender)) return
@@ -194,7 +191,6 @@ export async function runCommand({ command: { name, word = name, args }, request
     ...remindCommands({ request, args, word, chatId, say, send, chat, reminders }),
     ...marryCommands({ request, args, chatId, send, say, chat, activity, coins, people }),
     ...shopCommands({ request, args, chatId, send, say, coins, people, judgeQuote }),
-    ...cardCommands({ request, args, chatId, send, say, chat, cards, coins, portrait }),
     ...pokeCommands({ request, args, chatId, send, say, chat, poke }),
     remove: () => moderate({ sparesAdmins: true }, async (member, who, ids) => {
       if (await chat.changeMember(member, 'remove') !== '200') return LINES.refused(who)
@@ -630,13 +626,13 @@ export async function runCommand({ command: { name, word = name, args }, request
       const photoOf = id => chat.photoOf?.(id, { isBig: true }).catch(() => null) ?? null
       const name = activity.nameOf?.(chatId, whoIds) || (sender.includes(targetId) && request.name) || people.nameOf(whoIds)
       const balance = coins.balance(chatId, whoIds), { rank, people: players } = coins.standing(whoIds)
-      const heroes = cards?.everywhere(whoIds).length ?? 0, all = stones?.of(whoIds) ?? [], earned = all.filter(({ has }) => has).length
+      const all = stones?.of(whoIds) ?? [], earned = all.filter(({ has }) => has).length
       const messages = activity.everywhere?.(whoIds) ?? 0, spouse = chat.isGroup ? people.spouseOf(chatId, whoIds, members) : null
       const [avatar, theirs] = await Promise.all([photoOf(targetId), spouse && photoOf(spouse.ids[0])])
       const xp = stones?.everyone ? standingOf({ stones, poke }, whoIds) : null
       const image = await renderProfileCard({
-        name, line: LINES.profileLine({ messages, coins: balance, rank, people: players, cards: heroes, stones: earned }), coins: balance, coinRank: rank,
-        cards: heroes, stones: earned, totalStones: all.length || undefined, messages, caught: poke?.progress(whoIds).dex ?? 0, stamps: stones?.recent?.(whoIds, 3) ?? null, avatar,
+        name, line: LINES.profileLine({ messages, coins: balance, rank, people: players, stones: earned }), coins: balance, coinRank: rank,
+        stones: earned, totalStones: all.length || undefined, messages, caught: poke?.progress(whoIds).dex ?? 0, stamps: stones?.recent?.(whoIds, 3) ?? null, avatar,
         xp: xp && { total: xp.total, rank: xp.rank.name, emoji: xp.rank.emoji },
         spouse: spouse && { name: (idsOf(spouse.ids[0]) && activity.nameOf?.(chatId, spouse.ids)) || spouse.name || 'someone', avatar: theirs }, ...people.lookOf(whoIds)
       })
@@ -679,7 +675,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     /** The whole bot in numbers. Anyone may see it, so there are no names of people or groups in it. */
     async globalstat() {
       if (!usage) return say(LINES.failed)
-      const played = stones?.totals() ?? { claims: 0, active: [] }, money = coins.totals()
+      const played = stones?.totals() ?? { active: [] }, money = coins.totals()
       const all = usage.totals([...played.active, ...money.active, ...poke?.players() ?? []])
       const rows = LINES.globalRows({ ...all, ...played, coins: money.coins, groups: state.groups?.().length ?? 0 })
       await send(await pictured({ text: LINES.globalStat(rows, all) }, chat.draw, { kind: 'sheet', ids: [chat.me?.[0]], names: [chat.botName ?? 'me'], title: 'global stats', rows: rows.slice(0, 6) }))
@@ -688,7 +684,7 @@ export async function runCommand({ command: { name, word = name, args }, request
     backup: () => forOwner(() => chat.sendBackup()),
     /** A link into the mod page that nobody else can use up. */
     mod: () => forOwner(() => { const link = chat.modLink?.(); return say(link ? LINES.portalLink(link) : LINES.portalOff) }),
-    groups: () => forOwner(() => runGroups({ args, raw: request.raw, state, cards, activity, chat, say })),
+    groups: () => forOwner(() => runGroups({ args, raw: request.raw, state, activity, chat, say })),
     health: () => forOwner(async () => {
       await say(LINES.healthWait)
       await say(await chat.health())

@@ -55,21 +55,18 @@ test('/bounty adds up, and lists who is wanted', async () => {
   assert.deepEqual([has(A), has(B), has(C), bounties.total('g', B), bounties.total('other', B)], [400, 440, 450, 150, 0])
 })
 
-test('/bounty has the limits of /give, or it would be a way around them', async () => {
+test('/bounty takes as much as someone has, but not from a new wallet, like /give', async () => {
   const { on, run, coins, has } = setup()
-  assert.equal(await on(B, 450, A), LINES.givePoor(400, 100))
-  await on(B, 300, A)
-  await run('give', '@c 50', { targets: C })
+  assert.equal(await on(B, 501, A), LINES.betTooMuch(500))
+  await on(B, 500, A)
+  assert.equal(has(A), 0)
   coins.add('g', A, 1000)
-  assert.equal(await on(B, 200, A), LINES.giveMax(500, 150))
-  assert.equal(await run('give', '@c 200', { targets: C }), LINES.giveMax(500, 150))
-  await on(B, 150, A)
-  assert.equal(await on(B, 20, A), LINES.giveMax(500, 0))
-  assert.equal(has(A), 1000)
-  // A wallet from today can't put its free coins on anyone.
-  const fresh = ['new@lid']
-  coins.add('g', fresh, 300)
-  assert.ok(coins.handing('g', fresh, 'x').wait > 0)
+  await on(B, 700, A)
+  assert.equal(await run('give', '@c 300', { targets: C }), LINES.gave('@c', 300))
+  assert.deepEqual([has(A), has(C)], [0, 800])
+  // Extra numbers would be free money.
+  const fresh = coins.handing('g', ['new@lid'])
+  assert.deepEqual([fresh.wait, fresh.owes], [DAY, 0])
 })
 
 test('whoever beats them collects, winners share, and the bot gets nothing', async () => {

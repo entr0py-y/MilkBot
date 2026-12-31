@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import sharp from 'sharp'
-import { createCards } from '../src/cards.js'
 import { createCoins } from '../src/coins.js'
 import { readCommand } from '../src/commands.js'
 import { funCommands } from '../src/fun.js'
@@ -28,24 +27,31 @@ test('every stone has its own name and a goal somebody can reach', () => {
   assert.equal(new Set(STONES.map(({ name }) => name)).size, STONES.length)
   assert.equal(new Set(STONES.map(({ needs, goal }) => `${needs} ${goal}`)).size, STONES.length)
   for (const { name, how, colour, goal, kind } of STONES) assert.ok(/^[A-Z][A-Za-z ]+$/.test(name) && how && kind && goal > 0 && /^#[0-9a-f]{6}$/.test(colour) && !/achievement/i.test(how), name)
-  assert.deepEqual(['prism', 'Prism Stone', 'first light', 'nope', ''].map(text => findStone(text)?.name), ['Prism', 'Prism', 'First Light', undefined, undefined])
+  assert.deepEqual(['copper', 'Copper Stone', 'snake eyes', 'nope', ''].map(text => findStone(text)?.name), ['Copper', 'Copper', 'Snake Eyes', undefined, undefined])
 })
 test('stones are given once, all at once when several are due, and never taken back', () => {
   const { stones, make, now, told } = setup()
-  assert.deepEqual(stones.mark('g', A, 'Asha', 'claims').map(({ name }) => name), ['First Light'])
-  assert.deepEqual(stones.mark('g', A, 'Asha', 'claims'), [])
-  Object.assign(now, { heroes: 26, fives: 1, coins: 600 })
+  assert.deepEqual(stones.mark('g', A, 'Asha', 'diceTop').map(({ name }) => name), ['Snake Eyes'])
+  assert.deepEqual(stones.mark('g', A, 'Asha', 'diceTop'), [])
+  Object.assign(now, { dex: 41, badges: 2, coins: 600 })
   stones.check('g', ['91@s.whatsapp.net'], 'Asha')
-  assert.deepEqual(told, [['Asha', 'First Light'], ['Asha', 'Quintet', 'Vault', 'Sunfire', 'Copper']])
+  assert.deepEqual(told, [['Asha', 'Snake Eyes'], ['Asha', 'Copper', 'Pathfinder', 'Wildheart', 'Menagerie']])
   // Spending the coins and a restart change nothing.
   now.coins = 3
   const next = make()
   assert.deepEqual(next.check('g', A, 'Asha'), [])
   const all = next.of(A), one = name => all.find(stone => stone.name === name)
-  assert.deepEqual([one('Copper').has, one('Pantheon').has, one('Pantheon').at, one('Genesis').at, one('Genesis').goal], [true, false, 26, 5, STONES.length - 1])
-  assert.deepEqual([next.owners('Vault', [A, B]), next.owners('Myth', [A, B]), next.ranking([A, B])], [['Asha'], [], [{ name: 'Asha', ids: A, count: 5 }]])
+  assert.deepEqual([one('Copper').has, one('Summit').has, one('Summit').at, one('Genesis').at, one('Genesis').goal], [true, false, 2, 5, STONES.length - 1])
+  assert.deepEqual([next.owners('Menagerie', [A, B]), next.owners('Myth', [A, B]), next.ranking([A, B])], [['Asha'], [], [{ name: 'Asha', ids: A, count: 5 }]])
   // Another group only hears about its own people.
-  assert.deepEqual([next.owners('Vault', [B]), next.ranking([B])], [[], []])
+  assert.deepEqual([next.owners('Menagerie', [B]), next.ranking([B])], [[], []])
+})
+test('stones of the card game are gone, and the last one can still be reached', () => {
+  const file = path.join(dir, 'cards-before.json')
+  writeFileSync(file, JSON.stringify({ everyone: [{ ids: A, name: 'Asha', counts: { claims: 9, cardWins: 3 }, have: { Copper: '2026-12-19', 'First Light': '2026-12-20', Vault: '2026-12-21', Prism: '2026-12-22' } }] }))
+  const stones = createStones({ store: openStore(file) })
+  assert.deepEqual([stones.of(A).filter(({ has }) => has).length, stones.recent(A).map(({ name }) => name), stones.ranking([A])[0].count], [1, ['Copper'], 1])
+  assert.ok(!STONES.some(({ how }) => /hero|card/.test(how)))
 })
 test('stones from before, one list per group, become one', () => {
   const file = path.join(dir, 'old.json')
@@ -72,22 +78,6 @@ test('messages are counted without writing every time, and the last stone needs 
 })
 test('the games count what they should', async () => {
   const marks = [], mark = (chat, ids, name, what) => marks.push(`${name} ${what}`), clock = { time: 1e9 }, coins = createCoins(path.join(dir, 'c.json'))
-  const cards = createCards({ store: openStore(path.join(dir, 'cards.json')), coins, now: () => clock.time, mark, later: () => ({}) })
-  const show = n => { clock.time += 16 * 60_000; cards.spawn('g'); cards.force('g', n); clock.time += 21_000 }
-  cards.turnOn('g')
-  cards.spawn('g')
-  cards.force('g', 255)
-  clock.time += 5000
-  cards.claim('g', A, 'Asha', 'batman')
-  assert.deepEqual(marks.splice(0), ['Asha claims', 'Asha quick', 'Asha clean'])
-  show(141)
-  cards.claim('g', B, 'Bo', 'thor')
-  cards.claim('g', B, 'Bo', 'hulk')
-  assert.deepEqual(marks.splice(0), ['Bo claims'])
-  cards.offer('g', A, B, 255, 141)
-  cards.settle('g', B, true)
-  assert.deepEqual(marks.splice(0).sort(), ['Asha cardTrades', 'Bo cardTrades'])
-
   const hangman = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') })
   hangman.start('g', A)
   playGuess({ hangman, coins, chatId: 'g', sender: A, name: 'Asha', text: 'p', mark })
@@ -111,7 +101,7 @@ test('the games count what they should', async () => {
 })
 test('/stones shows them as a picture, as a list, one by one and ranked', async () => {
   const { stones, now } = setup(), sent = []
-  now.heroes = 7
+  now.dex = 12
   const run = async (args = '', over = {}) => {
     sent.length = 0
     const send = async content => { sent.push(content) }
@@ -123,14 +113,14 @@ test('/stones shows them as a picture, as a list, one by one and ranked', async 
   assert.ok(caption.includes(`ASHA'S STONES* (1 of ${STONES.length})`))
   assert.deepEqual([(await sharp(image).metadata()).format, (await sharp(image).metadata()).width > 1200], ['jpeg', true])
   const list = await run('list')
-  assert.match(list, /\*HEROES\*[\s\S]*💎 \*Quintet\* own 5 different heroes\n▫️ \*Vault\* own 25 different heroes \(7\/25\)/)
-  assert.match(await run('vault stone'), /Vault Stone\*\nown 25 different heroes\nyou're at 7 of 25\nnobody here/)
-  assert.match(await run('quintet'), /you have it\nin here: Asha/)
+  assert.match(list, /\*JOURNEY\*[\s\S]*💎 \*Wildheart\* catch 10 different ones in \/poke\n▫️ \*Menagerie\* catch 40 different ones in \/poke \(12\/40\)/)
+  assert.match(await run('menagerie stone'), /Menagerie Stone\*\ncatch 40 different ones in \/poke\nyou're at 12 of 40\nnobody here/)
+  assert.match(await run('wildheart'), /you have it\nin here: Asha/)
   assert.equal(await run('banana'), LINES.stoneWho)
   assert.match(await run('top'), /1\. Asha: \*1\*/)
   assert.match((await run('', { targets: B })).caption, /BO'S STONES/)
   assert.ok(await stonePicture(stones.of(B)))
-  assert.deepEqual([readCommand('/stones').name, readCommand('/stone prism').args], ['stones', 'prism'])
-  assert.match(LINES.stoneNew('Asha', [STONES[5]]), /\*Asha\* found the \*Prism Stone\*\nget a 6 star hero/)
-  assert.match(LINES.stoneNew('Asha', STONES.slice(0, 2)), /found 2 stones\n\*First Light Stone\*, claim/)
+  assert.deepEqual([readCommand('/stones').name, readCommand('/stone copper').args], ['stones', 'copper'])
+  assert.match(LINES.stoneNew('Asha', [STONES[0]]), /\*Asha\* found the \*Copper Stone\*\nhave 500 coins/)
+  assert.match(LINES.stoneNew('Asha', STONES.slice(0, 2)), /found 2 stones\n\*Copper Stone\*, have/)
 })

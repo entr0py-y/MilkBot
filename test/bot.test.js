@@ -233,16 +233,19 @@ test('a group keeps its language, and old groups default to english', async () =
   assert.equal(state.languageOf('3@g.us'), 'english')
 })
 test('every game has a page with its rules', () => {
-  for (const game of ['hangman', 'hm', 'flag', 'pokeguess', 'whosthat', 'zoom', 'closest', 'math', 'scramble', 'jumble', 'bomb', 'fuse', 'wyr', 'imposter', 'undercover', 'ttt', 'xo', 'roulette', 'rr', 'crash', 'taboo', 'bounty', 'draw', 'survive', 'card', 'claim', 'poke', 'bet', 'rob', 'daily', 'loan', 'borrow']) {
+  for (const game of ['hangman', 'hm', 'flag', 'pokeguess', 'whosthat', 'zoom', 'closest', 'math', 'scramble', 'jumble', 'bomb', 'fuse', 'wyr', 'imposter', 'undercover', 'ttt', 'xo', 'roulette', 'rr', 'crash', 'taboo', 'bounty', 'draw', 'survive', 'poke', 'bet', 'rob', 'daily', 'loan', 'borrow']) {
     const page = help(false, `/${game}`)
     assert.ok(isHelpTopic(game) && page.startsWith('*') && !page.startsWith('*📖') && !page.startsWith('*🎮 GAMES'), game)
     // The ones written here fit on a phone without wrapping.
-    if (!['bomb', 'fuse', 'card', 'claim', 'poke'].includes(game)) for (const line of page.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
+    if (!['bomb', 'fuse', 'poke'].includes(game)) for (const line of page.split('\n')) assert.ok(line.replace(/[`*]/g, '').length <= 48, line)
   }
   assert.match(help(false, 'zoom'), /10 pokemon[\s\S]*zooms out/)
   assert.match(help(false, 'games'), /\*🎮 GAMES\*/)
   assert.match(help(false, 'coins'), /COINS & LEADERBOARDS[\s\S]*\/dice/)
-  assert.match(help(false, 'cards'), /HERO CARDS & STONES/)
+  assert.match(help(false, 'stones'), /\*💎 STONES\*/)
+  // The card game is gone, and nothing leads there any more.
+  for (const word of ['card', 'deck', 'pack', 'claim']) assert.equal(readCommand(`/${word}`), null, word)
+  assert.doesNotMatch(help(true, 'all'), /\/(?:card|deck|pack|claim)\b/)
   assert.equal(isHelpTopic('constructor'), false)
 })
 test('/help is answered in any chat', async () => {

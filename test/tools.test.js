@@ -284,7 +284,6 @@ test('/tldr, /steal, /snipe, /welcome, and /profile work end-to-end', async () =
       activity: { nameOf: () => 'Zafkiel', ranking: () => [{ ids: ['b@lid'], count: 42 }], everywhere: () => 42 },
       people: createPeople({ store: { data: {}, save() {} } }),
       coins: { balance: (_c, ids) => ids.includes('b@lid') ? 550 : 100, standing: () => ({ rank: 1, people: 2 }) },
-      cards: { everywhere: () => [{ n: 1 }, { n: 2 }, { n: 3 }], isUnnamed: () => false, isSpoiled: () => false },
       stones: { of: () => [{ has: true }, { has: true }, { has: false }], pageOf: ids => `page-of-${ids[0]}` },
       poke: { progress: () => ({ badges: 1, dex: 12 }) },
       pageLink: code => `https://milk.example/p/${code}`
@@ -801,10 +800,10 @@ test('/closest plays from the lobby to the coins, and nobody can change their nu
 test('/groups: the owner sees and changes every group from the private chat', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'wa-gr-'))
   try {
-    const file = path.join(dir, 'state.json'), state = createState(file), sent = [], left = [], forgot = [], on = new Set()
-    const cards = { isOn: jid => on.has(jid), turnOn: jid => on.add(jid), turnOff: jid => on.delete(jid) }, activity = { ranking: () => [{ count: 30 }, { count: 12 }] }
+    const file = path.join(dir, 'state.json'), state = createState(file), sent = [], left = [], forgot = []
+    const activity = { ranking: () => [{ count: 30 }, { count: 12 }] }
     const chat = { isGroup: false, leaveBehind: jid => left.push(jid), forgetTalk: jid => forgot.push(jid), lookAt: async jid => { if (jid === '2@g.us') throw new Error('forbidden'); return { name: 'New name', people: [['a'], ['b']], botIsAdmin: true, game: 'flag' } } }
-    const run = async (prompt, over = {}) => { sent.length = 0; await runCommand({ command: readCommand(prompt.replace(/\s+/g, ' ')), request: { sender: ['o@lid'], isOwner: true, attachments: [], quotedText: '', raw: prompt, ...over }, chatId: 'o@lid', send: async ({ text }) => { sent.push(text) }, chat: { ...chat, ...over.chat }, state, cards, activity }); return sent.join('\n') }
+    const run = async (prompt, over = {}) => { sent.length = 0; await runCommand({ command: readCommand(prompt.replace(/\s+/g, ' ')), request: { sender: ['o@lid'], isOwner: true, attachments: [], quotedText: '', raw: prompt, ...over }, chatId: 'o@lid', send: async ({ text }) => { sent.push(text) }, chat: { ...chat, ...over.chat }, state, activity }); return sent.join('\n') }
     assert.equal(await run('/groups'), LINES.groupsNone)
     state.addGroup('1@g.us', 'One'); state.addGroup('2@g.us', 'Two', 'hinglish')
     assert.match(await run('/groups'), /ON IN 2 GROUPS\*\n\n\*g1\* One\n> english, ai on, registered only\n\*g2\* Two\n> hinglish/)
@@ -815,8 +814,8 @@ test('/groups: the owner sees and changes every group from the private chat', as
     assert.equal(state.groups()[0].name, 'New name')
     assert.match(await run('/group 2'), /\*g2\* Two\ncouldn't look inside/)
 
-    assert.equal(await run('/group g2 weebmode=on ai off, english cards on'), '*g2* Two\nweeb: *on*\nai: *off*\nlanguage: *english*\ncards: *on*')
-    assert.deepEqual([state.isWeeb('2@g.us'), state.isAiOn('2@g.us'), state.languageOf('2@g.us'), on.has('2@g.us'), forgot], [true, false, 'english', true, ['2@g.us']])
+    assert.equal(await run('/group g2 weebmode=on ai off, english'), '*g2* Two\nweeb: *on*\nai: *off*\nlanguage: *english*')
+    assert.deepEqual([state.isWeeb('2@g.us'), state.isAiOn('2@g.us'), state.languageOf('2@g.us'), forgot], [true, false, 'english', ['2@g.us']])
     assert.deepEqual([state.isWeeb('1@g.us'), state.isAiOn('1@g.us')], [false, true])
     await run('/group G1 everyone on newyear off')
     assert.deepEqual([state.isOpen('1@g.us'), state.recapOf('1@g.us').off], [true, true])
@@ -910,11 +909,11 @@ test('/closest: the bot keeps the answer to itself, also a nearly right one, and
 test('/profile draws every kind of name and number without any text left for the image library', async () => {
   const blank = await renderProfileCard({ name: '' })
   for (const name of ['Asha', 'आशा कुमारी', '🔥🔥', '李雷', 'Samantha Jaykumar (work phone)', '(((', 'W'.repeat(60), '𝓢𝓪𝓶', 'a & <b>']) {
-    const { width, height } = await sharp(await renderProfileCard({ name, line: 'x', coins: 1e9, coinRank: 120, cards: 731, stones: 36, messages: 99999, caught: 386, avatar: Buffer.from('no picture'), spouse: { name, avatar: null }, cloth: 'midnight', tape: 'gone', beads: 'WWWWWWWW' })).metadata()
+    const { width, height } = await sharp(await renderProfileCard({ name, line: 'x', coins: 1e9, coinRank: 120, stones: 36, messages: 99999, caught: 386, avatar: Buffer.from('no picture'), spouse: { name, avatar: null }, cloth: 'midnight', tape: 'gone', beads: 'WWWWWWWW' })).metadata()
     assert.deepEqual([width, height], [1080, 1920], name)
   }
   assert.ok(blank.length > 10_000)
-  const numbers = { messages: 50, coins: 100, rank: 2, people: 5, cards: 0, stones: 0 }, lines = [{}, { rank: 1 }, { rank: 5 }, { messages: 0 }, { messages: 5 }, { messages: 900 }, { coins: 3 }, { stones: 30 }, { cards: 40 }].map(change => LINES.profileLine({ ...numbers, ...change }))
+  const numbers = { messages: 50, coins: 100, rank: 2, people: 5, stones: 0 }, lines = [{}, { rank: 1 }, { rank: 5 }, { messages: 0 }, { messages: 5 }, { messages: 900 }, { coins: 3 }, { stones: 30 }].map(change => LINES.profileLine({ ...numbers, ...change }))
   assert.equal(new Set(lines).size, lines.length)
   // Alone in a group, being the richest and the poorest means nothing.
   assert.equal(LINES.profileLine({ ...numbers, rank: 1, people: 1 }), lines[0])
@@ -1146,7 +1145,7 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
     await command().stats()
     assert.equal(sent.at(-1), LINES.sheetEmpty('Asha'))
     await command('@b 1', ['b@lid']).give()
-    assert.equal(sent.at(-1), LINES.givePoor(0, 100))
+    assert.equal(sent.at(-1), LINES.giveNew('1d 0h'))
     coins.add('g', ['a@lid'], 900)
     time += 23 * 3_600_000
     await command('@b 300', ['b@lid']).give()
@@ -1154,8 +1153,14 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
     time += 3_600_000
     await command('@b 300', ['b@lid']).give()
     assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [700, 400])
-    await command('@b 201', ['b@lid']).give()
-    assert.equal(sent.at(-1), LINES.giveMax(500, 200))
+    // No limit a day, only what they have. All of it is fine too.
+    await command('@b 701', ['b@lid']).give()
+    assert.equal(sent.at(-1), LINES.betTooMuch(700))
+    coins.add('g', ['a@lid'], 5_000_000)
+    await command('@b 5000000', ['b@lid']).give()
+    await command('@b 700', ['b@lid']).give()
+    assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [0, 5_001_100])
+    coins.add('g', ['a@lid'], 700)
     await command('@a 5', ['a@lid']).give()
     assert.equal(sent.at(-1), LINES.giveSelf)
     await command('50 up').bet()
@@ -1212,7 +1217,7 @@ test('/help lists the categories, finds commands, and has room for the rest', ()
   const menu = help(false, '')
   assert.doesNotMatch(menu, /most used/)
   const listed = [...menu.matchAll(/^(?!>)(\S+) `\/help (\w+)`/gmu)]
-  assert.deepEqual(listed.map(([, , page]) => page), ['tools', 'media', 'fun', 'games', 'coins', 'cards', 'poke', 'admin', 'more'])
+  assert.deepEqual(listed.map(([, , page]) => page), ['tools', 'media', 'fun', 'games', 'coins', 'stones', 'poke', 'admin', 'more'])
   for (const [, emoji, page] of listed) assert.ok(help(false, page).startsWith(`*${emoji} `), `${emoji} ${page}`)
   assert.match(help(true, ''), /👑 `\/help owner`/)
   assert.doesNotMatch(menu, /help owner/)

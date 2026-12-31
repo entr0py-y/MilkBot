@@ -25,11 +25,11 @@ test('a mistyped command gets the closest one, with what was typed behind it', (
 
 test('owner commands are only suggested to the owner', () => {
   assert.deepEqual([say('/updte'), say('/regster')], [[], []])
-  assert.deepEqual([say('/updte', true), say('/regster card', true)], [['/update'], ['/register card']])
+  assert.deepEqual([say('/updte', true), say('/regster hinglish', true)], [['/update'], ['/register hinglish']])
 })
 
 test('real commands and normal writing are no mistakes', () => {
-  for (const text of ['/hangman', '/bet 50', '/deck', '/mp3', '/claim spiderman', '/register', '/r card', '/registered', '/r/india', '/home/x', '/10', '/10 bro', '//', '/?', '/ yaar kya', '/srs', '/j', 'use /hangmn', 'hello', '']) assert.equal(readUnknown(text), null, text)
+  for (const text of ['/hangman', '/bet 50', '/mp3', '/register', '/r hinglish', '/registered', '/r/india', '/home/x', '/10', '/10 bro', '//', '/?', '/ yaar kya', '/srs', '/j', 'use /hangmn', 'hello', '']) assert.equal(readUnknown(text), null, text)
 })
 
 test('the bot answers a mistyped command once per try, without the AI, and with a limit', async () => {

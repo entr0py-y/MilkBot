@@ -2,7 +2,6 @@ import { randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
 import { pictured } from './board.js'
 import { duration } from './afk.js'
-import { GIVE_A_DAY } from './coins.js'
 import { kickoff, teamsNamed } from './football.js'
 import { paysOf } from './matchbets.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
@@ -32,8 +31,6 @@ const ROB_MIN = 50
 /** What /shame can throw, by the sign in front of its line. */
 const THROWN = [['tomatoes', '🍅'], ['eggs', '🥚'], ['slippers', '🩴'], ['cake', '🎂']]
 const BET_MAX = 500
-/** What everyone starts with can't be given away, or new people would be free money. */
-const KEPT = 100
 const BET_EVERY = 10_000
 /** /beg is for people who are broke: under this many coins, once a day. */
 const BEG = 25
@@ -48,7 +45,7 @@ export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
 /** What each game is called on a leaderboard. */
-export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', scramble: 'scramble', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', roulette: 'roulette', crash: 'crash', draw: 'draw', survive: 'survive', cards: 'card fights', poke: 'poke battles' }
+export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', scramble: 'scramble', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', roulette: 'roulette', crash: 'crash', draw: 'draw', survive: 'survive', poke: 'poke battles' }
 const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', scramble: 'scramble', imposter: 'imposter', ttt: 'ttt', roulette: 'roulette', crash: 'crash', draw: 'sketch', survive: 'survive' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
@@ -531,7 +528,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     /** Coins on someone's head, for whoever beats them. "/bounty" lists them, "/bounty @someone 100" puts some there. */
     bounty: inGroup(async ({ idsOf, me }) => {
       if (!bounties) return say(LINES.inDevelopment)
-      const amount = Number(/(?:^|\s)(\d{1,6})(?:\s|$)/.exec(args)?.[1] ?? 0)
+      const amount = Number(/(?:^|\s)(\d{1,9})(?:\s|$)/.exec(args)?.[1] ?? 0)
       if (!targets.length) return say(request.tagsMe ? LINES.bountyMe : amount ? LINES.bountyHow : LINES.bountyBoard(bounties.board(chatId).slice(0, LISTED)))
       const them = idsOf(targets[0])
       if (!them) return say(LINES.coinsNobody)
@@ -539,13 +536,11 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (!amount) return say(LINES.bountyHow)
       if (amount < BOUNTY_MIN) return say(LINES.bountyMin(BOUNTY_MIN))
       if (amount > balance(me)) return say(LINES.betTooMuch(balance(me)))
-      // A friend could collect it, so it counts as giving coins away, with the same limits.
-      const spare = balance(me) - KEPT, day = dayOf(now()), { wait, left, owes } = coins.handing(chatId, me, day)
+      // A friend could collect it, so whatever stops /give stops this too.
+      const { wait, owes } = coins.handing(chatId, me)
       if (owes) return say(LINES.giveOwes(owes))
-      if (amount > spare) return say(LINES.givePoor(Math.max(0, spare), KEPT))
       if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
-      if (amount > left) return say(LINES.giveMax(GIVE_A_DAY, left))
-      coins.set(chatId, me, { givenOn: day, given: GIVE_A_DAY - left + amount })
+      coins.set(chatId, me, { givenOn: dayOf(now()) })
       const total = bounties.place(chatId, { by: me, byName: who, on: them, onName: (activity.nameOf(chatId, them) || 'someone').replace(/[*_~`]/g, ''), amount })
       await send({ text: LINES.bountyPlaced({ who: tag(them[0]), by: who, amount, total }), mentions: [them[0]] })
     }),
@@ -589,16 +584,15 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     }),
 
     give: inGroup(async ({ idsOf, me }) => {
-      const amount = Number(/(?:^|\s)(\d{1,6})(?:\s|$)/.exec(args)?.[1] ?? 0)
+      const amount = Number(/(?:^|\s)(\d{1,9})(?:\s|$)/.exec(args)?.[1] ?? 0)
       if (!targets.length || !amount) return say(LINES.giveHow)
       const them = idsOf(targets[0])
       if (!them) return say(LINES.coinsNobody)
       if (them.some(id => me.includes(id))) return say(LINES.giveSelf)
-      const spare = balance(me) - KEPT, { wait, left, owes } = coins.handing(chatId, me, dayOf(now()))
+      const { wait, owes } = coins.handing(chatId, me)
       if (owes) return say(LINES.giveOwes(owes))
-      if (amount > spare) return say(LINES.givePoor(Math.max(0, spare), KEPT))
+      if (amount > balance(me)) return say(LINES.betTooMuch(balance(me)))
       if (wait) return say(LINES.giveNew(duration(Math.ceil(wait / 60_000) * 60)))
-      if (amount > left) return say(LINES.giveMax(GIVE_A_DAY, left))
       coins.pass(chatId, me, them, amount, dayOf(now()))
       await send({ text: LINES.gave(tag(them[0]), amount), mentions: [them[0]] })
     }),

@@ -45,7 +45,6 @@ function setup(t, { inside = [{ jid: '1@g.us', name: 'Core', people: 5 }, { jid:
   state.addGroup('1@g.us', 'Core')
   const portal = createPortal({
     url: 'https://page.test/api/push', token: 'only-for-tests', state, now: () => clock.time, nameOf: ids => ids.includes('911234567890@s.whatsapp.net') ? 'Asha' : '',
-    cards: { on: new Set(), isOn(jid) { return this.on.has(jid) }, turnOn(jid) { this.on.add(jid) }, turnOff(jid) { this.on.delete(jid) } },
     post: async (url, token, body) => { assert.equal(url, 'https://page.test/api/inbox'); const { code, body: json } = await call(inbox, body, { authorization: `Bearer ${token}` }); assert.equal(code, 200); return json },
     whatsapp: {
       sendCode: async text => { texts.push(text); return true }, groups: async () => inside, members: async () => [], hello: async (jid, text) => { said.push([jid, text]) },
@@ -168,11 +167,11 @@ test('without a sign-in from the bot nothing is even passed on', async t => {
 test('groups: listed, set up, turned off and on', async t => {
   const { ask, signIn, state, said, left } = setup(t), session = await signIn()
   const list = await ask({ do: 'list', session })
-  assert.deepEqual(list.groups, [{ jid: '1@g.us', name: 'Core', people: 5, language: 'english', ai: true, weeb: false, cards: false, everyone: false, welcome: false, newyear: true, isGone: false }])
+  assert.deepEqual(list.groups, [{ jid: '1@g.us', name: 'Core', people: 5, language: 'english', ai: true, weeb: false, everyone: false, welcome: false, newyear: true, isGone: false }])
   assert.deepEqual(list.others, [{ jid: '2@g.us', name: 'Other', people: 9 }])
-  for (const [name, value] of [['ai', 'off'], ['cards', 'on'], ['everyone', 'on'], ['weeb', 'on'], ['welcome', 'on'], ['newyear', 'off'], ['language', 'hinglish']]) assert.equal((await ask({ do: 'mode', session, jid: '1@g.us', name, value })).ok, true, name)
+  for (const [name, value] of [['ai', 'off'], ['everyone', 'on'], ['weeb', 'on'], ['welcome', 'on'], ['newyear', 'off'], ['language', 'hinglish']]) assert.equal((await ask({ do: 'mode', session, jid: '1@g.us', name, value })).ok, true, name)
   assert.deepEqual([state.isAiOn('1@g.us'), state.isOpen('1@g.us'), state.isWeeb('1@g.us'), state.welcomeOf('1@g.us').on, state.recapOf('1@g.us').off, state.languageOf('1@g.us')], [false, true, true, true, true, 'hinglish'])
-  for (const [name, value] of [['ai', 'hinglish'], ['language', 'on'], ['constructor', 'on'], ['ai', 'maybe']]) assert.equal((await ask({ do: 'mode', session, jid: '1@g.us', name, value })).ok, false, name)
+  for (const [name, value] of [['ai', 'hinglish'], ['language', 'on'], ['constructor', 'on'], ['cards', 'on'], ['ai', 'maybe']]) assert.equal((await ask({ do: 'mode', session, jid: '1@g.us', name, value })).ok, false, name)
   // Only in groups that are registered, and only on in ones it's really in.
   assert.equal((await ask({ do: 'mode', session, jid: '2@g.us', name: 'ai', value: 'off' })).ok, false)
   assert.equal((await ask({ do: 'on', session, jid: '9@g.us' })).ok, false)

@@ -2,24 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { findPerson, openForEveryone } from './store.js'
 
 /**
- * Every stone: `needs` is what gets counted, and `goal` how much of it. Things that can be looked up, like how many heroes someone
+ * Every stone: `needs` is what gets counted, and `goal` how much of it. Things that can be looked up, like how many coins someone
  * has, come from `lookUp`. Everything else is counted when it happens. Names are only used once.
  */
 export const STONES = [
-  { kind: 'Heroes', name: 'First Light', colour: '#ffe08a', needs: 'claims', goal: 1, how: 'claim your first hero' },
-  { kind: 'Heroes', name: 'Quintet', colour: '#8fe0a4', needs: 'heroes', goal: 5, how: 'own 5 different heroes' },
-  { kind: 'Heroes', name: 'Vault', colour: '#5fa8ff', needs: 'heroes', goal: 25, how: 'own 25 different heroes' },
-  { kind: 'Heroes', name: 'Pantheon', colour: '#b98bff', needs: 'heroes', goal: 100, how: 'own 100 different heroes' },
-  { kind: 'Heroes', name: 'Sunfire', colour: '#ffb52e', needs: 'fives', goal: 1, how: 'get a 5 star hero' },
-  { kind: 'Heroes', name: 'Prism', colour: '#ff7bd5', needs: 'sixes', goal: 1, how: 'get a 6 star hero' },
-  { kind: 'Heroes', name: 'Lightning', colour: '#fff04d', needs: 'quick', goal: 1, how: 'name a hero within 10 seconds' },
-  { kind: 'Heroes', name: 'Oracle', colour: '#6fe3e1', needs: 'clean', goal: 10, how: 'name 10 heroes on your first try' },
-  { kind: 'Heroes', name: 'Twinverse', colour: '#ff6b6b', needs: 'both', goal: 10, how: 'own 10 Marvel and 10 DC heroes' },
-  { kind: 'Heroes', name: 'Pact', colour: '#c9a27a', needs: 'cardTrades', goal: 3, how: 'trade cards 3 times' },
-  { kind: 'Heroes', name: 'Forge', colour: '#ff7a3d', needs: 'level', goal: 5, how: 'bring a hero to level 5' },
-  { kind: 'Heroes', name: 'Gladiator', colour: '#d64545', needs: 'cardWins', goal: 3, how: 'win 3 card fights' },
-  { kind: 'Heroes', name: 'Crown', colour: '#ffd700', needs: 'royal', goal: 6, how: 'have a deck of 6 with 5 stars or more' },
-
   { kind: 'Coins', name: 'Copper', colour: '#c77b4a', needs: 'coins', goal: 500, how: 'have 500 coins' },
   { kind: 'Coins', name: 'Dragon', colour: '#2fbf71', needs: 'coins', goal: 5000, how: 'have 5000 coins' },
   { kind: 'Coins', name: 'Ember', colour: '#ff5a36', needs: 'streak', goal: 7, how: 'take /daily 7 days in a row' },
@@ -83,7 +69,7 @@ function merge(player, other) {
   if (other.page) player.page ??= other.page
 }
 
-/** The counts that mean a game was won, and what that game is called. Wins at games that are gone, like act and whosaid, still count. */
+/** The counts that mean a game was won, and what that game is called. Wins at games that are gone, like act, whosaid and the hero cards, still count. */
 export const WINS = {
   flagWins: 'flag', pokeGuessWins: 'whosthat', zoomWins: 'zoom', closestWins: 'closest', mathWins: 'math', scrambleWins: 'scramble', words: 'hangman',
   whoWins: 'whosaid', actWins: 'act', bombWins: 'bomb', imposterWins: 'imposter', tttWins: 'ttt', rouletteWins: 'roulette', crashWins: 'crash', drawWins: 'draw', surviveWins: 'survive', cardWins: 'cards', pokeWins: 'poke'
@@ -157,9 +143,10 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     },
     /** The last few stones someone got, newest first, with the day they got each one. */
     recent(ids, count = 3) {
-      const have = Object.entries(playerOf(ids)?.have ?? {}).map(([name, day], at) => ({ name, day: /^\d{4}-\d\d-\d\d$/.test(day) ? day : '', at }))
+      // Only the ones that still exist, or a stone that's gone would leave an empty place.
+      const have = Object.entries(playerOf(ids)?.have ?? {}).filter(([name]) => STONES.some(stone => stone.name === name)).map(([name, day], at) => ({ name, day: /^\d{4}-\d\d-\d\d$/.test(day) ? day : '', at }))
       return have.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at).slice(0, count)
-        .map(({ name, day }) => ({ ...STONES.find(stone => stone.name === name), index: STONES.findIndex(stone => stone.name === name), day })).filter(({ kind }) => kind)
+        .map(({ name, day }) => ({ ...STONES.find(stone => stone.name === name), index: STONES.findIndex(stone => stone.name === name), day }))
     },
     /** The name someone was last seen with, or nothing. */
     nameOf: ids => playerOf(ids)?.name ?? '',
@@ -181,7 +168,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
     },
     owners: (name, people) => among(people).filter(({ have }) => have[name]).map(player => player.name || 'someone'),
     ranking: people => among(people).map(({ name, ids, have }) => ({ name: name || 'someone', ids, count: held(have).length })).filter(({ count }) => count).sort((a, b) => b.count - a.count),
-    /** Overall game-win leaderboard across flag races, hangman, bomb, cards, poke and the rest. */
+    /** Overall game-win leaderboard across flag races, hangman, bomb, poke and the rest. */
     winsRanking(people, limit = 10) {
       return among(people).map(({ name, ids, counts = {} }) => {
         const games = {}
@@ -203,7 +190,7 @@ export function createStones({ store, lookUp = () => ({}), earned = () => {}, to
         if (Object.keys(own).some(what => what !== 'messages')) active.push(ids)
       }
       const sum = (...names) => names.reduce((all, what) => all + (counts[what] ?? 0), 0)
-      return { claims: sum('claims'), active, ran: { ...ran, bet: sum('betsWon', 'betsLost'), rob: sum('robberies', 'robFails'), quote: sum('quotes') } }
+      return { active, ran: { ...ran, bet: sum('betsWon', 'betsLost'), rob: sum('robberies', 'robFails'), quote: sum('quotes') } }
     },
     save() { if (changed) { store.save(); changed = false } }
   }

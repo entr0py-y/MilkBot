@@ -66,7 +66,7 @@ export function createPost({ timeout = 10_000 } = {}) {
  * `whatsapp` is what it can do: `sendCode(text)` texts the owner and says whether that worked, `groups()` lists the groups it's in as { jid, name, people },
  * `members(jid)`, `inviteInfo(code)`, `join(code)`, `hello(jid, text)`, `findNumber(digits)`, `allIds(jid)`, `leaveBehind(jid)` and `forgetTalk(jid)`.
  */
-export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', line = LINES.portalCode, owner = false, state, cards, nameOf = () => '', whatsapp, post = createPost(), now = Date.now, later = setTimeout, random = randomInt }) {
+export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', line = LINES.portalCode, owner = false, state, nameOf = () => '', whatsapp, post = createPost(), now = Date.now, later = setTimeout, random = randomInt }) {
   const isOn = Boolean(url && token), inbox = isOn ? new URL(inboxPath, url).href : ''
   /** One per browser that asked, so nobody can make someone else's stop working. */
   const codes = new Map()
@@ -84,7 +84,7 @@ export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', l
     if (isFresh || !listed || now() - listed.at > GROUPS_MS) listed = { at: now(), groups: await whatsapp.groups() }
     return listed.groups
   }
-  const groupView = ({ jid, name, people = null }) => ({ jid, name, people, ...modesOf({ state, cards }, jid) })
+  const groupView = ({ jid, name, people = null }) => ({ jid, name, people, ...modesOf({ state }, jid) })
   const personView = ids => { const phone = ids.find(id => id.endsWith('@s.whatsapp.net')); return { key: keyOf(ids[0]), name: nameOf(ids), number: phone ? `+${phone.split('@')[0]}` : '' } }
 
   /** Turns it on in a group it's already in, and says hello there if that's wanted. */
@@ -113,7 +113,7 @@ export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', l
     },
     mode({ jid, name, value }) {
       const group = registered(jid)
-      if (!changeMode({ state, cards, forgetTalk: whatsapp.forgetTalk }, jid, name, value)) refuse("That setting doesn't exist.")
+      if (!changeMode({ state, forgetTalk: whatsapp.forgetTalk }, jid, name, value)) refuse("That setting doesn't exist.")
       return { group: groupView({ ...group, people: listed?.groups.find(each => each.jid === jid)?.people }) }
     },
     async on({ jid, hello }) {
@@ -123,7 +123,6 @@ export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', l
     off({ jid }) {
       const { name } = registered(jid)
       state.removeGroup(jid)
-      cards?.turnOff(jid)
       whatsapp.leaveBehind(jid)
       const inside = listed?.groups.find(group => group.jid === jid)
       return { other: inside ? { jid, name, people: inside.people } : null }

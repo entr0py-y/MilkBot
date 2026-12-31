@@ -191,14 +191,13 @@ anime stickers, in weeb mode:
 \`/stats @someone\` games won and lost
 > every board: \`/help lb\``,
 
-  cards: `*🃏 HERO CARDS & STONES*
-\`/card\` all your cards
-\`/deck\` your best 6
-\`/pack\` 3 random cards for 200 coins
-\`/claim spiderman\` name the drop to win it
-\`/stones\` the stones you've earned
+  stones: `*💎 STONES*
+\`/stones\` the ones you've earned
 \`/stones list\` how to get each one
-> trades, fights and the market: \`/card help\``,
+\`/stones copper\` a closer look at one
+\`/stones @someone\` theirs
+\`/lb stones\` who has the most
+> each one is worth 100 xp`,
 
   poke: `*⚡ POKE*
 \`/poke\` your journey, in my dm
@@ -239,7 +238,6 @@ const OWNER_HELP = `*👑 OWNER SETUP (only you)*
 \`/register\` turns me on in this group
 \`/register hinglish\` same, in hinglish
 \`/register weebmode=on\` anime stickers
-\`/r card\` hero cards on, \`off\` stops them
 \`/register @someone\` lets them use me
 \`/register @all\` lets everyone here use me
 \`/unregister\` turns me off here
@@ -254,7 +252,7 @@ in a dm:
 \`/backup\` saves coins, settings and lore
 \`/mod\` link to the mod page
 \`/health\` checks that everything works
-> /group also takes language, weeb, cards,
+> /group also takes language, weeb,
 > everyone, welcome and newyear
 > tag me: everyone on/off, forget`
 
@@ -458,11 +456,11 @@ const GAME_HELP = {
 > everyone can add more, it adds up
 > counts: flag, pokeguess, zoom, closest,
 > math, scramble, bomb, imposter, ttt, draw,
-> survive, roulette, crash, duels, cards, poke
+> survive, roulette, crash, duels, poke
 > you have to win it, second place gets nothing
 > several winners share it
 > nobody collects in a week? you get it back
-> counts as giving: 500 a day, first 100 stay`,
+> put as much as you want`,
   loan: `*🏦 LOAN*
 \`/loan 100\` borrow from the bank
 \`/loan pay\` pay it back, or \`/loan pay 50\`
@@ -500,10 +498,10 @@ const GAME_HELP = {
 }
 const GAME_ALIASES = {
   hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', loans: 'loan', borrow: 'loan', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
-  matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', claim: 'card', pack: 'card', deck: 'card', hero: 'card', heroes: 'card', pokemon: 'poke'
+  matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
-const OWN_PAGE = { bomb: 'bombHelp', card: 'cardHelp', poke: 'pokeHelp', lb: 'lbHow' }
+const OWN_PAGE = { bomb: 'bombHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
 const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'bounty', 'loan', 'lottery', 'match'].includes(name)).length
 function gameHelp(word) {
@@ -517,7 +515,7 @@ const HELP_ALIASES = {
   music: 'media', songs: 'media', sounds: 'media',
   social: 'fun', chat: 'fun', group: 'admin', groups: 'admin',
   game: 'games', play: 'games', coin: 'coins', money: 'coins', economy: 'coins',
-  hero: 'cards', heroes: 'cards',
+  stone: 'stones', achievements: 'stones', badges: 'stones',
   pokemon: 'poke',
   admins: 'admin', mod: 'admin', moderation: 'admin',
   others: 'more', extra: 'more', extras: 'more', misc: 'more',
@@ -544,7 +542,7 @@ const helpMenu = isOwner => [
   '🎲 `/help fun` quotes, lore, polls & chat',
   '🎮 `/help games` mini games',
   '🪙 `/help coins` coins, dice & leaderboards',
-  '🃏 `/help cards` hero cards & stones',
+  '💎 `/help stones` achievements to earn',
   '⚡ `/help poke` pokemon journey & fights',
   '🔨 `/help admin` group tools & moderation',
   '🧩 `/help more` the rest',
@@ -704,7 +702,7 @@ export const LINES = {
   crashed: (when, reason) => `⚠️ i crashed at ${when} and got back up by myself\n> ${reason}`,
   wasOff: (from, to) => `i was off from ${from} to ${to}, and not because someone stopped me. either the phone was off or android killed me`,
   damaged: files => files.map(({ name, day }) => `⚠️ ${name} got damaged. ${day ? `i went back to the copy from ${day}, so whatever came after that is gone` : 'there was no copy, so it starts fresh'}. the broken one is still on the phone`).join('\n'),
-  spaceLow: free => `⚠️ the phone only has ${free} left. when it's full i can't save coins or cards any more`,
+  spaceLow: free => `⚠️ the phone only has ${free} left. when it's full i can't save coins or stones any more`,
   limited: until => `⚠️ whatsapp is limiting this number until ${until}. i won't text anyone new in private until then. groups should still work`,
   limitWarning: "⚠️ whatsapp says i'm texting too many new people in private. i'll stop starting chats for a day",
   toldToSlow: '⚠️ whatsapp said i send too much, so i went quiet for a minute',
@@ -1027,61 +1025,6 @@ export const LINES = {
   fuseNone: "i'm not even playing",
   fuseStopped: "fine, i'm out",
   fuseNobody: "i sent #fuse and nothing happened. either that bot isn't here or it's ignoring me",
-  cardStarted: '🃏 hero cards are on. one shows up every 10 to 15 minutes while you lot are talking. first to name them with `/claim` gets the card, like `/claim spiderman`. `/card help` for the rest',
-  cardStopped: 'no more heroes here. everyone keeps their cards',
-  cardOff: "hero cards aren't on in this group",
-  cardNew: (stars, tier, verse, wishers) => `🃏 *who's this?*\n${stars} ${tier} · ${verse}${wishers.length ? `\n${wishers.join(' ')} you'll want this one` : ''}\n\n\`/claim\` and their name, first one gets it`,
-  cardAsk: 'say who it is. like `/claim spiderman`',
-  cardWrong: left => left ? `nope, not them. ${left} ${left === 1 ? 'try' : 'tries'} left` : "nope, and that was your last try. wait for the next one",
-  cardNoHelp: "not telling. `/claim` is for people who know their heroes",
-  cardGot: (who, name, stars, n) => `${who} got *${name}* ${stars}. that's #${n}`,
-  cardAgain: (who, name, count, n) => `${who} has ${count} of *${name}* now. \`/card up ${n}\` makes it stronger`,
-  cardWait: seconds => `you got the last one. give the others ${seconds}s`,
-  cardLate: name => `too slow, ${name || 'someone'} has it`,
-  cardNothing: 'nothing to claim right now',
-  cardHelp: `*🃏 HERO CARDS*
-\`/claim spiderman\` name who shows up
-\`/card\` yours, \`/card @someone\` theirs
-\`/card list marvel\` or \`5 stars\` or \`2\`
-\`/card batman\` a closer look
-\`/card album\` how much you have
-\`/card top\` best collectors
-\`/card wish batman\` tags you if they come
-
-*😎 DECK*
-\`/deck\` your 6 in one picture
-\`/deck 12 34 56\` choose them
-\`/deck batman, iron man\` or by name
-\`/deck add hulk\`, \`/deck remove hulk\`
-\`/deck @someone\` look at theirs
-
-*📦 PACKS*
-\`/pack\` 3 cards for 200 coins
-> one is always 3 stars or more. 3 a day
-
-*🔁 TRADE & SELL*
-\`/card trade @someone 12 34\` 12 for 34
-\`/card market\` what's for sale
-\`/card market 12 200\` sell for 200
-\`/card buy 3\` buy number 3 from it
-\`/card sell 12\` quick sale to me
-\`/card up 12\` spare copy + coins = stronger
-
-*⚔️ FIGHT*
-\`/card squad 12 34 56\` your three
-\`/card battle @someone\` best of 3
-\`/card accept\` or \`/card decline\`
-> pick a number your hero is better at
-
-*★ STARS*
-> ★ 30%  ★★ 28%  ★★★ 22%
-> ★★★★ 13%  5★ 5.5%  6★ 1.5%
-> small typos are fine, 5 wrong tries each
-> whoever got the last card waits 20s`,
-  cardYours: 'YOUR CARDS',
-  cardTheirs: 'THEIR CARDS',
-  cardNone: 'no cards. name a hero with `/claim` when one shows up',
-  cardPage: (at, pages, what = '', theirs = false) => `page ${at} of ${pages}. next: \`/card list ${what ? `${what} ` : ''}${at < pages ? at + 1 : 1}\`${theirs ? ' and their tag' : ''}`,
   stoneNew: (name, all) => all.length === 1 ? `💎 *${name || 'someone'}* found the *${all[0].name} Stone*\n${all[0].how}` : `💎 *${name || 'someone'}* found ${all.length} stones\n${all.map(({ name: stone, how }) => `*${stone} Stone*, ${how}`).join('\n')}`,
   stoneAll: (name, count, all) => `💎 *${(name || 'someone').toUpperCase()}'S STONES* (${count} of ${all})\n\`/stones list\` says how to get each one`,
   stoneList: (count, all, them) => `*💎 ${them ? `${them.toUpperCase()}'S ` : ''}STONES* (${count} of ${all})`,
@@ -1089,10 +1032,6 @@ export const LINES = {
   stoneTop: '*💎 MOST STONES*',
   stoneNobody: 'nobody has a stone yet',
   stoneWho: "there's no stone like that. `/stones list` has all of them",
-  packTitle: (who, price) => `📦 *${who.toUpperCase()}'S PACK* (-${price} 🪙)`,
-  packLeft: left => left ? `${left} more ${left === 1 ? 'pack' : 'packs'} today` : 'that was your last pack for today',
-  packPoor: (price, have) => `a pack is ${price} 🪙, you have *${have}*`,
-  packEnough: most => `${most} packs a day is enough. come back tomorrow`,
   countdown: {
     hour: year => `⏳ one hour until ${year}. say what you still have to say`,
     five: year => `⏳ 5 minutes until ${year}. put the snacks down and get your glass`
@@ -1100,73 +1039,10 @@ export const LINES = {
   newYear: year => `🎆 *HAPPY NEW YEAR ${year}!* 🎆\nnew year, same group. sorry`,
   awards: '*🏆 THE AWARDS*',
   awardYapper: (who, count) => `🗣️ never shut up: ${who}, ${count} ${count === 1 ? 'message' : 'messages'} this week`,
-  awardCollector: (who, count) => `🃏 best collector: ${who}, ${count} ${count === 1 ? 'hero' : 'heroes'}`,
   awardRich: (who, has) => `🪙 richest: ${who}, ${has}`,
   awardStones: (who, count) => `💎 most stones: ${who}, ${count}`,
   awardTrainer: (who, badges, level) => `🎮 best trainer: ${who}, ${badges} ${badges === 1 ? 'badge' : 'badges'}, lv ${level}`,
   awardGhost: who => `👻 were they even here: ${who}`,
-  newYearHero: 'and the first hero of the year is a mythic one. be quick 👇',
-  deckTitle: whose => `😎 *${(whose || 'someone').toUpperCase()}'S DECK*`,
-  deckHow: 'pick your own with `/deck` and up to 6 cards. like `/deck 12 34 56` or `/deck batman, iron man`',
-  deckWho: what => `don't know "${what}". names need commas between them, like \`/deck batman, iron man\``,
-  deckMissing: name => `you don't have ${name}. a deck is for cards you own`,
-  deckFull: most => `a deck has ${most} cards at most. \`/deck remove\` one first`,
-  deckCleared: 'deck is empty. until you pick, `/deck` shows your best 6',
-  cardAlbum: '*🃏 YOUR ALBUM*',
-  cardTop: '*🃏 BEST COLLECTORS*',
-  cardNobody: 'nobody has a card yet',
-  cardWho: "don't know that hero. `/card list` shows yours with their numbers",
-  cardHave: count => count > 1 ? `you have ${count}` : 'you have this one',
-  cardHaveNot: "you don't have this one",
-  cardOwners: (names, more) => `in here: ${names}${more ? ` and ${more} more` : ''}`,
-  cardUnowned: 'nobody here has it yet',
-  cardNotYours: "you don't have that card. `/card list` shows the numbers",
-  cardNotTheirs: n => `they don't have #${n}`,
-  cardSold: (name, price, balance, left) => `sold ${name} for ${price} 🪙, you have *${balance}*${left ? `. ${left} left` : ''}`,
-  cardUpHow: 'which one. like `/card up 12`',
-  cardUp: (name, level, cost) => `⬆️ *${name}* is level ${level} now, -${cost} 🪙`,
-  cardUpNo: {
-    missing: () => "you don't have that card. `/card list` shows the numbers",
-    max: (name, _, most) => `${name} is at level ${most}, that's the top`,
-    spare: name => `you need a second copy of ${name} for that`,
-    coins: (name, cost) => `that costs ${cost} 🪙. you're short`
-  },
-  cardWish: name => `ok, i'll tag you if ${name} shows up`,
-  cardUnwish: name => `${name} is off your list`,
-  cardWishes: names => names ? `you're waiting for ${names}` : 'you wish for nobody. like `/card wish batman`, 3 at most',
-  cardWishFull: names => `3 wishes, like a genie. you have ${names}. \`/card wish\` one of them again to drop it`,
-  cardTradeHow: 'like `/card trade @someone 12 34`. you give 12, you get 34',
-  cardSelf: 'with yourself? get a friend',
-  cardOffer: (who, from, give, want) => `${who}, ${from} offers you a trade\nyou get: ${give}\nyou give: ${want}\n\n\`/card accept\` or \`/card decline\`. 10 minutes`,
-  cardTraded: (a, first, b, second) => `🔁 done. ${a} got *${first}*, ${b} got *${second}*`,
-  cardGone: 'one of those cards is gone already. deal is off',
-  cardNo: 'rejected. brutal',
-  cardNoOffer: 'nobody is waiting for you',
-  cardMarket: '*🃏 MARKET*',
-  cardBuyHow: '`/card buy` and the number. your own comes back to you',
-  cardMarketEmpty: 'nothing for sale. `/card market 12 200` sells your #12 for 200 🪙',
-  cardMarketHow: 'like `/card market 12 200`. that sells your #12 for 200 🪙. 500 is the most',
-  cardMarketFull: '5 things for sale at once is enough. `/card buy` takes one back',
-  cardListed: (name, price, id) => `*${name}* is on the market for ${price} 🪙. \`/card buy ${id}\` gets it`,
-  cardBuyGone: "that number isn't on the market. `/card market` shows what is",
-  cardBuyNew: wait => `your wallet is brand new. you can buy from others in ${wait}`,
-  cardBuyLimit: (price, left) => `that's ${price} 🪙, and you can only hand over ${left} more today. \`/give\` counts too`,
-  cardBuyPoor: (price, have) => `that's ${price} 🪙, you have *${have}*`,
-  cardBought: (name, price, seller) => `*${name}* is yours, ${price} 🪙 went to ${seller}`,
-  cardTookBack: name => `took *${name}* off the market`,
-  cardSquad: '*⚔️ YOUR THREE*',
-  cardSquadHow: 'three different cards you own, by number. like `/card squad 12 34 56`',
-  cardBattleHow: 'fight who. like `/card battle @someone`',
-  cardBusy: 'two people are already fighting here. wait your turn',
-  cardFew: 'you need 3 different heroes to fight',
-  cardTheyFew: "they don't have 3 heroes yet. pick on someone else",
-  cardInvite: (who, from) => `⚔️ ${who}, ${from}'s heroes want to fight yours. \`/card accept\` if you dare. 10 minutes`,
-  cardByLuck: 'even in everything, so a coin decides',
-  cardOfferWaits: 'they still have an offer to answer. try again in a few minutes',
-  cardByStrength: 'still even, so the stronger three win it',
-  cardWon: (winner, loser, score, paid) => `🏆 *${winner}* beat ${loser}${score ? ` ${score}` : ''}${paid ? `, +${paid} 🪙` : ''}`,
-  cardAsleep: name => `${name} fell asleep`,
-  cardNoFight: "you're not in a fight",
   pokeWelcome: 'your journey starts. who do you pick?',
   pokeHelp: `*⚡ POKE*
 \`/poke\` in my dm: start, or go on
@@ -1386,8 +1262,7 @@ export const LINES = {
 > /ticket 20 each, 5 a day, drawn sundays 10 pm
 > /beg 25 when you're broke, once a day
 > /loan costs 20%, due in 3 days, first one up to 100
-> /give up to 500 a day, you keep your first 100
-> buying cards from others and /bounty count as giving
+> /give as much as you want, no limit
 > a new wallet can't give for 24 hours
 
 *🥷 ROB*
@@ -1558,9 +1433,9 @@ export const LINES = {
   bdayIn: days => days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`,
   bdayWish: who => `🎂 happy birthday ${who}. one year older, same decisions`,
   /** The six most impressive ones first, because only those fit on the picture. Nothing that is still zero. */
-  globalRows: ({ users, groups, commands, coins, sent, chats, stickers, songs, claims, today }) => [
+  globalRows: ({ users, groups, commands, coins, sent, chats, stickers, songs, today }) => [
     ['👥', 'people used me', users], ['🏠', 'groups', groups], ['⚡', 'commands run', commands], ['🎮', 'games to play', GAME_COUNT], ['🪙', 'coins going around', coins],
-    ['📅', 'commands today', today], ['📤', 'messages sent', sent], ['🤖', 'ai chats', chats], ['🎨', 'stickers sent', stickers], ['🎵', 'songs asked for', songs], ['🃏', 'heroes claimed', claims]
+    ['📅', 'commands today', today], ['📤', 'messages sent', sent], ['🤖', 'ai chats', chats], ['🎨', 'stickers sent', stickers], ['🎵', 'songs asked for', songs]
   ].filter(([, , value]) => value).map(([emoji, label, value]) => ({ emoji, label, value: value.toLocaleString('en-US') })),
   globalStat: (rows, { top, best, since, before }) => [
     '*🌍 GLOBAL STATS*', ...rows.map(({ emoji, label, value }) => `${emoji} ${label}: *${value}*`),
@@ -1583,8 +1458,6 @@ export const LINES = {
   ],
   giveHow: 'give who. like `/give @someone 50`',
   giveSelf: 'moving coins from one pocket to the other. impressive',
-  givePoor: (spare, kept) => `you can give ${spare} 🪙 right now. the first ${kept} stay with you`,
-  giveMax: (most, left) => `${most} 🪙 a day is the limit, card market included. ${left} left today`,
   giveOwes: owes => `you owe the bank ${owes} 🪙. pay that first, with \`/loan pay\``,
   giveNew: wait => `your wallet is brand new. you can give coins in ${wait}`,
   gave: (who, amount) => `🎁 ${who} got ${amount} 🪙. someone's generous`,
@@ -1632,13 +1505,12 @@ export const LINES = {
     ].join('\n')
   },
   xpRanks: ranks => ['*🪜 RANKS*', ...ranks.map(({ emoji, name, at }) => `${emoji} ${name}: ${at.toLocaleString('en-US')} xp`), '> chat, play and use commands to climb'].join('\n'),
-  profileLine: ({ messages, coins, rank, people, cards, stones }) =>
+  profileLine: ({ messages, coins, rank, people, stones }) =>
     rank === 1 && people > 2 ? 'richest one of all. be nice to them.'
       : messages === 0 ? "hasn't said a word all week."
       : messages >= 500 ? 'needs to put the phone down.'
       : coins < 30 ? 'gambled it all away.'
       : stones >= 18 ? 'plays way too much.'
-      : cards >= 25 ? 'has more heroes than friends.'
       : rank === people && people > 2 ? "poorest one of all. it's rough."
       : messages < 20 ? "quiet. a bit too quiet."
       : 'talks just enough to get noticed.',
@@ -1689,21 +1561,21 @@ export const LINES = {
   portalCode: code => `*${code}* is your code for the mod page. it works for 5 minutes, and only in the browser that asked for it\n\n> wasn't you? ignore this, and don't send it to anyone`,
   ownerCode: code => `*${code}* is your code for owner mode on sylk.monster. it works for 5 minutes, and only in the browser that asked for it\n\n> wasn't you? ignore this, and don't send it to anyone`,
   groupsNone: "i'm not on in any group. send `/register` in one",
-  groupList: groups => `*👥 ON IN ${groups.length} GROUP${groups.length === 1 ? '' : 'S'}*\n\n${groups.map(({ code, name, language, ai, weeb, cards, everyone }) => `*g${code}* ${name}\n> ${[language, `ai ${ai ? 'on' : 'off'}`, ...(weeb ? ['weeb'] : []), ...(cards ? ['cards'] : []), everyone ? 'everyone' : 'registered only'].join(', ')}`).join('\n')}\n\n\`/group g${groups[0].code}\` shows everything about one`,
-  groupInfo: ({ code, name, people, isAdmin, messages, game, language, ai, weeb, cards, everyone, welcome, newyear }) => {
+  groupList: groups => `*👥 ON IN ${groups.length} GROUP${groups.length === 1 ? '' : 'S'}*\n\n${groups.map(({ code, name, language, ai, weeb, everyone }) => `*g${code}* ${name}\n> ${[language, `ai ${ai ? 'on' : 'off'}`, ...(weeb ? ['weeb'] : []), everyone ? 'everyone' : 'registered only'].join(', ')}`).join('\n')}\n\n\`/group g${groups[0].code}\` shows everything about one`,
+  groupInfo: ({ code, name, people, isAdmin, messages, game, language, ai, weeb, everyone, welcome, newyear }) => {
     const is = on => `*${on ? 'on' : 'off'}*`
     return [
       `*g${code}* ${name}`,
       people ? `${people} people, i'm ${isAdmin ? 'an admin' : 'not an admin'}\n${messages} messages in the last 7 days${game ? `\nplaying /${game} right now` : ''}` : "couldn't look inside. maybe i'm not in there anymore",
       '',
-      `language: *${language}*`, `ai: ${is(ai)}`, `weeb: ${is(weeb)}`, `cards: ${is(cards)}`, `everyone can use me: ${is(everyone)}`, `welcome: ${is(welcome)}`, `new year wishes: ${is(newyear)}`,
+      `language: *${language}*`, `ai: ${is(ai)}`, `weeb: ${is(weeb)}`, `everyone can use me: ${is(everyone)}`, `welcome: ${is(welcome)}`, `new year wishes: ${is(newyear)}`,
       '',
       `change one like \`/group g${code} ai ${ai ? 'off' : 'on'}\``
     ].join('\n')
   },
   groupChanged: ({ code, name, changes }) => `*g${code}* ${name}\n${changes.map(([what, value]) => `${what === 'everyone' ? 'everyone can use me' : what}: *${value}*`).join('\n')}`,
   groupUnknown: code => `no group with the code g${code}. \`/groups\` lists them`,
-  groupHow: code => `like this:\n\`/group g${code}\` info\n\`/group g${code} ai off\`\n\`/group g${code} weeb on\`\n\`/group g${code} cards on\`\n\`/group g${code} everyone on\`\n\`/group g${code} welcome on\`\n\`/group g${code} newyear off\`\n\`/group g${code} hinglish\`\n\`/group g${code} unregister\``,
+  groupHow: code => `like this:\n\`/group g${code}\` info\n\`/group g${code} ai off\`\n\`/group g${code} weeb on\`\n\`/group g${code} everyone on\`\n\`/group g${code} welcome on\`\n\`/group g${code} newyear off\`\n\`/group g${code} hinglish\`\n\`/group g${code} unregister\``,
   groupLeave: code => `to turn me off there, send \`/group g${code} unregister\``,
   noGroups: 'none. send `/register` in one',
   groupOn: language => language === 'hinglish' ? "theek hai, main yahan hoon. tag karo" : "ok i'm in. tag me",

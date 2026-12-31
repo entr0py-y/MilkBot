@@ -82,9 +82,6 @@ function numbersOn(message) {
  * For /unregister they say what to undo, so "weebmode" is enough, and "language" means whichever is set.
  */
 function readOptions(text, undo) {
-  // The card game is its own switch, like "/register card" or "/register card off".
-  const card = /^(?:the )?cards?(?: ?(?:game|mode))?(?:\s*[=:]?\s*(on|off))?$/i.exec(text.trim())
-  if (card) return { card: undo || card[1]?.toLowerCase() === 'off' ? 'off' : 'on' }
   if (undo) {
     const weeb = /\bweeb\s*mode\b(?:\s*[=:]?\s*(?:on|off)\b)?/i, language = /\b(hinglish|english|language)\b/i
     if (text.replace(weeb, '').replace(language, '').replace(/[\s,]+/g, '')) return null
@@ -105,7 +102,7 @@ function readOptions(text, undo) {
  * group lets everyone use it, and `isBotMessage(id)` whether the bot sent a message.
  * `isPlayer(ids)` tells whether someone has a /poke journey, which they may play in private.
  */
-export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage, isCardOn = false, isPlayer = () => false }) {
+export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRegistered, isBotMessage, isPlayer = () => false }) {
   if (isExtraCopy(message)) return null
   const { text, media, context } = readMessage(message)
   const chat = key.remoteJid ?? ''
@@ -117,13 +114,11 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
 
   const sender = isGroup ? userIds(key.participant, key.participantAlt) : userIds(chat, key.remoteJidAlt)
   const isOwner = Boolean(key.fromMe) || sender.some(id => owner.includes(id))
-  // Where the card game is on, everyone in the group can play it, but nothing else.
-  const cardCommand = isGroup && isGroupOn && isCardOn && ['cards', 'stones'].includes(readCommand(withoutTag(text, mine))?.name)
   // Whoever wrote a line of lore can take it out, even if they may not use the bot. Whether it's theirs is checked later.
   const loreCommand = isGroup && isGroupOn ? readCommand(withoutTag(text, mine)) : null, removesLore = loreCommand?.name === 'lore' && /^(?:delete|remove|del)\b/i.test(loreCommand.args)
   // A /poke journey is played in private, also by people who only play from an open group.
   const pokeCommand = isDirect && !key.fromMe && readCommand(text)?.name === 'poke' && isPlayer(sender)
-  const isGuest = !isOwner && !(isGroup && isOpen) && !isRegistered(sender), allowed = !isGuest || cardCommand || removesLore || pokeCommand
+  const isGuest = !isOwner && !(isGroup && isOpen) && !isRegistered(sender), allowed = !isGuest || removesLore || pokeCommand
   // Whether someone is an admin is only looked up for a mod command, and later. Everything else from them is ignored.
   const adminCommand = isGroup && isGroupOn && FOR_ADMINS.has(readCommand(withoutTag(text, mine))?.name)
   if (!allowed && !adminCommand) return null
@@ -155,7 +150,6 @@ export function evaluate({ key, message, me, owner = [], isGroupOn, isOpen, isRe
       number,
       language: options?.language,
       weeb: options?.weeb,
-      ...(options?.card && { card: options.card }),
       everyone,
       // On its own in a group (optionally with a language or weeb mode), the command is about the group.
       wholeGroup: isGroup && !targets.length && (!rest || Boolean(options))

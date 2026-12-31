@@ -175,7 +175,7 @@ ${date ? paths(date, 115, height / 2 + 40, 26, SOFT) : ''}
  * the shop, and `spouse` is who they are married to, as { name, avatar }.
  * All text is drawn as shapes, because on Android the image library has no fonts and would leave it out.
  */
-export async function renderProfileCard({ name = '', line = '', coins = 100, coinRank = null, cards = 0, stones = 0, totalStones = 36, messages = 0, caught = 0, xp = null, stamps = null, avatar = null, spouse = null, cloth = 'pink', tape: colour = 'blue', beads = 'MILK' }) {
+export async function renderProfileCard({ name = '', line = '', coins = 100, coinRank = null, stones = 0, totalStones = 38, messages = 0, caught = 0, xp = null, stamps = null, avatar = null, spouse = null, cloth = 'pink', tape: colour = 'blue', beads = 'MILK' }) {
   const { bold: [bold], text } = loadFonts()
   const count = number => number.toLocaleString('en-US')
   // The rank's emoji is a drawing, the fonts have none. Without it the name of the rank still says it.
@@ -184,12 +184,11 @@ export async function renderProfileCard({ name = '', line = '', coins = 100, coi
     ...(xp ? [[`xp, ${xp.rank}`, count(xp.total), badge]] : []),
     [coinRank ? `coins, #${count(coinRank)} overall` : 'coins', count(coins)],
     ['messages this week', count(messages)],
-    ['hero cards', count(cards)],
     [`stones, of ${totalStones}`, count(stones)],
     ['pokemon caught', count(caught)]
   ]
   // With stamps under the list, the rows sit a bit closer together.
-  const top = stamps ? 1064 : 1090, step = stamps ? 102 : 124, labelSize = 38, numberSize = 58, down = 66
+  const top = stamps ? 1064 : 1090, step = stamps ? 121 : 146, labelSize = 38, numberSize = 58, down = 76
   const rows = list.map(([label, value, drawing], index) => {
     const y = top + index * step, number = [shape(value, bold)], name = shapeAll(label, text)
     const emoji = drawing ? `<g transform="translate(${(EDGE + widthOf(name, labelSize) + 14).toFixed(1)} ${y + down - labelSize + 2}) scale(${(labelSize * 1.1 / 36).toFixed(3)})">${drawing}</g>` : ''
