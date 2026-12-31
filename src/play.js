@@ -15,6 +15,7 @@ import { SCRAMBLE_ROUNDS } from './scramble.js'
 import { LEAST } from './imposter.js'
 import { ROULETTE_MAX, ROULETTE_MIN } from './roulette.js'
 import { CRASH_MAX, CRASH_MIN } from './crash.js'
+import { HORSE_MAX, HORSE_MIN } from './horse.js'
 import { FINE, FINE_MAX, FINE_MIN } from './taboo.js'
 import { BOUNTY_MIN } from './bounty.js'
 import { BOOST_MOST, CROWBAR_MOST, leftOf, ROB_MOST, spend } from './powers.js'
@@ -46,14 +47,14 @@ export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
 /** What each game is called on a leaderboard. */
-export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', scramble: 'scramble', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', roulette: 'roulette', crash: 'crash', draw: 'draw', survive: 'survive', poke: 'poke battles' }
-const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', scramble: 'scramble', imposter: 'imposter', ttt: 'ttt', roulette: 'roulette', crash: 'crash', draw: 'sketch', survive: 'survive' }
+export const GAME_TITLES = { flag: 'flag race', whosthat: 'pokeguess', zoom: 'zoom', closest: 'closest', math: 'math race', scramble: 'scramble', hangman: 'hangman', bomb: 'bomb', imposter: 'imposter', ttt: 'tic tac toe', penalty: 'penalties', horse: 'horse race', roulette: 'roulette', crash: 'crash', draw: 'draw', survive: 'survive', poke: 'poke battles' }
+const GAMES = { hangman: 'hangman', flag: 'flags', whosthat: 'pokeGuess', wyr: 'wyr', bomb: 'bomb', closest: 'closest', zoom: 'pokeZoom', math: 'math', scramble: 'scramble', imposter: 'imposter', ttt: 'ttt', penalty: 'penalty', horse: 'horse', roulette: 'roulette', crash: 'crash', draw: 'sketch', survive: 'survive' }
 /** The game that's running in a group, or nothing. There's only ever one, so nobody has to guess what an answer is for. */
 export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(name => name !== except && (name === 'hangman' ? parts.hangman?.board(chatId) : parts[GAMES[name]]?.isOn(chatId)))
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, penalty = null, horse = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, mark = () => {}, random = randomInt, now = Date.now }) {
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -67,7 +68,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const me = idsOf(sender[0])
     return me || isStop ? play({ group, me }) : say(LINES.ownNumber)
   })
-  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, roulette, crash, sketch, survive }, otherGame = name => runningGame(parts, chatId, name)
+  const parts = { hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, penalty, horse, roulette, crash, sketch, survive }, otherGame = name => runningGame(parts, chatId, name)
   const mayStop = async isTheirs => isTheirs || isOwner || (await chat.group()).isAdmin(sender)
   /** Ends whatever game is running. */
   async function cancel() {
@@ -76,7 +77,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     if (!name) return say(LINES.cancelNone)
     const game = parts[GAMES[name]]
     // Whoever is about to lose would like their coins back.
-    if (['roulette', 'crash'].includes(name) && !game.isLobby(chatId) && !isOwner) return say(LINES[`${name}NoStop`])
+    if (['roulette', 'crash', 'horse'].includes(name) && !game.isLobby(chatId) && !isOwner) return say(LINES[`${name}NoStop`])
     if (!await mayStop((game.isStarter ?? game.isActor)(chatId, sender))) return say(LINES.hangNotYours)
     stopGame(parts, chatId, name)
     await say(LINES.cancelled(name))
@@ -205,6 +206,55 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (targets.length && !them) return say(LINES.coinsNobody)
       if (them?.some(id => me.includes(id))) return say(LINES.tttSelf)
       ttt.challenge(chatId, me, who, them)
+    }),
+
+    penalty: inPrivate(async ({ group, me }) => {
+      if (!penalty) return say(LINES.inDevelopment)
+      const word = args.trim().toLowerCase()
+      if (isStop) {
+        if (!penalty.isOn(chatId)) return say(LINES.penaltyNoGame)
+        if (!penalty.isStarter(chatId, me) && !isOwner && !group.isAdmin(sender)) return say(LINES.hangNotYours)
+        penalty.stop(chatId)
+        return say(LINES.penaltyStopped)
+      }
+      if (/^(?:yes|y|accept|ok|okay|haan|ha)$/.test(word)) return penalty.accept(chatId, me, who) ? undefined : say(LINES.penaltyNotAsked)
+      if (/^(?:no|n|nah|nope|decline|nahi)$/.test(word)) return say(penalty.refuse(chatId, me) ? LINES.penaltyRefused : LINES.penaltyNotAsked)
+      if (penalty.isOn(chatId)) return say(LINES.penaltyOn)
+      const other = otherGame('penalty')
+      if (other) return say(LINES.finishFirst(other))
+      if (!targets.length && request.tagsMe) return say(LINES.penaltyMe)
+      const idsOf = id => group.people.find(ids => ids.includes(id))
+      const them = targets.length ? idsOf(targets[0]) : null
+      if (targets.length && !them) return say(LINES.coinsNobody)
+      if (them?.some(id => me.includes(id))) return say(LINES.penaltySelf)
+      penalty.challenge(chatId, me, who, them)
+    }),
+
+    /** Everyone pays what the first one named, and backs one of five. */
+    horse: inGroup(async ({ me }) => {
+      if (!horse) return say(LINES.inDevelopment)
+      const words = String(args ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+      if (isStop) return horse.isOn(chatId) ? cancel() : say(LINES.horseNone)
+      if (horse.isOn(chatId)) {
+        if (!horse.isLobby(chatId)) return say(LINES.horseOn)
+        if (/^(?:go|start)$/.test(words[0] ?? '')) return horse.isStarter(chatId, me) || isOwner ? horse.go(chatId) : say(LINES.horseNotYours)
+        // "/horse 3" or "/horse 100 3": the horse is the last number, and the bet is already set.
+        const picked = words.length && /^[1-5]$/.test(words.at(-1)) ? Number(words.at(-1)) : null
+        const stake = horse.stakeOf(chatId)
+        if (!horse.isIn(chatId, me) && balance(me) < stake) return say(LINES.horsePoor(who, balance(me), stake))
+        if (horse.isIn(chatId, me) && !picked) return say(LINES.horseIn)
+        return horse.join(chatId, me, who, picked)
+      }
+      const other = otherGame('horse')
+      if (other) return say(LINES.finishFirst(other))
+      const have = balance(me)
+      if (!have) return say(LINES.broke)
+      const [stated = '', number] = words
+      const stake = stated === 'all' ? Math.min(have, HORSE_MAX) : /^\d{1,9}$/.test(stated) ? Number(stated) : 0
+      if (!stake) return say(LINES.horseHow)
+      if (stake < HORSE_MIN || stake > HORSE_MAX) return say(LINES.horseRange(HORSE_MIN, HORSE_MAX))
+      if (stake > have) return say(LINES.betTooMuch(have))
+      horse.open(chatId, me, who, stake, /^[1-5]$/.test(number ?? '') ? Number(number) : null)
     }),
 
     roulette: inGroup(async ({ me }) => {

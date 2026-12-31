@@ -159,6 +159,8 @@ anime stickers, in weeb mode:
 \`/wyr\` friends guess what you'd pick
 \`/imposter\` one of you has a different word
 \`/ttt @someone\` tic tac toe, on a sticker
+\`/penalty @someone\` shootout, picked in dm
+\`/horse 100\` back one, winners split
 \`/roulette 100\` last one alive takes the pot
 \`/crash 100\` get out before it crashes
 \`/taboo\` a secret word nobody may say
@@ -348,6 +350,32 @@ const GAME_HELP = {
 > 60 seconds a move, or the other one wins
 > who starts is random
 > only wins that pay coins count for /lb`,
+  penalty: `*⚽ PENALTY*
+\`/penalty @someone\` asks them
+\`/penalty\` the first one to react plays you
+
+> they react, or say \`/penalty yes\` or \`no\`
+> you take turns: one shoots, one saves
+> both text me *left*, *middle* or *right* in dm
+> same corner is a save, any other is a goal
+> five kicks each, then one more each if level
+> 60 seconds a kick, or the other one wins
+> the winner gets 30 🪙
+> only wins that pay coins count for /lb
+`,
+  horse: `*🐎 HORSE RACE*
+\`/horse 100\` everyone puts in 100
+\`/horse 100 3\` the same, on horse 3
+
+> react to join, up to 10 people. 10 to 500
+> react 1️⃣ to 5️⃣ to pick your horse
+> no pick? you get one of the emptiest
+> \`/horse 3\` changes it before they run
+> winning horse's backers split the pot
+> nobody on it? the best placed one counts
+> alone? you get your coins back
+> \`/horse go\` doesn't wait 30 seconds
+`,
   roulette: `*🔫 ROULETTE*
 \`/roulette 100\` everyone puts in 100
 \`/roulette 100 me\` against me, right away
@@ -476,7 +504,8 @@ const GAME_HELP = {
 > everyone can add more, it adds up
 > counts: flag, pokeguess, zoom, closest,
 > math, scramble, bomb, imposter, ttt, draw,
-> survive, roulette, crash, duels, poke
+> survive, roulette, crash, duels, poke,
+> penalty, horse
 > you have to win it, second place gets nothing
 > several winners share it
 > nobody collects in a week? you get it back
@@ -519,7 +548,7 @@ const GAME_HELP = {
 > half of a lost bet goes in the lottery pot`
 }
 const GAME_ALIASES = {
-  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', loans: 'loan', borrow: 'loan', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
+  hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', horses: 'horse', horserace: 'horse', derby: 'horse', penalties: 'penalty', pen: 'penalty', shootout: 'penalty', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', loans: 'loan', borrow: 'loan', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
   matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
@@ -1019,6 +1048,36 @@ export const LINES = {
   rouletteOn: "there's already a gun going around. wait for it",
   rouletteNone: 'no roulette here. `/roulette 100` starts one',
   rouletteNoStop: "there's a bullet in and coins on the table. nobody leaves until it's over",
+  penaltyAsk: (from, to, seconds) => to ? `*⚽ PENALTY*\n${to}, ${from} wants a shootout\nreact to this message to start, ${seconds} seconds\n\n*in:* ${from}` : `*⚽ PENALTY*\n${from} wants a shootout\nfirst one to react to this message is in, ${seconds} seconds\n\n*in:* ${from}`,
+  penaltyIn: names => `*⚽ PENALTY*\n\n*in:* ${names.join(', ')}\n${names.length} playing, no more joining`,
+  penaltyNobody: name => `nobody faced ${name}. next time`,
+  penaltyKick: ({ news, shooter, keeper, sudden, seconds, link }) => `${news ? `${news}\n\n` : ''}${sudden ? '*sudden death.* ' : ''}${shooter} shoots, ${keeper} is in goal\nboth text me *left*, *middle* or *right* in dm, ${seconds} seconds${link ? `\n${link}` : ''}`,
+  penaltyShot: ({ shooter, keeper, shot, dive, isGoal, scores }) => `${isGoal ? '⚽ *GOAL!*' : '🧤 *SAVED!*'} ${shooter} went ${['left', 'middle', 'right'][shot]}, ${keeper} dived ${['left', 'middle', 'right'][dive]}\n\n${scores.map(({ name, goals }) => `${goals.map(goal => goal ? '⚽' : '❌').join('') || '·'} *${goals.filter(Boolean).length}* ${name}`).join('\n')}`,
+  penaltyLocked: (isShooter, corner) => `🔒 ${isShooter ? 'shooting' : 'diving'} ${['left', 'middle', 'right'][corner]}. watch the group`,
+  penaltyPicked: "you've picked already. no changing now",
+  penaltyWon: (who, coins) => `🏆 ${who} wins the shootout${coins ? ` +${coins} 🪙` : ', just for fun. no paid games left today'}`,
+  penaltyDraw: "ten each and still level. it's a draw, go home",
+  penaltyLeft: (who, winner, coins) => `${who} never picked${coins === null ? ', so this one is off' : `, so ${winner} wins${coins ? ` +${coins} 🪙` : ''}`}`,
+  penaltyNone: names => `${names.join(' and ')} both wandered off. shootout's off`,
+  penaltyOn: "there's already a shootout going. wait for it, or `/cancel`",
+  penaltyNoGame: 'no shootout here. `/penalty @someone` starts one',
+  penaltyNotAsked: "nobody asked you. `/penalty @someone` starts one",
+  penaltyRefused: 'ok, no game then',
+  penaltyStopped: 'ok, the shootout is off',
+  penaltySelf: "you can't shoot at yourself. tag someone else",
+  penaltyMe: "i've got no legs. tag a person",
+  horseLobby: ({ stake, stables, seconds, most, players, open }) => `*🐎 HORSE RACE*\n\n*${stake}* 🪙 each. whoever backed the winning horse splits the pot\n\n${stables.map((names, at) => `${at + 1}️⃣ ${names.join(', ') || '—'}`).join('\n')}\n\n${open ? `react to join, or react 1️⃣ to 5️⃣ to pick your horse. ${seconds} seconds, up to ${most} people\n` : ''}*pot:* ${stake * players} 🪙${open ? '' : `, no more joining`}`,
+  horseTrack: (left, stables, pot) => `*🐎 HORSE RACE*, ${pot} 🪙\n\n${left.map((far, at) => `${at + 1}️⃣ 🏁${'·'.repeat(far)}🐎${'·'.repeat(12 - far)}${stables[at].length ? ` ${stables[at].join(', ')}` : ''}`).join('\n')}`,
+  horseOver: ({ first, paid, winners, gain, stake }) => `🏁 *horse ${first}* gets there first${paid === first ? '' : `. nobody backed it, so horse ${paid} is the one that counts`}\n\n🏆 ${winners.join(', ')} ${gain ? `${winners.length > 1 ? 'take' : 'takes'} +${gain} 🪙${winners.length > 1 ? ' each' : ''}` : `${winners.length > 1 ? 'get their' : 'gets the'} ${stake} 🪙 back`}`,
+  horseAlone: (name, stake) => `nobody else came, so no race. ${name} keeps the ${stake} 🪙`,
+  horsePoor: (who, have, stake) => `${who}, you have ${have} 🪙 and this race is ${stake}`,
+  horseHow: 'how much do you want to bet. like `/horse 100`',
+  horseRange: (min, max) => `a horse race is ${min} to ${max} 🪙`,
+  horseIn: "you're in already. `/horse 3` moves you to horse 3",
+  horseNotYours: 'only whoever started it can send them off early',
+  horseOn: "they're already running. next one's yours",
+  horseNone: 'no horses here. `/horse 100` starts a race',
+  horseNoStop: "they're running. nobody calls it off now",
   tttAsk: (from, to, seconds) => to ? `*⭕ TIC TAC TOE*\n${to}, ${from} wants to play you\nreact to this message to start, ${seconds} seconds\n\n*in:* ${from}` : `*⭕ TIC TAC TOE*\n${from} wants to play\nfirst one to react to this message is in, ${seconds} seconds\n\n*in:* ${from}`,
   tttIn: names => `*⭕ TIC TAC TOE*\n\n*in:* ${names.join(', ')}\n${names.length} playing, no more joining`,
   tttNobody: name => `nobody took ${name}'s tic tac toe. next time`,
@@ -1348,6 +1407,13 @@ export const LINES = {
 
 *⭕ TIC TAC TOE*
 > 30 for winning, nothing for a draw
+
+*⚽ PENALTY*
+> 30 for winning, five kicks each
+
+*🐎 HORSE RACE*
+> everyone bets the same, 10 to 500
+> the winning horse's backers split it all
 
 *🔫 ROULETTE*
 > everyone bets the same, 10 to 500
