@@ -636,6 +636,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       // Otherwise the starting coins of people who never play would be free money.
       if (!coins.hasPlayed(chatId, victim)) return say(LINES.robNew)
       if (balance(victim) < ROB_MIN) return say(LINES.robThem)
+      // Only up, never down: someone with less than you isn't worth robbing.
+      if (balance(victim) < balance(me)) return say(LINES.robPoorer)
       const safe = (coins.get(chatId, victim, 'robbedAt') ?? 0) + ROB_EVERY - now()
       if (safe > 0) return say(LINES.robSafe(duration(Math.ceil(safe / 60_000) * 60)))
       const shield = leftOf(coins, chatId, victim, 'shield', now())

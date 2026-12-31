@@ -1312,8 +1312,9 @@ test('coins: daily, bets and robbing add up', async () => {
   assert.deepEqual([has('c@lid'), has('b@lid'), sent[0].mentions], [115, 85, ['b@lid']])
   assert.equal(await run('rob', '', c), LINES.robWait('1h 0m'))
   world.time += 3_600_000
-  world.dice = 60
-  await run('rob', '', c)
+  world.dice = 5
+  // c has more coins now, so c can't rob b. b is poorer and can rob up.
+  await run('rob', '', { sender: ['b@lid'], targets: ['c@lid'] })
   assert.equal(has('c@lid') + has('b@lid'), 200)
   assert.ok(has('b@lid') > 85)
   assert.match(await run('rich'), /1\. @[bc] \*1\d\d\*\n2\. @[bc][\s\S]*3\. @a \*0\*/)

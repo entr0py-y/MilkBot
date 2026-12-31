@@ -464,6 +464,7 @@ const GAME_HELP = {
 
 > works 40% of the time, or you pay them
 > once an hour, and you both need 50 coins
+> only people with at least your coins
 > you can't take more than you have yourself
 > 200 at the very most, 300 with a crowbar
 > someone who got robbed is safe for an hour
@@ -1340,6 +1341,7 @@ export const LINES = {
   robNew: "they haven't played yet. let them open a wallet first",
   robSafe: time => `someone just robbed them. they're safe for ${time}`,
   robThem: "they're broke. have some shame",
+  robPoorer: "they've got less than you. you can only rob people with as much as you or more",
   robbed: [
     (who, amount) => `you took ${amount} 🪙 from ${who}. they didn't even notice`,
     (who, amount) => `${who} just lost ${amount} 🪙. check your pockets`
@@ -1369,6 +1371,7 @@ export const LINES = {
 *🥷 ROB*
 > works 40% of the time, or you pay them
 > once an hour, and you both need 50 coins
+> only people with at least your coins
 > you can't take more than you have yourself
 > 200 at the very most, 300 with a crowbar
 > someone who got robbed is safe for an hour

@@ -73,13 +73,16 @@ test('insurance gives half of a lost bet back', async () => {
 })
 
 test('a shield stops robbing for 8 hours, and is gone when its owner robs', async () => {
-  const { shop, rob, has, world } = setup()
+  const { shop, rob, has, world, coins } = setup()
   await shop('shield', B)
+  // The shield cost the victim coins, so they're topped up: nobody robs someone poorer than them.
+  coins.add('g', B, 150)
   assert.match(await rob(), /shield up/)
   assert.equal(has(A), 1000)
   assert.match(await rob(B), /shield is gone/)
   assert.doesNotMatch(await rob(), /shield up/)
   await shop('shield', B)
+  coins.add('g', B, 150)
   world.time += 8 * HOUR
   assert.doesNotMatch(await rob(), /shield up/)
 })
@@ -106,9 +109,11 @@ test('crowbar, mask and dog change how a robbery goes', async () => {
   assert.deepEqual([mask.has(A), mask.has(B)], [850, 1000])
   const dog = setup()
   await dog.shop('dog', B)
+  // Topped up as well, so the robber isn't richer than the victim: 120 more than the 1080 it was before.
+  dog.coins.add('g', B, 120)
   dog.world.rolls = [99, 0]
   assert.match(await dog.rob(), /paid double/)
-  assert.deepEqual([dog.has(A), dog.has(B)], [800, 1080])
+  assert.deepEqual([dog.has(A), dog.has(B)], [800, 1200])
 })
 
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
