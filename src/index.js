@@ -52,6 +52,7 @@ import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigg
 import { createStones } from './stones.js'
 import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
+import { createVibe } from './vibe.js'
 import { LINES } from './voice.js'
 import { createUsage } from './usage.js'
 import { createTtt } from './ttt.js'
@@ -325,7 +326,9 @@ sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, reachou
     // Groups only see that it was updating and is back.
     for (const key of away.takeNotices()) tell(key.remoteJid, { text: LINES.back, edit: key })
     trouble.flush()
-    if (updated && owner.length) tell(owner[0], { text: updated.worked ? LINES.updateWorked(updated.title, updated.notes) : LINES.updateFailed(updated.title) })
+    // Whoever asked for it with /vibecode hears it where they asked. In private that's the owner's own chat already.
+    const waited = updated ? vibe.landed(updated) : []
+    if (updated && owner.length && !waited.some(chat => !isGroup(chat))) tell(owner[0], { text: updated.worked ? LINES.updateWorked(updated.title, updated.notes) : LINES.updateFailed(updated.title) })
     console.log(`Connected. Tag the bot in a group, or send it a private message.`)
     if (owner.length) {
       owner = await allIds(owner[0])
@@ -436,22 +439,24 @@ async function draw({ kind, ids, names, ...data }) {
 let updating = false
 /** Gets the newest version and restarts into it. The launcher goes back if it doesn't start. */
 async function updateBot(say) {
-  if (updating) return say(LINES.updateBusy)
+  if (updating) { await say(LINES.updateBusy); return 'busy' }
   updating = true
   try {
     const found = await update.check()
-    if (!found) return await say(LINES.updateNone)
+    if (!found) { await say(LINES.updateNone); return 'none' }
     await say(LINES.updateFound(found.title))
     await update.install(found)
   } catch (error) {
     console.error('Update failed:', error.message)
-    return await say(error.needsSetup ? LINES.updateSetup : LINES.updateBroken)
+    await say(error.needsSetup ? LINES.updateSetup : LINES.updateBroken)
+    return 'failed'
   } finally {
     updating = false
   }
   writeFileSync(path.join(DATA_DIR, 'updating'), '')
   // Not awaited: this answer has to finish first, or its own message would wait for the restart.
   setTimeout(() => goodbye(RESTART), 500)
+  return 'installed'
 }
 
 async function sendBackup(jid = owner[0]) {
@@ -645,6 +650,8 @@ async function respond(message, request) {
     },
     sendBackup: () => sendBackup(chat),
     update: updateBot,
+    isBoss: !message.key.fromMe && (request.sender ?? []).some(id => owner.includes(id)),
+    vibecode: prompt => vibe.send(chat, prompt),
     health: checkHealth,
     /** Sends something of a game in one line with the answers to it. Returns the sent message, or null when that didn't work. */
     inGame: content => new Promise(resolve => inOrder(`bomb ${chat}`, async () => resolve(await tell(chat, content)))),
@@ -855,6 +862,13 @@ const portal = createPortal({
   }
 })
 portal.start()
+
+/** /vibecode: what the owner wants built goes to T3 Code on their computer, and the finished version installs itself. */
+const vibe = createVibe({
+  ...config.live, store: openStore(path.join(DATA_DIR, 'vibe.json')), current: update.current,
+  say: (chat, text) => tell(chat, { text }), update: async () => { let why = ''; const result = await updateBot(async text => { why = text }); return { result, why } }
+})
+vibe.start()
 
 async function goodbye(code = 143) {
   // The page says it stopped on purpose, instead of waiting to notice it's gone. Sent while everything else is saved.

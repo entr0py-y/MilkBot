@@ -92,7 +92,7 @@ Send `/help` in WhatsApp for the menu: the categories, each with its emoji. `/he
 - `/help stones` — `/stones`
 - `/help poke` — `/poke` (in the bot's DM; in a group it links there), `/poke team`, `/poke battle`, `/poke trade` (in a group)
 - `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime sticker, `/remove` takes someone out of the group)
-- `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/backup`, `/mod` (link to the mod page), `/health` *(owner only)*
+- `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/vibecode` (builds a feature through T3 Code), `/backup`, `/mod` (link to the mod page), `/health` *(owner only)*
 - `/help more` — `/pdf3`, `/rename`, `/image`, `/shame`, `/info` (also `/ping`), `/globalstat` (users, groups, commands and more across the whole bot, without names)
 - `/help all` — prints every public category at once
 
@@ -102,6 +102,7 @@ Mistyped commands get a closest-match suggestion automatically.
 
 - **`/update`** (owner DM): downloads the latest commit from `package.json`'s `repository` (`entr0py-y/MilkBot`), verifies syntax and module loading, swaps code in place, and restarts. Chats only see that it's updating and then that it's back; a short *what's new* changelog from the commit message goes to the owner's DM. Under `phone/bot`, a version that crashes before connecting rolls back automatically. Dependency changes require a manual install.
 - **`/backup`** (owner DM): coins, the lottery, settings, and `/lore` are backed up daily to `data/backups/` (kept 7 days) and sent on Sunday evenings. Backups never include the WhatsApp login, API keys, or other messages. Restore with `sh phone/bot restore <file>`.
+- **`/vibecode <idea>`** (owner's own number only): goes through the live site (`site/api/vibe.js`) to a signed T3 Code webhook on the owner's computer. An agent there answers with a time estimate, builds and tests it, pushes, and the bot updates itself. The site needs `VIBE_HOOK_URL`, `VIBE_HOOK_SECRET` and `VIBE_TOKEN`; the computer keeps `{ url, token }` in `~/.config/milkbot/vibe.json` for `scripts/vibe.js`.
 - **`/health`** (owner DM): checks WhatsApp connection, AI models, `yt-dlp`, `ffmpeg`, disk space, backups, updates, send volume, and recent errors. Errors and crashes trigger rate-limited owner DMs (max once per 6 hours per issue).
 
 ## Environment Variables

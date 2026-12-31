@@ -252,6 +252,7 @@ in a dm:
 \`/group g1 ai off\` changes it from here
 \`/group g1 unregister\` turns me off there
 \`/update\` updates me from github
+\`/vibecode idea\` claude builds it into me
 \`/backup\` saves coins, settings and lore
 \`/mod\` link to the mod page
 \`/health\` checks that everything works
@@ -739,6 +740,21 @@ export const LINES = {
   updateNone: 'already on the newest version',
   updateFound: title => `new version: ${title}\nback in a minute`,
   updateBusy: 'already on it',
+  vibeHow: 'tell me what to build. like `/vibecode add a coin flip command`',
+  vibeSent: '🛠️ sent to claude on your computer. it tells you how long it takes first',
+  vibeEta: text => `⏱️ ${text}`,
+  vibeAsk: text => `❓ ${text}\n\n> answer with \`/vibecode your answer\``,
+  vibeDone: text => `✅ ${text}\n\n> updating myself now, back in a minute`,
+  vibeOver: text => `✅ ${text}`,
+  vibeFail: text => `❌ ${text}`,
+  vibeLive: "🚀 it's live. try it",
+  vibeStuck: "it's pushed, but i can't get the new version. try `/update`",
+  vibeQuiet: "no word from claude yet. t3 code is closed or busy, so it starts once it can",
+  vibeGone: "t3 code never came on, so i dropped that `/vibecode`. send it again when it's open",
+  vibeUnsent: "couldn't reach your computer. nothing was sent, try again in a bit",
+  vibeFull: most => `${most} are waiting already. let claude finish one first`,
+  vibeLong: 'too long. keep it under 4000 letters',
+  vibeOff: "this only works with the live page set up",
   updateSetup: 'that version needs new libraries, so it has to be set up from the computer. nothing changed',
   updateBroken: "couldn't get the new version. nothing changed, still running the old one",
   /** Only the owner hears what changed. */
