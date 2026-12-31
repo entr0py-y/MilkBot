@@ -143,6 +143,7 @@ anime stickers, in weeb mode:
 \`/afk sleeping\` i tell anyone who tags you
 \`/bday 14 march\` i wish you on the day
 \`/pick 3 clowns\` tags 3 random people
+\`/flip\` flips a coin, heads or tails
 \`/poll q | a | b\` starts a poll
 \`/score arsenal\` football scores
 > \`/quote sticker\` sends it as a sticker`,
@@ -1466,6 +1467,7 @@ export const LINES = {
   richEmpty: 'nobody has played yet. start with `/daily`',
   pickHow: 'pick what. like `/pick 3 clowns`',
   pickMax: max => `max ${max} at once. that's not picking, that's a census`,
+  flipped: isHeads => `🪙 it's *${isHeads ? 'heads' : 'tails'}*`,
   pickNobody: "there's nobody here to pick",
   pickedOne: [
     ({ what, who }) => `the ${what} in this group is ${who}`,
