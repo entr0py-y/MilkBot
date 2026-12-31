@@ -579,7 +579,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (shield) return say(LINES.robShield(duration(Math.ceil(shield / 60_000) * 60)))
       // Nobody robs from behind a shield.
       const dropped = leftOf(coins, chatId, me, 'shield', now()) > 0
-      coins.set(chatId, me, { robbed: now(), shield: undefined })
+      coins.set(chatId, me, { robbed: now(), ...(dropped && { shield: now() }) })
       const crowbar = leftOf(coins, chatId, me, 'crowbar', now()) > 0
       if (crowbar) spend(coins, chatId, me, 'crowbar')
       const worked = random(100) < (crowbar ? 60 : 40)

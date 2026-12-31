@@ -45,12 +45,12 @@ test('/items lists power-ups and sells each only when it is used up', async () =
   assert.match(await shop('lucky charm'), /\*450\*/)
   assert.match(await shop(''), /🍀 lucky charm, 3 left/)
   assert.match(await shop('insurance', B), /bought ☂️ \*insurance\*, you have \*600\*/)
-  world.time += 8 * HOUR
+  world.time += 9 * HOUR
   assert.match(await shop('shield'), /bought/)
   assert.equal(has(A), 300)
   assert.match(await shop('charm'), /already/)
   assert.match(await shop('crowbar'), /bought/)
-  assert.equal(await shop('mask'), LINES.shopPoor('mask', 150, 100))
+  assert.equal(await shop('mask'), LINES.slotsFull(3))
 })
 
 test('a charm adds half to 3 wins, never more than 250, one a day', async () => {
@@ -146,6 +146,29 @@ test('a parachute gives half of a crashed bet back', async () => {
   await tick()
   assert.match(said.at(-1), /-50 🪙, the parachute saved 50/)
   assert.deepEqual([has(A), coins.get('g', A, 'parachute')], [650, 1])
+})
+
+test('3 slots, and a used up or run out one cools for an hour', async () => {
+  const { shop, bet, coins, world } = setup({ rich: 5000 })
+  for (const item of ['shield', 'dog', 'insurance']) assert.match(await shop(item), /bought/)
+  assert.equal(await shop('mask'), LINES.slotsFull(3))
+  for (let i = 0; i < 3; i++) await bet('10 up', false)
+  assert.equal(await shop('mask'), LINES.slotsCooling('1h 0m'))
+  assert.match(await shop(''), /slots: 2 of 3 in use, 1 cooling \(1h 0m\)/)
+  world.time += HOUR
+  assert.match(await shop('mask'), /bought/)
+  // The shield runs out, and buying it again later doesn't skip the wait.
+  world.time = coins.get('g', A, 'shield')
+  assert.equal(await shop('shield'), LINES.slotsCooling('1h 0m'))
+  world.time += HOUR
+  assert.match(await shop('shield'), /bought/)
+})
+
+test('a dropped shield leaves its slot cooling', async () => {
+  const { shop, rob } = setup({ rich: 5000 })
+  await shop('shield')
+  await rob()
+  assert.match(await shop(''), /0 of 3 in use, 1 cooling/)
 })
 
 test('the items page fits a phone', () => {

@@ -452,6 +452,8 @@ const GAME_HELP = {
 > 🪂 parachute 300: 2 crashes, half back
 > a rob moves 200 coins at the very most
 > all but shield and dog: 1 a day
+> you can hold 3 at once
+> used up or over? its slot waits 1 hour
 > robbing someone drops your shield`,
   daily: `*🪙 DAILY*
 \`/daily\` once a day
@@ -1506,7 +1508,9 @@ export const LINES = {
   divorcePoor: (price, has) => `a divorce costs ${price} 🪙 and you have *${has}*. looks like love wins`,
   divorced: (name, price) => `💔 you and *${name}* are divorced. the lawyer took ${price} 🪙`,
   shop: (items, coins) => ['*🛍️ SHOP*, for your /profile', '', ...items.map(({ n, name, price, isOwned, isOn }) => `*${n}.* ${name}${isOn ? ' ✅' : isOwned ? ', yours' : ` *${price}* 🪙`}`), '', "`/shop 3` buys number 3, or puts it on if it's yours", '`/shop 9 milk` puts your word on the beads', '`/shop reset` goes back to pink', `you have *${coins}* 🪙`].join('\n'),
-  items: (powers, coins) => ['*🎒 ITEMS*', '', ...powers.flatMap(({ n, sign, name, price, does, active }) => [`*${n}.* ${sign} ${name}${active ? `, ${active}` : ` *${price}* 🪙`}`, `> ${does}`]), '', '`/items shield` or `/items 1` buys one', `you have *${coins}* 🪙`].join('\n'),
+  items: (powers, coins, { held, most, waits }) => ['*🎒 ITEMS*', `slots: ${held} of ${most} in use${waits.length ? `, ${waits.length} cooling (${waits.join(', ')})` : ''}`, '', ...powers.flatMap(({ n, sign, name, price, does, active }) => [`*${n}.* ${sign} ${name}${active ? `, ${active}` : ` *${price}* 🪙`}`, `> ${does}`]), '', '`/items shield` or `/items 1` buys one', `you have *${coins}* 🪙`].join('\n'),
+  slotsFull: most => `all ${most} slots are full. use one up first`,
+  slotsCooling: time => `no free slot. the next one opens in ${time}`,
   itemsNo: 'no such item. `/items` shows them all',
   powerBought: ({ sign, name, does }, left) => `bought ${sign} *${name}*, you have *${left}* 🪙 left\n> ${does}`,
   powerHave: ({ sign, name }, left) => `you already have the ${sign} *${name}*, ${left}`,

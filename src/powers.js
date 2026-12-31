@@ -26,9 +26,24 @@ export function leftOf(coins, chat, ids, id, now) {
   return POWERS.find(power => power.id === id).lasts ? Math.max(0, kept - now) : kept
 }
 
-/** Takes one use, and returns how many are left. */
+/** How many can be held at once, and how long a slot stays shut after what was in it is gone. */
+export const SLOTS = 3, COOLDOWN = HOUR
+
+/**
+ * The slots someone can't fill right now: how many hold something, and when each cooling one opens, the soonest first.
+ * Something that runs on time cools from the moment it ran out, and something used up from its last use, which is written down in `cooling`.
+ */
+export function slotsOf(coins, chat, ids, now) {
+  const held = POWERS.filter(({ id }) => leftOf(coins, chat, ids, id, now)).length
+  const ranOut = POWERS.filter(({ lasts }) => lasts).map(({ id }) => coins.get(chat, ids, id)).filter(end => end && end <= now).map(end => end + COOLDOWN)
+  const cooling = [...coins.get(chat, ids, 'cooling') ?? [], ...ranOut].filter(open => open > now).sort((a, b) => a - b)
+  return { held, cooling, free: Math.max(0, SLOTS - held - cooling.length) }
+}
+
+/** Takes one use, and returns how many are left. The last one leaves its slot cooling. */
 export function spend(coins, chat, ids, id) {
   const left = Math.max(0, (coins.get(chat, ids, id) ?? 0) - 1)
-  coins.set(chat, ids, { [id]: left || undefined })
+  const now = coins.now(), cooling = (coins.get(chat, ids, 'cooling') ?? []).filter(open => open > now)
+  coins.set(chat, ids, { [id]: left || undefined, ...(!left && { cooling: [...cooling, now + COOLDOWN] }) })
   return left
 }

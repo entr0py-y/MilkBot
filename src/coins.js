@@ -25,6 +25,7 @@ function merge(wallet, other) {
   else facts.loan = wallet.loan ?? other.loan
   // Power-ups from the shop: whichever has more left.
   for (const { id: power } of POWERS) if (wallet[power] || other[power]) facts[power] = Math.max(wallet[power] ?? 0, other[power] ?? 0)
+  if (wallet.cooling || other.cooling) facts.cooling = [...wallet.cooling ?? [], ...other.cooling ?? []]
   if (wallet.powerDays || other.powerDays) facts.powerDays = { ...other.powerDays, ...wallet.powerDays }
   Object.assign(wallet, { ...other, ...wallet, ...facts })
 }
@@ -47,6 +48,7 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
   for (const { ids } of [...wallets]) find(null, ids)
 
   return {
+    now,
     /** Whether someone ever used their coins. */
     hasPlayed: (group, ids) => Boolean(find(group, ids)),
     /** Everyone starts with some, even before their first command. */
