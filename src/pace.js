@@ -24,7 +24,9 @@ function createLine({ every, burst, room }) {
     rest: at => until(room, at),
     /** Leaves nothing in stock for a moment to come, so from there on they go one by one. */
     drain(at) { due = Math.max(due, at + (burst - 1) * every) },
-    isEmpty: at => due <= at
+    isEmpty: at => due <= at,
+    /** How much of the stock is used up, from 0 to 1. At 1 everything waits. */
+    used: at => Math.min(1, Math.max(0, due - at) / (every * burst))
   }
 }
 
@@ -81,6 +83,8 @@ export function createPace({ now = () => performance.now(), later = setTimeout, 
     /** Sends nothing at all for a while, because WhatsApp said that it's too much. */
     pause(ms) { pausedUntil = Math.max(pausedUntil, now() + ms); all.drain(pausedUntil) },
     isPaused: () => pausedUntil > now(),
+    /** How close it is to having to hold back, from 0 to 1. */
+    fullness: () => pausedUntil > now() ? 1 : Math.max(all.used(now()), long.used(now())),
     /** Whether it was too much for a whole evening, and not just for a minute. */
     isWornOut: () => long.wait(now()) > TOO_LONG,
     /** How many messages went out in the last minutes. */

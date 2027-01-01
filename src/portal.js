@@ -66,7 +66,7 @@ export function createPost({ timeout = 10_000 } = {}) {
  * `whatsapp` is what it can do: `sendCode(text)` texts the owner and says whether that worked, `groups()` lists the groups it's in as { jid, name, people },
  * `members(jid)`, `inviteInfo(code)`, `join(code)`, `hello(jid, text)`, `findNumber(digits)`, `allIds(jid)`, `leaveBehind(jid)` and `forgetTalk(jid)`.
  */
-export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', line = LINES.portalCode, owner = false, state, nameOf = () => '', whatsapp, post = createPost(), now = Date.now, later = setTimeout, random = randomInt }) {
+export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', line = LINES.portalCode, owner = false, load = () => null, state, nameOf = () => '', whatsapp, post = createPost(), now = Date.now, later = setTimeout, random = randomInt }) {
   const isOn = Boolean(url && token), inbox = isOn ? new URL(inboxPath, url).href : ''
   /** One per browser that asked, so nobody can make someone else's stop working. */
   const codes = new Map()
@@ -108,9 +108,12 @@ export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', l
       return {
         groups: state.coded().map(({ jid, name }) => ({ ...groupView({ jid, name, people: found.get(jid)?.people }), isGone: Boolean(inside) && !found.has(jid) })),
         others: (inside ?? []).filter(({ jid }) => !state.isGroupOn(jid)).map(({ jid, name, people }) => ({ jid, name, people })),
-        people: state.users().map(personView)
+        people: state.users().map(personView),
+        load: load()
       }
     },
+    /** How loaded the bot is, which an open page asks for again and again. */
+    load: () => ({ load: load() }),
     mode({ jid, name, value }) {
       const group = registered(jid)
       if (!changeMode({ state, forgetTalk: whatsapp.forgetTalk }, jid, name, value)) refuse("That setting doesn't exist.")
@@ -201,7 +204,8 @@ export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', l
       if (what === 'link') return { ok: true, ...useLink(String(lid)) }
       const session = sessionOf(sid)
       if (!session) return { ok: false, signedOut: true, error: 'You were signed out. Ask for a new code.' }
-      session.usedAt = now()
+      // A page that is only left open isn't someone doing something.
+      if (what !== 'load') session.usedAt = now()
       if (what === 'logout') { sessions.delete(sid); return { ok: true } }
       if (!Object.hasOwn(actions, what)) refuse("The bot doesn't know that yet. Update it first.")
       return { ok: true, ...await actions[what](about) }
@@ -219,7 +223,7 @@ export function createPortal({ url = '', token = '', inboxPath = '/api/inbox', l
     const { asks = [] } = await post(inbox, token, { replies: handing })
     replies = replies.slice(handing.length)
     for (const ask of asks) replies = [...replies, { id: ask.id, reply: await answer(ask) }]
-    if (asks.length) busyUntil = now() + 60_000
+    if (asks.some(ask => ask.do !== 'load')) busyUntil = now() + 60_000
     return asks.length > 0
   }
   const pause = () => replies.length ? 0 : now() < busyUntil ? PACE.busy : [...sessions.keys()].some(sid => now() - (sessionOf(sid)?.usedAt ?? -Infinity) < 10 * 60_000) ? PACE.open : PACE.idle

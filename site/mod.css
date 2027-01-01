@@ -10,6 +10,18 @@
 .mod button:disabled { opacity: 0.6; cursor: default; }
 @media (hover: hover) { .mod .quiet:hover:not(:disabled) { background: var(--accent-soft); } .mod .loud:hover:not(:disabled) { background: #4a1c33; } }
 
+.mod .load { max-width: 560px; margin-bottom: 56px; --level: var(--ok); }
+.mod .load.warn { --level: var(--warn); } .mod .load.bad { --level: #a32a1f; } .mod .load.stale { --level: var(--muted); }
+.mod .load:is(.ok, .warn) { color: inherit; }
+.mod .level { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mod .level b { color: var(--level); overflow-wrap: anywhere; } .mod .level span { font-variant-numeric: tabular-nums; }
+.mod .track { height: 12px; margin: 8px 0 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.mod .track span { display: block; height: 100%; background: var(--level); transform: scaleX(0); transform-origin: left; transition: transform 300ms var(--ease), background-color 300ms var(--ease); }
+.mod .load.stale .track { opacity: 0.5; }
+.mod .load .muted { font-size: 14px; } .mod .load .quiet { margin-left: -12px; }
+@media (prefers-reduced-motion: reduce) { .mod .track span { transition: none; } }
+@media (forced-colors: active) { .mod .track { border: 1px solid; } .mod .track span { background: Highlight; } }
+
 .mod form > label:first-child { display: block; margin-bottom: 6px; font-weight: 500; }
 .mod .row { display: flex; gap: 8px; }
 .mod .row input { flex: 1; min-width: 0; }

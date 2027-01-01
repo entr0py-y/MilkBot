@@ -11,7 +11,7 @@ import { createBackup, isWeeklyTime } from './backup.js'
 import { createMatchBets, resultMessage } from './matchbets.js'
 import { createBomb } from './bomb.js'
 import { dueIn, isWishingTime, wish } from './birthday.js'
-import { renderBirthday, renderBoard, renderPair, renderShame, renderSheet, renderWanted, renderWeek } from './board.js'
+import { renderBirthday, renderBoard, renderPair, renderSheet, renderWanted, renderWeek } from './board.js'
 import { createBot } from './bot.js'
 import { config, DATA_DIR } from './config.js'
 import { graphemes } from './emoji.js'
@@ -45,6 +45,7 @@ import { createScramble } from './scramble.js'
 import { createCoins } from './coins.js'
 import { answerLine } from './marry.js'
 import { createPeople } from './people.js'
+import { createLoad } from './load.js'
 import { createPortal, createPost } from './portal.js'
 import { createReminders } from './remind.js'
 import { FOR_ADMINS, laneOf, readCommand } from './commands.js'
@@ -64,6 +65,7 @@ import { createPenalty } from './penalty.js'
 import { createRoulette } from './roulette.js'
 import { createCrash } from './crash.js'
 import { createTaboo } from './taboo.js'
+import { renderTomatoes } from './tomato.js'
 import { createBounties } from './bounty.js'
 import { createLoans } from './loan.js'
 import { createDrawPage, createSketch } from './sketch.js'
@@ -99,6 +101,7 @@ growSavings(DATA_DIR)
 
 const logger = pino({ level: 'error' })
 const pace = createPace()
+const load = createLoad({ fullness: pace.fullness }).start()
 const trouble = createTrouble({
   store: openStore(path.join(DATA_DIR, 'trouble.json')),
   say: async text => Boolean(online && owner.length && await tell(owner[0], { text }))
@@ -440,7 +443,7 @@ async function draw({ kind, ids, names, ...data }) {
   if (kind === 'bday') return renderBirthday({ name: names[0], avatar: await face(ids[0]) })
   if (kind === 'wanted') return renderWanted({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'sheet') return renderSheet({ ...data, name: names[0], avatar: await face(ids[0]) })
-  if (kind === 'shame') return renderShame({ ...data, name: names[0], avatar: await face(ids[0]) })
+  if (kind === 'tomato') return renderTomatoes({ ...data, name: names[0], avatar: await face(ids[0]) })
   if (kind === 'week') return renderWeek({ ...data, avatar: await face(ids[0]) })
   if (kind !== 'pair') return renderBoard({ ...data, avatar: await face(ids?.[0]) })
   const avatars = await Promise.all(ids.map(face))
@@ -860,7 +863,7 @@ createPortal({
 
 /** The owner's hidden page on the live site. */
 const portal = createPortal({
-  ...config.live, state, nameOf: ids => stones.nameOf(ids) || people.nameOf(ids) || ids.map(id => names.get(id)).find(Boolean) || '',
+  ...config.live, load: () => load.now(), state, nameOf: ids => stones.nameOf(ids) || people.nameOf(ids) || ids.map(id => names.get(id)).find(Boolean) || '',
   whatsapp: {
     sendCode: async text => Boolean(online && owner.length && await inTime(tell(owner[0], { text }, {}, { isUrgent: true }), 15_000).catch(() => null)),
     groups: async () => Object.values(await inTime(sock.groupFetchAllParticipating(), 15_000)).filter(({ isCommunity }) => !isCommunity).map(({ id, subject, participants }) => ({ jid: id, name: subject, people: participants.length })),
@@ -1179,7 +1182,8 @@ function receive(message) {
   // Someone has to be able to mute a group while the bot is still busy with everyone's answers, and a song, a sticker or the AI
   // shouldn't keep everyone else in the chat waiting. The owner's setup commands go first as well.
   const lane = request.admin ? 'quick' : laneOf(request.command?.name)
-  inOrder(lane === 'quick' ? key.remoteJid : `${lane} ${key.remoteJid}`, () => respond(message, request).finally(leave))
+  const job = load.enter({ isSlow: lane === 'slow' })
+  inOrder(lane === 'quick' ? key.remoteJid : `${lane} ${key.remoteJid}`, () => { job.begin(); return respond(message, request).finally(() => { leave(); job.end() }) })
 }
 sock.ev.on('messages.upsert', ({ messages }) => {
   for (const message of messages) {

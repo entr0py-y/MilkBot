@@ -31,7 +31,7 @@ function fakeRedis() {
 }
 
 /** The page's server, a bot, and a browser, as far as they matter here. */
-function setup(t, { inside = [{ jid: '1@g.us', name: 'Core', people: 5 }, { jid: '2@g.us', name: 'Other', people: 9 }], whatsapp = {} } = {}) {
+function setup(t, { load, inside = [{ jid: '1@g.us', name: 'Core', people: 5 }, { jid: '2@g.us', name: 'Other', people: 9 }], whatsapp = {} } = {}) {
   forgetAll()
   const redis = fakeRedis(), clock = { time: Date.now() }, texts = [], said = [], left = []
   t.mock.method(globalThis, 'fetch', redis.fetch)
@@ -44,7 +44,7 @@ function setup(t, { inside = [{ jid: '1@g.us', name: 'Core', people: 5 }, { jid:
   const state = createState(path.join(dir, `${Math.random()}.json`))
   state.addGroup('1@g.us', 'Core')
   const portal = createPortal({
-    url: 'https://page.test/api/push', token: 'only-for-tests', state, now: () => clock.time, nameOf: ids => ids.includes('911234567890@s.whatsapp.net') ? 'Asha' : '',
+    url: 'https://page.test/api/push', token: 'only-for-tests', state, load, now: () => clock.time, nameOf: ids => ids.includes('911234567890@s.whatsapp.net') ? 'Asha' : '',
     post: async (url, token, body) => { assert.equal(url, 'https://page.test/api/inbox'); const { code, body: json } = await call(inbox, body, { authorization: `Bearer ${token}` }); assert.equal(code, 200); return json },
     whatsapp: {
       sendCode: async text => { texts.push(text); return true }, groups: async () => inside, members: async () => [], hello: async (jid, text) => { said.push([jid, text]) },
@@ -248,4 +248,23 @@ test('asking the page keeps one connection open', async t => {
   for (let i = 0; i < 3; i++) assert.deepEqual(await post(url, 't', { replies: [] }), { asks: [] })
   assert.equal(connections, 1)
   await assert.rejects(post(url, 'wrong', {}), /401/)
+})
+
+test('the page shows how loaded the bot is, and looking at it is not doing something', async t => {
+  let level = 12
+  const { ask, signIn, clock, portal } = setup(t, { load: () => ({ level, cause: 'waiting' }) }), session = await signIn()
+  assert.equal((await ask({ do: 'list', session })).load.level, 12)
+  level = 88
+  assert.deepEqual((await ask({ do: 'load', session })).load, { level: 88, cause: 'waiting' })
+  assert.equal((await ask({ do: 'load' })).signedOut, true)
+  // The bot doesn't hurry for it, as it would all day long otherwise.
+  clock.time += 61_000
+  await ask({ do: 'load', session })
+  assert.equal(portal.pause(), 3000)
+  // Left open, it still ends after an hour.
+  for (let i = 0; i < 6; i++) { clock.time += 10 * 60_000; await ask({ do: 'load', session }) }
+  assert.equal((await ask({ do: 'load', session })).signedOut, true)
+  // A bot from before this says nothing about it.
+  const old = setup(t), other = await old.signIn()
+  assert.equal((await old.ask({ do: 'list', session: other })).load, null)
 })

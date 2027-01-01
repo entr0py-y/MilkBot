@@ -86,14 +86,14 @@ Send `/help` in WhatsApp for the menu: the categories, each with its emoji. `/he
 
 - `/help tools` — `/remind 8pm book tickets` (tags you then; as a reply it brings you back to that message), `/reminders`, `/ask` (a question about a photo, PDF or message), `/translate` (to English, or `/translate spanish`), `/weather delhi`, `/pdf` (`/pdf3` takes only the last 3 minutes), `/strip`, `/compress`, `/resize`, `/ocr`, `/qr`, `/transcribe`, `/tldr`, `/catchup` (what you missed since your last message, or `/catchup 3h`)
 - `/help media` — `/sticker`, `/download`, `/audio`, `/song`, `/flac`, `/alac`, `/sound`, `/say`, `/copify`, `/steal`, `/invert`, `/reverse`, `/dead`, and in weeb mode `/kiss`, `/hug`, `/pat`, `/punch`, `/kick`, `/slap`, `/bonk`, `/cuddle`, `/bite`, `/cry`, `/blush`, `/wave`
-- `/help fun` — `/quote`, `/ship`, `/lore`, `/week`, `/bday`, `/wanted`, `/afk`, `/pick`, `/flip`, `/poll`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/roast`, `/score` (football)
+- `/help fun` — `/quote`, `/ship`, `/lore`, `/week`, `/bday`, `/wanted`, `/tomato 3 @someone` (1 to 9 tomatoes smashing on their photo, as a moving sticker), `/shame` (the same as a GIF, with a few words), `/afk`, `/pick`, `/flip`, `/poll`, `/profile`, `/marry`, `/divorce`, `/snipe`, `/roast`, `/score` (football)
 - `/help games` — `/hangman`, `/flag`, `/pokeguess`, `/zoom`, `/closest`, `/math`, `/scramble`, `/bomb` / `/fuse`, `/wyr`, `/imposter`, `/ttt`, `/penalty`, `/horse`, `/roulette`, `/crash`, `/taboo`, `/draw`, `/survive`, `/cancel`, `/rules`
 - `/help coins` — `/daily`, `/bet`, `/dice`, `/job`, `/rob`, `/duel`, `/bounty`, `/horse`, `/roulette`, `/crash`, `/ticket` / `/lottery`, `/match`, `/beg`, `/loan`, `/give`, `/coins` `/log` (coin statement, in dm), `/items` (power-ups: rob shield, guard dog, crowbar, mask, lucky charm, insurance, a vest for `/roulette`, a parachute for `/crash`; one robbery never moves more than 2000, or 3000 with the crowbar), `/shop`, `/lb`, `/stats`
 - `/help stones` — `/stones`
 - `/help poke` — `/poke` (in the bot's DM; in a group it links there), `/poke team`, `/poke battle`, `/poke trade` (in a group)
 - `/help admin` — `/add`, `/remove`, `/warn`, `/unwarn`, `/promote`, `/demote`, `/mute`, `/unmute`, `/tagall`, `/delete`, `/language`, `/ai`, `/welcome` (`/kick` is an anime sticker, `/remove` takes someone out of the group)
 - `/help owner` — `/register`, `/unregister`, `/registered`, `/groups`, `/group g1` (info and modes of any group, from DM), `/update`, `/vibecode` (builds a feature through T3 Code), `/backup`, `/mod` (link to the mod page), `/health` *(owner only)*
-- `/help more` — `/pdf3`, `/rename`, `/image`, `/shame`, `/info` (also `/ping`), `/globalstat` (users, groups, commands and more across the whole bot, without names)
+- `/help more` — `/pdf3`, `/rename`, `/image`, `/info` (also `/ping`), `/globalstat` (users, groups, commands and more across the whole bot, without names), `/credits` (where the art, fonts, emojis, GIFs and sounds come from, with links)
 - `/help all` — prints every public category at once
 
 Mistyped commands get a closest-match suggestion automatically.
@@ -144,7 +144,7 @@ Every `/profile` also links that person's own page (`/p/<random code>`): rank, X
 
 #### Mod page
 
-Pressing the M in the corner five times opens a page for the owner: change each group's settings, register or unregister groups, join one with its link (it's registered right away), and add or remove people. It first asks for a 6-digit code, which the bot sends only to `OWNER_NUMBER` on WhatsApp.
+Pressing the M in the corner five times opens a page for the owner: change each group's settings, register or unregister groups, join one with its link (it's registered right away), and add or remove people. At the top, a meter shows how loaded the bot is (`src/load.js`): people waiting, how long answers take, how busy the phone is and how close sending is to its limit, whichever is fullest. It looks again every 15 seconds while the page is in use. It first asks for a 6-digit code, which the bot sends only to `OWNER_NUMBER` on WhatsApp.
 
 The site can't reach a phone, so it only passes things on. The page puts what's asked in a list in Redis, the bot fetches it from `/api/inbox` (every 20 seconds, or every 1 to 3 seconds while someone is signed in), does it, and hands back the answer, which is kept for a minute at most. Codes and sign-ins are made and checked in the bot (`src/portal.js`), and are signed with `LIVE_TOKEN` so the site turns away anything made up.
 

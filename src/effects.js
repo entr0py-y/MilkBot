@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import { videoToSticker } from './media.js'
+import { encode, MOVING, videoToPixels, videoToSticker } from './media.js'
 
 const SIZE = 512
 const MAX_STILL = 100_000, MAX_MOVING = 500_000
@@ -7,6 +7,10 @@ const MAX_STILL = 100_000, MAX_MOVING = 500_000
 const MAX_FRAMES = 200
 /** As big as a photo gets on WhatsApp anyway. */
 const MAX_SIDE = 2048
+/** One frame of plain pixels. */
+const FRAME = SIZE * SIZE * 4
+/** How many frames a second a video keeps. */
+const VIDEO_FPS = 12
 const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
 /** 💔 the way WhatsApp shows it on Android: glossy, with a thick crack. Drawn here, 640 by 640, so it's sharp at every size and needs no internet. */
 const LEFT = 'M225 88C205 80 186 76 165 76C75 76 8 150 8 250C8 372 132 494 324 609L216 354L325 262L284 160C270 126 250 100 225 88Z'
@@ -31,16 +35,13 @@ const ON_STICKER = 2, ON_PHOTO = 3
 /** What went wrong, for whoever asked: 'odd' (not a normal sticker), 'still' (nothing to reverse) or 'long'. */
 export class EffectError extends Error { constructor(why) { super(`Effect: ${why}`); this.why = why } }
 
-/** Where the first frame has something on it. Cut-out stickers can be much smaller than their square. */
-async function edgesOf(webp) {
-  const { data, info: { width, height } } = await sharp(webp).resize(128, 128, { fit: 'contain', background: CLEAR }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  let left = width, top = height, right = -1, bottom = -1
-  for (let at = 0; at < width * height; at++) if (data[at * 4 + 3] > 40) {
-    const x = at % width, y = Math.floor(at / width)
-    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+/** Where a frame has something on it. Cut-out stickers can be much smaller than their square. */
+function edgesOf(frame) {
+  let left = SIZE, top = SIZE, right = -1, bottom = -1
+  for (let y = 0; y < SIZE; y += 4) for (let x = 0; x < SIZE; x += 4) if (frame[(y * SIZE + x) * 4 + 3] > 40) {
+    left = Math.min(left, x); right = Math.max(right, x + 4); top = Math.min(top, y); bottom = y + 4
   }
-  const scale = SIZE / width
-  return right < 0 ? { left: 0, top: 0, right: SIZE, bottom: SIZE } : { left: left * scale, top: top * scale, right: (right + 1) * scale, bottom: (bottom + 1) * scale }
+  return right < 0 ? { left: 0, top: 0, right: SIZE, bottom: SIZE } : { left, top, right, bottom }
 }
 
 /** `count` times 💔 in one line on an empty sheet. `middle` is the middle of the line, and `y` its upper edge. */
@@ -49,22 +50,43 @@ const sheet = ({ width, height, middle, y, size, count }) => {
   return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${HEART_DEFS}${line.join('')}</svg>`)).png().toBuffer()
 }
 
-/** The hearts for a sticker, low in the middle of whatever is on it. */
-async function hearts(webp) {
-  const { left, top, right, bottom } = await edgesOf(webp), size = Math.min(104, Math.max(72, Math.min(right - left, bottom - top) * 0.22)), half = size * 1.24 * (ON_STICKER - 1) / 2 + size / 2 + 8
+/** The hearts for a sticker, low in the middle of whatever is on its first frame. */
+function hearts(frame) {
+  const { left, top, right, bottom } = edgesOf(frame), size = Math.min(104, Math.max(72, Math.min(right - left, bottom - top) * 0.22)), half = size * 1.24 * (ON_STICKER - 1) / 2 + size / 2 + 8
   return sheet({ width: SIZE, height: SIZE, middle: Math.min(SIZE - half, Math.max(half, (left + right) / 2)), y: Math.min(SIZE - size, bottom - size * 0.35) - size, size, count: ON_STICKER })
 }
 
+/** Hard black and white with the hearts on every frame. They cover a small part, so they go on by hand and the rest isn't copied again. */
+async function withHearts(data) {
+  const over = await sharp(await hearts(data.subarray(0, FRAME))).ensureAlpha().raw().toBuffer(), spots = []
+  for (let at = 0; at < FRAME; at += 4) if (over[at + 3]) spots.push(at)
+  noir(data, STICKER_LOOK)
+  for (let frame = 0; frame < data.length; frame += FRAME) for (const spot of spots) {
+    const to = frame + spot, top = over[spot + 3] / 255, under = data[to + 3] / 255 * (1 - top), all = top + under
+    for (let colour = 0; colour < 3; colour++) data[to + colour] = Math.round((over[spot + colour] * top + data[to + colour] * under) / all)
+    data[to + 3] = Math.round(all * 255)
+  }
+  return data
+}
+
 /** Every frame as plain pixels under each other, 512 by 512, with 4 numbers for each. */
-async function pixelsOf(webp) {
-  const { data, info: { height } } = await sharp(webp, { animated: true }).resize(SIZE, SIZE, { fit: 'contain', background: CLEAR }).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  return { data, open: pixels => sharp(pixels, { raw: { width: SIZE, height, channels: 4, pageHeight: SIZE } }) }
+const pixelsOf = webp => sharp(webp, { animated: true }).resize(SIZE, SIZE, { fit: 'contain', background: CLEAR }).toColourspace('srgb').ensureAlpha().raw().toBuffer()
+
+/** Four numbers at a time. Going over them one by one takes several times as long, and a sticker has millions. */
+const fours = data => data.byteOffset % 4 ? null : new Uint32Array(data.buffer, data.byteOffset, data.length >> 2)
+
+/** The opposite colours. What is see-through stays that way. */
+function opposite(data) {
+  const all = fours(data)
+  if (all) for (let at = 0; at < all.length; at++) all[at] ^= 0x00ffffff
+  else for (let at = 0; at < data.length; at++) if (at % 4 < 3) data[at] = 255 - data[at]
+  return data
 }
 
 /** Whole frames from last to first. */
 function backwards(data) {
-  const length = SIZE * SIZE * 4, frames = data.length / length, turned = Buffer.allocUnsafe(data.length)
-  for (let at = 0; at < frames; at++) data.copy(turned, (frames - 1 - at) * length, at * length, (at + 1) * length)
+  const frames = data.length / FRAME, turned = Buffer.allocUnsafe(data.length)
+  for (let at = 0; at < frames; at++) data.copy(turned, (frames - 1 - at) * FRAME, at * FRAME, (at + 1) * FRAME)
   return turned
 }
 
@@ -76,25 +98,16 @@ const STICKER_LOOK = { cut: 0.02, dark: 70, light: 195, bends: 1 }, PHOTO_LOOK =
  * `cut` is how much of the picture counts as darkest and brightest, and every one of the `bends` pushes the greys further apart.
  */
 function noir(data, { cut, dark, light, bends }) {
-  const counts = new Uint32Array(256), brightness = at => (data[at] * 299 + data[at + 1] * 587 + data[at + 2] * 114) / 1000 | 0
+  const counts = new Uint32Array(256), brightness = at => (data[at] * 77 + data[at + 1] * 150 + data[at + 2] * 29) >> 8
   let seen = 0
-  for (let at = 0; at < data.length; at += 4) if (data[at + 3] > 40) { counts[brightness(at)]++; seen++ }
+  // Every third one is plenty to know how light and dark it is.
+  for (let at = 0; at < data.length; at += 12) if (data[at + 3] > 40) { counts[brightness(at)]++; seen++ }
   const reach = part => { let sum = 0; return Math.max(0, counts.findIndex(count => (sum += count) > seen * part)) }
   // Never so far that a light colour turns white, or a dark one black, just because nothing on it is lighter or darker.
   const low = Math.min(dark, reach(cut)), high = Math.max(light, reach(1 - cut))
   const curve = Uint8Array.from({ length: 256 }, (_, value) => { const t = Math.min(1, Math.max(0, (value - low) / (high - low))), bent = Array(bends).fill().reduce(x => x * x * (3 - 2 * x), t); return Math.round((bent * 0.8 + t * 0.2) * 255) })
-  for (let at = 0; at < data.length; at += 4) data[at] = data[at + 1] = data[at + 2] = curve[brightness(at)]
+  for (let at = 0; at < data.length; at += 4) if (data[at + 3]) data[at] = data[at + 1] = data[at + 2] = curve[brightness(at)]
   return data
-}
-
-/** Small enough for WhatsApp, as good as that allows. */
-async function encode(picture, options, limit) {
-  let output
-  for (const quality of [80, 60, 40, 20, 8]) {
-    output = await picture().webp({ quality, ...options }).toBuffer()
-    if (output.length <= limit) break
-  }
-  return output
 }
 
 /**
@@ -102,18 +115,40 @@ async function encode(picture, options, limit) {
  * 'reverse' to play it backwards, or 'dead' for hard black and white with 💔 💔 on it.
  */
 export async function withEffect(effect, kind, data) {
-  const webp = kind === 'video' ? await videoToSticker(data) : data
+  if (kind === 'video') {
+    const pixels = await videoToPixels(data, { fps: VIDEO_FPS }), pages = pixels.length / FRAME
+    if (pages > 1) return changed(effect, pixels, { times: Array(pages).fill(Math.round(1000 / VIDEO_FPS)), loop: 0, first: 60, canThin: true })
+    // Only one frame, so it's a still one.
+    data = await videoToSticker(data)
+  }
   // Some of WhatsApp's own ones that move are something else entirely.
-  if (webp.toString('latin1', 8, 12) !== 'WEBP') throw new EffectError('odd')
-  const { pages = 1, delay = [], loop = 0 } = await sharp(webp).metadata().catch(() => { throw new EffectError('odd') }), isMoving = pages > 1
+  if (data.toString('latin1', 8, 12) !== 'WEBP') throw new EffectError('odd')
+  const { pages = 1, delay = [], loop = 0 } = await sharp(data).metadata().catch(() => { throw new EffectError('odd') })
   if (pages > MAX_FRAMES) throw new EffectError('long')
-  if (effect === 'reverse' && !isMoving) throw new EffectError('still')
-  const times = Array.from({ length: pages }, (_, at) => delay[at] ?? 100), options = isMoving ? { delay: times, loop } : {}, limit = isMoving ? MAX_MOVING : MAX_STILL
-  const { data: pixels, open } = await pixelsOf(webp)
-  if (effect === 'reverse') { const turned = backwards(pixels); return encode(() => open(turned), { ...options, delay: times.reverse() }, limit) }
-  if (effect === 'invert') return encode(() => open(pixels).negate({ alpha: false }), options, limit)
-  const input = await hearts(webp), grey = noir(pixels, STICKER_LOOK)
-  return encode(() => open(grey).composite([{ input, tile: true, gravity: 'northwest' }]), options, limit)
+  if (effect === 'reverse' && pages < 2) throw new EffectError('still')
+  // A sticker that is already big was made small once, and won't look better than that again.
+  return changed(effect, await pixelsOf(data), { times: Array.from({ length: pages }, (_, at) => delay[at] ?? 100), loop, first: pages > 1 && data.length > MAX_MOVING / 3 ? 60 : 80 })
+}
+
+/**
+ * The effect on plain pixels, as a sticker. `times` is how long every frame stays, and `first` the quality to start with.
+ * With `canThin`, one with too much going on loses every second frame, then what's after 4 seconds, and then more frames, before it gets ugly.
+ */
+async function changed(effect, pixels, { times, loop, first, canThin = false }) {
+  const isMoving = times.length > 1
+  let delay = effect === 'reverse' ? [...times].reverse() : times
+  let done = effect === 'reverse' ? backwards(pixels) : effect === 'invert' ? opposite(pixels) : await withHearts(pixels)
+  const sticker = (start, least) => encode(quality => sharp(done, { raw: { width: SIZE, height: SIZE * delay.length, channels: 4, pageHeight: SIZE } })
+    .webp({ quality, ...(isMoving && { ...MOVING, delay, loop }) }).toBuffer(), isMoving ? MAX_MOVING : MAX_STILL, start, least)
+  if (!canThin) return sticker(first)
+  for (let round = 0, start = first; ; round++, start = 40) {
+    const fitting = await sticker(start, delay.length > 3 ? 25 : 0)
+    if (fitting) return fitting
+    if (round === 1 && delay.length * 2 > 4 * VIDEO_FPS) { done = done.subarray(0, 2 * VIDEO_FPS * FRAME); delay = delay.slice(0, 2 * VIDEO_FPS); continue }
+    const kept = Array.from({ length: Math.ceil(delay.length / 2) }, (_, at) => at * 2)
+    done = Buffer.concat(kept.map(at => done.subarray(at * FRAME, (at + 1) * FRAME)))
+    delay = kept.map(at => delay[at] + (delay[at + 1] ?? 0))
+  }
 }
 
 /** The same for a photo, which stays a photo in its own shape. There is nothing to reverse in one. */

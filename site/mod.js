@@ -29,11 +29,11 @@ async function send(body) {
   throw new Problem(said.error ?? "That didn't work. Try again.")
 }
 /** Asks the bot for something and waits for its answer. It lives on a phone and looks every few seconds. */
-async function ask(what, about = {}) {
+async function ask(what, about = {}, first = 1000) {
   const { id, ...more } = await send({ ...about, do: what, ...(session && { session }) })
   if (more.ticket) ticket = more.ticket
   for (const began = Date.now(); Date.now() - began < GIVE_UP_MS;) {
-    await wait(Date.now() - began < 15_000 ? 1000 : 2000)
+    await wait(Date.now() - began < first ? first : Date.now() - began < 15_000 ? 1000 : 2000)
     const { reply } = await send({ do: 'reply', id })
     if (!reply) continue
     if (reply.ok) return reply
@@ -235,6 +235,53 @@ function drawPeople() {
   draw()
 }
 
+/** How full the bot is, in words: from this much on, what it's called, and how it looks. */
+const LEVELS = [[75, 'Overloaded, everything is slow', 'bad'], [45, 'Busy, some answers are slow', 'warn'], [0, 'Running smoothly', 'ok']]
+const CAUSES = {
+  waiting: 'People are waiting in line for an answer.', answers: 'Answers take long. The AI or the internet may be slow.',
+  processing: 'The phone is working as hard as it can.', sending: "It's sending so much that it holds back, so WhatsApp doesn't ban it."
+}
+const LOAD_MS = 15_000, LEFT_MS = 10 * 60_000
+let touchedAt = Date.now()
+for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => { touchedAt = Date.now() }, { passive: true })
+
+/** The meter of how loaded the bot is. It looks again every 15 seconds while someone is there, since each look costs the free database a little. */
+function meter(own, first) {
+  const word = el('b'), share = el('span', { className: 'aside' }), fill = el('span'), track = el('div', { className: 'track' }, fill), why = el('p'), more = el('p', { className: 'muted' })
+  const again = button('Check again', 'quiet', () => { again.hidden = true; look() })
+  const node = el('section', { className: 'load' }, el('h2', { textContent: 'Bot load' }), el('p', { className: 'level' }, word, share), track, why, more, again)
+  track.setAttribute('role', 'meter'); track.setAttribute('aria-label', 'Bot load')
+  again.hidden = true
+  function draw({ level, cause, waiting, answerMs, processing, sending }) {
+    const [, name, look] = LEVELS.find(([from]) => level >= from)
+    node.className = `load ${look}`
+    word.textContent = name; share.textContent = `${level}%`
+    fill.style.transform = `scaleX(${level / 100})`
+    for (const [key, value] of Object.entries({ valuemin: 0, valuemax: 100, valuenow: level, valuetext: `${level}%, ${name}` })) track.setAttribute(`aria-${key}`, value)
+    why.textContent = look === 'ok' ? '' : CAUSES[cause] ?? ''
+    more.textContent = [waiting ? `${n(waiting)} waiting` : 'Nobody waiting', answerMs === null ? 'no answers in the last 2 min' : `answers take ${answerMs < 1000 ? 'under 1' : Math.round(answerMs / 1000)} s`, `processing ${processing}%`, `sending at ${sending}% of its limit`].join(' · ')
+  }
+  /** What's shown is from before, or there's nothing to show. */
+  function stale(text) { node.className = 'load stale'; word.textContent = text; share.textContent = ''; why.textContent = ''; more.textContent = '' ; again.hidden = false }
+  async function look() {
+    try {
+      const { load } = await ask('load', {}, 3000)
+      if (own !== run) return
+      if (load) draw(load)
+    } catch (error) { if (own === run && session) stale(error.message); return }
+    next()
+  }
+  async function next() {
+    await wait(LOAD_MS)
+    while (own === run && document.hidden) await wait(2000)
+    if (own !== run || !session) return
+    if (Date.now() - touchedAt > LEFT_MS) return stale('Paused, as nobody was here for 10 minutes')
+    look()
+  }
+  if (first) { draw(first); next() } else { stale('Send /update to the bot to see this'); again.hidden = track.hidden = true }
+  return node
+}
+
 /** The page itself, with everything on it fresh from the bot. */
 async function desk() {
   const own = ++run, said = line(), out = button('Sign out', 'quiet', () => { ask('logout').catch(() => {}); session = null; data = null; kept.set(null); close() })
@@ -244,7 +291,7 @@ async function desk() {
   try { data = await ask('list') } catch (error) { if (own === run && session) { said.say(error.message, true); root.append(again) } return }
   if (own !== run) return
   groupsBox = el('section'); peopleBox = el('section')
-  said.replaceWith(el('div', { className: 'split' }, groupsBox, el('div', { className: 'side' }, drawJoin(), peopleBox)))
+  said.replaceWith(meter(own, data.load), el('div', { className: 'split' }, groupsBox, el('div', { className: 'side' }, drawJoin(), peopleBox)))
   drawGroups(); drawPeople()
 }
 

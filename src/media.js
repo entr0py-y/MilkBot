@@ -1,7 +1,9 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { isAnimatedWebp } from 'baileys'
 import sharp from 'sharp'
@@ -19,16 +21,16 @@ const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
 const safeInput = formats => ['-protocol_whitelist', 'file', '-format_whitelist', formats]
 const SAFE_INPUT = safeInput('mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,matroska,webm,flac,aiff')
 
-/** With an `overlay`, a PNG of our own, that is the second input. */
+/** With an `overlay`, a PNG of our own, that is the second input. Without an `extension`, what comes out never touches the disk. */
 async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000, safe = SAFE_INPUT, overlay = null) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
   try {
     const source = path.join(dir, 'in')
-    const target = path.join(dir, `out.${extension}`)
+    const target = extension ? path.join(dir, `out.${extension}`) : 'pipe:1'
     const second = path.join(dir, 'over.png')
     await Promise.all([writeFile(source, input), overlay && writeFile(second, overlay)])
-    await run('ffmpeg', ['-v', 'error', '-nostdin', ...safe, ...inputArgs, '-i', source, ...(overlay ? [...safeInput('png_pipe'), '-i', second] : []), ...args, target], { timeout })
-    return await readFile(target)
+    const { stdout } = await run('ffmpeg', ['-v', 'error', '-nostdin', ...safe, ...inputArgs, '-i', source, ...(overlay ? [...safeInput('png_pipe'), '-i', second] : []), ...args, target], { timeout, ...(!extension && { encoding: 'buffer', maxBuffer: 200 * 1024 * 1024 }) })
+    return extension ? await readFile(target) : stdout
   } catch (error) {
     // The raw error holds local paths, and tool errors are passed on to Gemini.
     console.error('ffmpeg:', error.stderr || error.message)
@@ -43,13 +45,34 @@ const QUICK = ['-compression_level', '2']
 
 const captionLayer = caption => sharp(Buffer.from(captionSvg(caption))).png().toBuffer()
 
-async function encode(render, limit) {
-  let output
-  for (const quality of [85, 65, 45, 25, 10]) {
-    output = await render(quality)
-    if (output.length <= limit) break
+/** About how big a webp of each quality is, next to one of quality 85. */
+const WEIGHTS = [[85, 1], [80, 0.9], [60, 0.68], [40, 0.54], [25, 0.42], [10, 0.26]]
+
+/**
+ * The best quality that still fits, starting at `first`. When one is too big, the next is the one that should fit going by how far off it was,
+ * as every try that gets thrown away is time someone waits. Null when it would have to look worse than `least`.
+ */
+export async function encode(render, limit, first = 85, least = 0) {
+  let at = Math.max(0, WEIGHTS.findIndex(([quality]) => quality <= first)), output
+  for (;;) {
+    output = await render(WEIGHTS[at][0])
+    if (output.length <= limit || at === WEIGHTS.length - 1) return output
+    const fits = WEIGHTS.findIndex(([, weight], index) => index > at && output.length * weight / WEIGHTS[at][1] <= limit)
+    at = fits < 0 ? WEIGHTS.length - 1 : fits
+    if (WEIGHTS[at][0] < least) return null
   }
-  return output
+}
+
+/** How hard sharp tries on a sticker that moves. The usual 4 takes almost twice as long, for a few percent less. */
+export const MOVING = { effort: 2 }
+
+/** What can move as plain pixels: every frame under the last one, 512 by 512, with 4 numbers for each. Nothing is made smaller and opened again on the way. */
+export async function videoToPixels(video, { seconds = 6, fps = 12 } = {}) {
+  return ffmpeg(video, [
+    '-t', String(seconds), '-an',
+    '-filter_complex', `[0:v:0]fps=${fps},scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease,format=rgba,pad=${SIZE}:${SIZE}:-1:-1:color=0x00000000`,
+    '-pix_fmt', 'rgba', '-f', 'rawvideo'
+  ], null)
 }
 
 export async function imageToSticker(image, caption) {
@@ -75,6 +98,26 @@ export async function videoToSticker(video, caption) {
   return output
 }
 
+/** Pictures of our own, as plain pixels with 4 numbers each, one after the other as the kind of video WhatsApp plays as a GIF. They are made while it runs, so they never all sit in memory. */
+export async function framesToGif(frames, { width, height, fps }) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-')), target = path.join(dir, 'out.mp4')
+  try {
+    const child = spawn('ffmpeg', ['-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-r', String(fps), '-i', 'pipe:0',
+      '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'animation', '-crf', '25', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', target], { stdio: ['pipe', 'ignore', 'pipe'], timeout: 60_000 })
+    let trouble = ''
+    child.stderr.on('data', data => { trouble = (trouble + data).slice(-500) })
+    const ended = new Promise((resolve, reject) => child.on('error', reject).on('close', code => code === 0 ? resolve() : reject(new Error(trouble || `ffmpeg ended with ${code}`))))
+    // When ffmpeg is the one that stops, its own words say more than a broken pipe.
+    const fed = pipeline(Readable.from(frames, { objectMode: true, highWaterMark: 1 }), child.stdin).catch(error => { child.kill(); return error })
+    await ended
+    const broken = await fed
+    if (broken) throw broken
+    return await readFile(target)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 /** An anime GIF as an animated sticker. They are wide, so the sides are cut a bit, or it would be a thin strip in the middle. */
 export async function gifToSticker(gif) {
   let output
@@ -92,7 +135,7 @@ export async function gifToSticker(gif) {
 async function captionAnimated(webp, caption, quality) {
   const input = await captionLayer(caption)
   return sharp(webp, { animated: true })
-    .composite([{ input, tile: true, gravity: 'northwest' }]).webp({ quality }).toBuffer()
+    .composite([{ input, tile: true, gravity: 'northwest' }]).webp({ quality, ...MOVING }).toBuffer()
 }
 
 /** An existing sticker is kept byte for byte unless a caption is added. */
@@ -103,7 +146,7 @@ export async function stickerToSticker(webp, caption) {
   if (width !== SIZE || pageHeight !== SIZE) {
     webp = await sharp(webp, { animated: true }).resize(SIZE, SIZE, { fit: 'contain', background: CLEAR }).webp().toBuffer()
   }
-  return encode(quality => captionAnimated(webp, caption, quality), MAX_ANIMATED)
+  return encode(quality => captionAnimated(webp, caption, quality), MAX_ANIMATED, webp.length > MAX_ANIMATED / 3 ? 60 : 85)
 }
 
 /**

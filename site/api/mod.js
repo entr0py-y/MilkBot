@@ -6,7 +6,7 @@ const HOUR_S = 3600, CODES_AN_HOUR = 3, CODES_A_DAY = 6
 const MINUTE = 60_000
 const USE_MOD = 'Send /mod to the bot for a link instead.'
 /** What a signed-in browser may ask for, and what goes along. Everything else is left out. */
-const ASKABLE = { list: [], mode: ['jid', 'name', 'value'], on: ['jid', 'hello'], off: ['jid'], join: ['link', 'hello'], addPerson: ['number'], removePerson: ['key'], logout: [] }
+const ASKABLE = { list: [], load: [], mode: ['jid', 'name', 'value'], on: ['jid', 'hello'], off: ['jid'], join: ['link', 'hello'], addPerson: ['number'], removePerson: ['key'], logout: [] }
 const isShort = value => typeof value === 'boolean' || (typeof value === 'string' && value.length <= 300)
 
 /** Hands something to the bot, and returns what to ask the answer with. */

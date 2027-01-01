@@ -136,6 +136,8 @@ anime stickers, in weeb mode:
 \`/lore\` saves a legend, alone shows one
 \`/roast @someone\` a friendly dig
 \`/wanted @someone\` a wanted poster
+\`/tomato 3 @someone\` smash their photo, up to 9
+\`/shame @someone\` tomatoes, for shame
 \`/marry @someone\` they have to say yes
 \`/profile\` your card, same in every group
 \`/xp\` your rank, and what earned it
@@ -239,9 +241,9 @@ anime stickers, in weeb mode:
 \`/pdf3\` only photos from the last 3 min
 \`/rename name\` reply to a pdf to rename it
 \`/image\` turns a sticker back into a photo
-\`/shame @someone\` a wall of shame card
 \`/info\` my settings in this chat
-\`/globalstat\` how much i get used`
+\`/globalstat\` how much i get used
+\`/credits\` where my art and sounds come from`
 }
 
 const OWNER_HELP = `*👑 OWNER SETUP (only you)*
@@ -1401,6 +1403,45 @@ export const LINES = {
     (who, amount) => `${who} saw you coming. -${amount} 🪙, straight to them`
   ],
   slowDown: "that's a lot of commands. ignoring you for a few seconds",
+  /** Where everything that isn't ours comes from. Only what is true goes in here: anything new that is taken from somewhere needs its line. */
+  credits: `*🎨 CREDITS*
+none of my art came from an ai image generator. it's drawn by code, or it's from here:
+
+*drawn by code*
+tomatoes, cartoons, 💔, stones, cards
+https://github.com/entr0py-y/MilkBot
+cloth and paper, from HalCam
+https://github.com/entr0py-y/HalCam/blob/main/design/cloth.py
+
+*fonts* (open font license)
+Anton https://github.com/googlefonts/AntonFont
+Baloo 2 https://github.com/EkType/Baloo2
+M PLUS Rounded 1c https://fonts.google.com/specimen/M+PLUS+Rounded+1c
+Noto Sans Devanagari https://github.com/notofonts/devanagari
+Roboto https://github.com/googlefonts/roboto-3-classic
+
+*pictures*
+emojis on cards: Twemoji, CC-BY 4.0
+https://github.com/jdecked/twemoji
+pokemon: PokéAPI, art © Nintendo, Game Freak
+https://github.com/PokeAPI/sprites
+anime gifs, which belong to their studios
+https://gifukai.com
+https://otakugifs.xyz
+https://purrbot.site
+https://nekos.best
+https://nekos.life
+
+*sounds*
+/sound: https://www.myinstants.com
+/song and /flac: YouTube and NetEase, music belongs to its artists
+
+*numbers*
+weather: Open-Meteo, CC-BY 4.0
+https://open-meteo.com
+football: https://www.espn.com/soccer
+
+> talking, /roast and /say do use ai (gemini, nemotron), and my code was written with ai help`,
   rules: `*📜 RULES*
 
 *🪙 COINS*
@@ -1627,9 +1668,10 @@ export const LINES = {
   gave: (who, amount) => `🎁 ${who} got ${amount} 🪙. someone's generous`,
   sheetEmpty: who => `nothing on ${who} yet. i only started counting just now`,
   shameMe: 'you throw tomatoes at me? i run this place',
+  tomatoHow: 'at who. like `/tomato 3 @someone`, up to 9, or reply to them',
   boos: [
     who => `boo ${who}`, who => `everyone point at ${who}`, who => `${who} has been booed off stage`, who => `${who} this is for your own good`,
-    (who, thing) => `${who}, the ${thing === 'cake' ? 'cake has' : `${thing} have`} spoken`, (who, thing) => `we had ${thing} left over, ${who}`, who => `${who} tried. that was the problem`, who => `${who}, even the bot is embarrassed`,
+    who => `${who}, the tomatoes have spoken`, who => `we had tomatoes left over, ${who}`, who => `${who} tried. that was the problem`, who => `${who}, even the bot is embarrassed`,
     who => `nobody was surprised, ${who}`, who => `${who} please log off with dignity`
   ],
   marryHow: 'marry who. like `/marry @someone`',

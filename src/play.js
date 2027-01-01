@@ -7,6 +7,7 @@ import { paysOf } from './matchbets.js'
 import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { arrowSticker } from './arrow.js'
 import { oneOf, tag } from './fun.js'
+import { labelSticker } from './label.js'
 import { personOf, prizesFor, ROUNDS } from './race.js'
 import { GIVEN, LOST, STOLEN } from './money.js'
 import { DUEL_MAX, DUEL_MIN } from './duel.js'
@@ -23,6 +24,7 @@ import { BOOST_MOST, CROWBAR_CHANCE, CROWBAR_MOST, leftOf, ROB_CHANCE, ROB_MOST,
 import { createLoans, INTEREST, LOAN_MIN } from './loan.js'
 import { LEAST as LEAST_DRAWING } from './sketch.js'
 import { LEAST as LEAST_SURVIVING } from './survive.js'
+import { MOST } from './tomato.js'
 import { LINES } from './voice.js'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -33,8 +35,8 @@ const ROB_EVERY = 60 * 60_000
 const ROB_MIN = 500
 /** How often one person can be robbed in a day, by everyone together. Robberies that fail cost them nothing, so those don't count. */
 const ROBBED_MOST = 2
-/** What /shame can throw, by the sign in front of its line. */
-const THROWN = [['tomatoes', '🍅'], ['eggs', '🥚'], ['slippers', '🩴'], ['cake', '🎂']]
+/** How many tomatoes /shame throws. */
+const SHAMED_WITH = 5
 const BET_MAX = 5000
 const BET_EVERY = 10_000
 /** /beg is for people who are broke: under this many coins, once a day. */
@@ -66,6 +68,13 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     const idsOf = id => group.people.find(ids => ids.includes(id))
     return play({ group, idsOf, me: idsOf(sender[0]) ?? sender })
   }
+  /** Who is tagged or replied to, or null. */
+  const target = idsOf => {
+    const { quotedKey, quotedAuthor = [] } = request, id = targets[0] ?? (quotedKey && !quotedKey.fromMe ? quotedAuthor[0] : null)
+    return id ? { id, them: idsOf(id) } : null
+  }
+  /** What the tomatoes need to know about whoever gets them. */
+  const tomatoes = ({ id, them }, count) => ({ kind: 'tomato', ids: [id], names: [activity.nameOf(chatId, them) || (them.some(one => sender.includes(one)) ? who : '') || 'someone'], seed: them.join(), count })
   /** For games that start with a private message. The bot can't send one to itself. */
   const inPrivate = play => inGroup(({ group, idsOf }) => {
     const me = idsOf(sender[0])
@@ -702,14 +711,21 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     }),
 
     shame: inGroup(async ({ idsOf, me }) => {
-      const { quotedKey, quotedAuthor = [], tagsMe } = request
-      if (!targets.length && tagsMe) return say(LINES.shameMe)
-      const asked = targets[0] ?? (quotedKey && !quotedKey.fromMe ? quotedAuthor[0] : null)
-      const them = asked ? idsOf(asked) : me
-      if (!them) return say(LINES.coinsNobody)
-      const person = activity.nameOf(chatId, them) || (them.some(id => sender.includes(id)) ? who : '') || 'someone'
-      const id = asked ?? sender[0], [thrown, sign] = THROWN[random(THROWN.length) % THROWN.length]
-      await send(await pictured({ text: `${sign} ${oneOf(LINES.boos)(tag(id), thrown)}`, mentions: [id] }, chat.draw, { kind: 'shame', ids: [id], names: [person], seed: them.join(), thrown }))
+      if (!targets.length && request.tagsMe) return say(LINES.shameMe)
+      const found = target(idsOf) ?? { id: sender[0], them: me }
+      if (!found.them) return say(LINES.coinsNobody)
+      await send(await pictured({ text: `🍅 ${oneOf(LINES.boos)(tag(found.id))}`, mentions: [found.id] }, chat.draw, { ...tomatoes(found, SHAMED_WITH), title: 'wall of shame' }))
+    }),
+
+    /** /tomato 5 @someone: a sticker of that many smashing on their photo. */
+    tomato: inGroup(async ({ idsOf }) => {
+      if (!targets.length && (request.tagsMe || request.quotedKey?.fromMe)) return say(LINES.shameMe)
+      // The number of someone who is tagged isn't how many.
+      const count = Math.min(MOST, Number(/(?:^|\s)(\d{1,9})(?=\s|$)/.exec(args.replace(/@\S+/g, ' '))?.[1] ?? 1)), found = target(idsOf)
+      if (!found || !count) return say(LINES.tomatoHow)
+      if (!found.them) return say(LINES.coinsNobody)
+      const made = await Promise.resolve(chat.draw?.({ ...tomatoes(found, count), isSticker: true })).catch(error => { console.error('Could not draw the tomatoes:', error.message); return null })
+      await send(made?.sticker ? { sticker: labelSticker(made.sticker) } : { text: `${'🍅'.repeat(count)} ${tag(found.id)}`, mentions: [found.id] })
     }),
 
     rich: inGroup(async ({ group }) => {
