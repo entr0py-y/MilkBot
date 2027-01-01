@@ -261,6 +261,7 @@ in a dm:
 \`/group g1 ai off\` changes it from here
 \`/group g1 unregister\` turns me off there
 \`/update\` updates me from github
+\`/switchoff\` \`/switchon\` turn me off and on
 \`/vibecode idea\` claude builds it into me
 \`/backup\` saves coins, settings and lore
 \`/mod\` link to the mod page
@@ -758,6 +759,9 @@ export const LINES = {
   topEmpty: "not enough gossip yet. i only just started counting, ask later",
   ghost: (who, count) => `👻 biggest ghost: ${who}, ${count === 1 ? '1 message' : `${count} messages`}`,
   ownerOnly: 'only my boss can do that',
+  maintenance: "🔧 under maintenance, i'll be back soon",
+  switchedOff: '🔧 switched off. everyone else hears i\'m under maintenance till you `/switchon`',
+  switchedOn: '✅ switched on, back to work',
   helpNothing: word => `no command for "${word}". \`/help\` shows them all, or just ask me`,
   didYouMean: lines => lines.length ? `did you mean ${lines.map(line => `\`${line}\``).join(' or ')}?` : 'never heard of that one. did you mean `/help`?',
   dmOnly: 'do that in my dms',

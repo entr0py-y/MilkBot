@@ -73,6 +73,12 @@ export function createState(file = path.join(DATA_DIR, 'state.json')) {
       data.afk[jid] = this.afkIn(jid).filter(({ ids }) => !ids.some(id => person.includes(id)))
       save()
     },
+    /** Switched off with /switchoff. Saved, so an update or a restart doesn't switch the bot back on. */
+    isOff: () => Boolean(data.off),
+    setOff(on) {
+      data.off = on
+      save()
+    },
     /** Weeb mode is per chat, so it works in private chats too. */
     isWeeb: jid => data.weebChats.includes(jid),
     setWeeb(jid, on) {

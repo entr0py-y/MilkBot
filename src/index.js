@@ -33,6 +33,7 @@ import { createMemory } from './memory.js'
 import { awardsOf, greeting, momentAt } from './newyear.js'
 import { createPace, isTooMuch } from './pace.js'
 import { createPhotos } from './photos.js'
+import { createPower } from './power.js'
 import { personOf, playFlag, playGuess, playMath, playPokeGuess, playScramble, runningGame, stopGame } from './play.js'
 import { createPokeGuess, createPokeZoom } from './pokeguess.js'
 import { createPoke } from './poke.js'
@@ -1126,6 +1127,8 @@ function inOrder(chat, work) {
   }))
 }
 
+const power = createPower({ state })
+
 /** Looks at one message that came in, and answers it when it's for the bot. */
 function receive(message) {
   const { key } = message
@@ -1137,6 +1140,18 @@ function receive(message) {
   const sentAt = Number(message.messageTimestamp) * 1000
   const tooOld = Date.now() - sentAt > MAX_AGE_SECONDS * 1000
   if (!key.fromMe && /@(?:lid|s\.whatsapp\.net)$/.test(key.remoteJid ?? '')) wrotePrivately(userIds(key.remoteJid, key.remoteJidAlt))
+  // Switched off, nothing below sees the message: no commands, games or chatting.
+  if (tooOld && state.isOff()) return
+  const held = !tooOld && !isExtraCopy(message.message) && power({
+    key, message: message.message, me: sock.user, owner,
+    isGroupOn: state.isGroupOn(key.remoteJid), isOpen: state.isOpen(key.remoteJid),
+    isRegistered: state.isRegistered, isPlayer: ids => poke.isKnown(ids), isBotMessage: id => sent.has(id)
+  })
+  if (held) {
+    seen.set(key.id, true)
+    if (held.text) inOrder(key.remoteJid, () => tell(key.remoteJid, { text: held.text }, { quoted: message }))
+    return
+  }
   if (notice(message, sentAt, tooOld) || (!tooOld && playInPrivate(message))) {
     seen.set(key.id, true)
     return
