@@ -465,12 +465,12 @@ const GAME_HELP = {
   rob: `*🥷 ROB*
 \`/rob @someone\`
 
-> works 40% of the time, or you pay them
+> works 55% of the time, or you pay them
 > once an hour, and you both need 500 coins
 > only people with at least your coins
 > you can't take more than you have yourself
 > 2000 at the very most, 3000 with a crowbar
-> someone who got robbed is safe for an hour
+> robbed? safe for 1h, and 2 times a day at most
 > people who never played can't be robbed
 > \`/items\` sells shields, a crowbar and more`,
   items: `*🎒 ITEMS*
@@ -479,7 +479,7 @@ const GAME_HELP = {
 
 > 🛡️ shield 1500: no robbing you for 8h
 > 🐕 guard dog 1200: a caught robber pays double
-> 🔧 crowbar 2000: 3 robs at 60%, up to 3000
+> 🔧 crowbar 2000: 3 robs at 75%, up to 3000
 > 🎭 mask 1500: get caught twice for free
 > 🍀 charm 4000: 3 /bet wins +50%, max 2500
 > ☂️ insurance 4000: 3 /bet losses half back
@@ -1343,6 +1343,7 @@ export const LINES = {
   robPoor: least => `you need ${least} 🪙 to even buy a mask`,
   robNew: "they haven't played yet. let them open a wallet first",
   robSafe: time => `someone just robbed them. they're safe for ${time}`,
+  robEnough: "they've been robbed twice today already. leave them something, try tomorrow",
   robThem: "they're broke. have some shame",
   robPoorer: "they've got less than you. you can only rob people with as much as you or more",
   robbed: [
@@ -1372,12 +1373,12 @@ export const LINES = {
 > a new wallet can't give for 24 hours
 
 *🥷 ROB*
-> works 40% of the time, or you pay them
+> works 55% of the time, or you pay them
 > once an hour, and you both need 500 coins
 > only people with at least your coins
 > you can't take more than you have yourself
 > 2000 at the very most, 3000 with a crowbar
-> someone who got robbed is safe for an hour
+> robbed? safe for 1h, and 2 times a day at most
 > people who never played can't be robbed
 
 *🎯 BOUNTY*

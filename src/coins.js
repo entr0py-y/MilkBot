@@ -30,6 +30,7 @@ function merge(wallet, other) {
   // As old as the older one. Wallets from before this was kept have no time, and are old enough.
   facts.since = wallet.since && other.since ? Math.min(wallet.since, other.since) : undefined
   for (const when of ['robbed', 'robbedAt', 'betAt']) if (wallet[when] || other[when]) facts[when] = Math.max(wallet[when] ?? 0, other[when] ?? 0)
+  if (wallet.robbedOn && other.robbedOn) facts.robbedOn = wallet.robbedOn.day === other.robbedOn.day ? { day: wallet.robbedOn.day, count: wallet.robbedOn.count + other.robbedOn.count } : wallet.robbedOn.day > other.robbedOn.day ? wallet.robbedOn : other.robbedOn
   if (wallet.games && other.games) facts.games = wallet.games.day === other.games.day ? { day: wallet.games.day, count: (wallet.games.count ?? 0) + (other.games.count ?? 0), keys: [...wallet.games.keys ?? [], ...other.games.keys ?? []] } : wallet.games.day > other.games.day ? wallet.games : other.games
   // Both loans are still owed, and the bank comes when the first one is due.
   if (wallet.loan && other.loan) facts.loan = { ...wallet.loan, owes: wallet.loan.owes + other.loan.owes, due: Math.min(wallet.loan.due, other.loan.due), late: Boolean(wallet.loan.late || other.loan.late) }

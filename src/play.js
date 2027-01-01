@@ -19,7 +19,7 @@ import { CRASH_MAX, CRASH_MIN } from './crash.js'
 import { HORSE_MAX, HORSE_MIN } from './horse.js'
 import { FINE, FINE_MAX, FINE_MIN } from './taboo.js'
 import { BOUNTY_MIN } from './bounty.js'
-import { BOOST_MOST, CROWBAR_MOST, leftOf, ROB_MOST, spend } from './powers.js'
+import { BOOST_MOST, CROWBAR_CHANCE, CROWBAR_MOST, leftOf, ROB_CHANCE, ROB_MOST, spend } from './powers.js'
 import { createLoans, INTEREST, LOAN_MIN } from './loan.js'
 import { LEAST as LEAST_DRAWING } from './sketch.js'
 import { LEAST as LEAST_SURVIVING } from './survive.js'
@@ -31,6 +31,8 @@ const STREAK_BONUS = 200
 const MAX_STREAK = 7
 const ROB_EVERY = 60 * 60_000
 const ROB_MIN = 500
+/** How often one person can be robbed in a day, by everyone together. Robberies that fail cost them nothing, so those don't count. */
+const ROBBED_MOST = 2
 /** What /shame can throw, by the sign in front of its line. */
 const THROWN = [['tomatoes', '🍅'], ['eggs', '🥚'], ['slippers', '🩴'], ['cake', '🎂']]
 const BET_MAX = 5000
@@ -643,6 +645,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (balance(victim) < ROB_MIN) return say(LINES.robThem)
       // Only up, never down: someone with less than you isn't worth robbing.
       if (balance(victim) < balance(me)) return say(LINES.robPoorer)
+      const today = dayOf(now()), robbedOn = coins.get(chatId, victim, 'robbedOn'), times = robbedOn?.day === today ? robbedOn.count : 0
+      if (times >= ROBBED_MOST) return say(LINES.robEnough)
       const safe = (coins.get(chatId, victim, 'robbedAt') ?? 0) + ROB_EVERY - now()
       if (safe > 0) return say(LINES.robSafe(duration(Math.ceil(safe / 60_000) * 60)))
       const shield = leftOf(coins, chatId, victim, 'shield', now())
@@ -652,7 +656,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       coins.set(chatId, me, { robbed: now(), ...(dropped && { shield: now() }) })
       const crowbar = leftOf(coins, chatId, me, 'crowbar', now()) > 0
       if (crowbar) spend(coins, chatId, me, 'crowbar')
-      const worked = random(100) < (crowbar ? 60 : 40)
+      const worked = random(100) < (crowbar ? CROWBAR_CHANCE : ROB_CHANCE)
       const [from, to] = worked ? [victim, me] : [me, victim]
       // Nobody takes more than they have themselves, so robbing the richest means having something to lose.
       const amount = Math.min(Math.max(1, Math.floor(balance(from) * (10 + random(21)) / 100)), balance(me), crowbar ? CROWBAR_MOST : ROB_MOST)
@@ -660,7 +664,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (masked) spend(coins, chatId, me, 'mask')
       const bitten = !worked && !masked && leftOf(coins, chatId, victim, 'dog', now()) > 0
       const moved = masked ? 0 : bitten ? Math.min(amount * 2, balance(me)) : amount
-      if (worked) coins.set(chatId, victim, { robbedAt: now() })
+      if (worked) coins.set(chatId, victim, { robbedAt: now(), robbedOn: { day: today, count: times + 1 } })
       const victimName = activity?.nameOf?.(chatId, victim) || 'someone'
       coins.add(chatId, from, -moved, worked ? `robbed by ${request.name}` : `failed rob, paid ${victimName}`)
       coins.add(chatId, to, moved, worked ? `robbed ${victimName}` : `failed rob by ${request.name}`)

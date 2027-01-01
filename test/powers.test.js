@@ -90,8 +90,8 @@ test('a shield stops robbing for 8 hours, and is gone when its owner robs', asyn
 test('crowbar, mask and dog change how a robbery goes', async () => {
   const bar = setup()
   await bar.shop('crowbar')
-  // 55 works only with the crowbar, and takes 20% and more.
-  bar.world.rolls = [55, 0]
+  // 70 works only with the crowbar, and takes 20% and more.
+  bar.world.rolls = [70, 0]
   await bar.rob()
   assert.deepEqual([bar.has(A), bar.has(B)], [9000, 9000])
   for (const [wish, most] of [[null, 2000], ['crowbar', 3000]]) {
