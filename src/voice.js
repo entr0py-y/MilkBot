@@ -175,6 +175,7 @@ anime stickers, in weeb mode:
 \`/daily\` free coins every day
 \`/bet 500 up\` up or down, double or nothing
 \`/dice\` higher or lower, once a day
+\`/job\` a small task for coins, every 5 min
 \`/rob @someone\` steal coins, can backfire
 \`/duel @someone 1000\` dice off, winner takes it
 \`/bounty @someone 1000\` for who beats them
@@ -462,6 +463,18 @@ const GAME_HELP = {
 > the same number again: nothing lost
 > it's one of your 3 paid games
 > quiet for 3 minutes and i bank it for you`,
+  job: `*🧰 JOB*
+\`/job\` one every 5 minutes
+
+> i give you a small task, just for you
+> find the thief, fix words, riddles, sums,
+> crack codes, spot the odd one and more
+> text the answer, you have 2 minutes
+> easy pays 80, normal 120, hard 160
+> names and days: one try. numbers: two
+> words: as many as you like
+> up to 20 paid jobs a day
+> i won't help, that's your job`,
   rob: `*🥷 ROB*
 \`/rob @someone\`
 
@@ -556,12 +569,12 @@ const GAME_HELP = {
 }
 const GAME_ALIASES = {
   hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', horses: 'horse', horserace: 'horse', derby: 'horse', penalties: 'penalty', pen: 'penalty', shootout: 'penalty', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', loans: 'loan', borrow: 'loan', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
-  matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', pokemon: 'poke'
+  matches: 'match', matchbet: 'match', matchbets: 'match', roll: 'dice', jobs: 'job', work: 'job', ticket: 'lottery', tickets: 'lottery', lotto: 'lottery', fight: 'duel', leaderboard: 'lb', leaderboards: 'lb', wouldyourather: 'wyr', fuse: 'bomb', pokemon: 'poke'
 }
 /** The ones that already had a page of their own. */
 const OWN_PAGE = { bomb: 'bombHelp', poke: 'pokeHelp', lb: 'lbHow' }
 /** How many games there are. The other pages are about coins. */
-const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'rob', 'daily', 'lb', 'duel', 'bounty', 'loan', 'items', 'lottery', 'match'].includes(name)).length
+const GAME_COUNT = Object.keys({ ...GAME_HELP, ...OWN_PAGE }).filter(name => !['bet', 'job', 'rob', 'daily', 'lb', 'duel', 'bounty', 'loan', 'items', 'lottery', 'match'].includes(name)).length
 function gameHelp(word) {
   const game = Object.hasOwn(GAME_ALIASES, word) ? GAME_ALIASES[word] : word
   if (Object.hasOwn(OWN_PAGE, game)) return LINES[OWN_PAGE[game]]
@@ -1255,6 +1268,31 @@ export const LINES = {
   diceNoCoins: "> today's 3 paid games are done, so this one's just for fun. no coins move",
   diceOn: 'your dice game is still going. *h*, *l* or *bank*',
   diceDone: 'you already rolled today. back tomorrow',
+  jobStart: ({ name, task, pay, minutes }) => `🧰 *JOB* for ${name || 'you'}, pays *${pay}* 🪙\n\n${task}\n\n> text the answer, you have ${minutes} minutes`,
+  jobStill: task => `you're still on this one:\n\n${task}`,
+  jobWait: time => `your boss is on a tea break. next job in ${time}`,
+  jobEnough: most => `that's ${most} jobs today, go home. more tomorrow`,
+  jobWrong: 'nope, try again',
+  jobFired: answer => `❌ wrong, it was *${answer}*. no pay for this one`,
+  jobLate: (name, answer) => `⏰ ${name || 'someone'} fell asleep at work. it was *${answer}*`,
+  jobDone: (pay, total, left) => `✅ job done, +${pay} 🪙. you have *${total}*\n> ${left ? `${left} more job${left === 1 ? '' : 's'} today, next one in 5 min` : 'that was the last one today'}`,
+  jobNoHelp: "you're the one getting paid. do your own job",
+  jobScramble: (letters, topic) => `🖨️ the printer mixed up a word about *${topic}*. fix it\n\n*${letters}*`,
+  jobVowels: (letters, topic) => `⌨️ the vowels fell off this keyboard. which word is it? (*${topic}*)\n\n\`${letters}\``,
+  jobCode: letters => `🕵️ crack the code. every letter was moved one forward, so CAT became DBU\n\n*${letters}*`,
+  jobMirror: letters => `🪞 someone printed this sign backwards. what does it say?\n\n*${letters}*`,
+  jobRiddle: question => `🧠 a customer won't leave without an answer\n\n*${question}*`,
+  jobLiar: ({ stolen, lines, isOneHonest }) => `🚨 someone stole ${stolen}. only *one* of them is ${isOneHonest ? 'telling the truth' : 'lying'}\n\n${lines.map(({ name, says }) => `*${name}*: "${says}"`).join('\n')}\n\nwho's the thief?`,
+  jobWitness: ({ stolen, suspects, seen }) => `📹 someone stole ${stolen}. the camera saw ${seen.hat ? 'a hat' : 'no hat'}, ${seen.glasses ? 'glasses' : 'no glasses'} and a ${seen.shirt} shirt\n\n${suspects.map(({ name, hat, glasses, shirt }) => `*${name}*: ${hat ? 'hat' : 'no hat'}, ${glasses ? 'glasses' : 'no glasses'}, ${shirt} shirt`).join('\n')}\n\nwho's the thief?`,
+  jobQueue: (clues, ask) => `📋 put them in order\n\n${clues.join('\n')}\n\nwho's the *${ask}*?`,
+  jobOdd: words => `📦 one of these is on the wrong shelf. which one?\n\n*${words.join(', ')}*`,
+  jobChange: (bill, paid) => `🛒 you're the cashier. the bill is *${bill}* and they pay with *${paid}*. how much change?`,
+  jobOrder: items => `🍽️ you're the waiter. what's the bill?\n\n${items.map(({ name, price, count }) => `${count} ${name}, ${price} each`).join('\n')}`,
+  jobSeries: numbers => `🔢 what number comes next?\n\n*${numbers.join(', ')}, ?*`,
+  jobFruit: (sums, ask) => `🧺 the price tags are gone\n\n${sums.join('\n')}\n*${ask} = ?*`,
+  jobCount: (wanted, rows) => `🔍 stock check. how many ${wanted} are there?\n\n${rows.join('\n')}`,
+  jobBus: (leaves, arrives) => `🚌 the bus leaves at *${leaves}* and arrives at *${arrives}*. how many minutes is the ride?`,
+  jobCalendar: (today, later) => `📅 today is *${today}*. what day is it in *${later}* days?`,
   betHow: 'bet how much, up or down. like `/bet 500 up` or `/bet all down`',
   betSide: amount => `up or down? like \`/bet ${amount} up\``,
   betResult: (side, line) => `it went *${side}*. ${line}`,
@@ -1368,6 +1406,7 @@ export const LINES = {
 > /ticket 200 each, 5 a day, drawn sundays 10 pm
 > the lottery has 5 winners: 40%, 25%, 15%, 12%, 8%
 > /beg 250 when you're broke, once a day
+> /job every 5 min, pays 80 to 160, 20 a day
 > /loan costs 20%, due in 3 days, first one up to 1000
 > /give as much as you want, no limit
 > a new wallet can't give for 24 hours

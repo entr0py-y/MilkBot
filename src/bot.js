@@ -36,7 +36,7 @@ const THEIRS = /longer than|too big|not a public|no photo or video|normal link|p
 const withoutEmojis = text => text?.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '').trim()
 
 /** Handles one accepted request. `send` posts to the chat, `download` fetches an attachment. */
-export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, scramble = null, photos = createPhotos(), poke = null, stones = null, dice = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, penalty = null, horse = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, usage = null, reminders = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
+export function createBot({ rulesPicture = drawRules, gemini, state, search = searchSounds, fetchSound = downloadSound, songs = config.songs, preview = previewOf, fetchPost = downloadPost, weebStickers = createWeebStickers(), activity = createActivity(), coins = createCoins(), hangman = createHangman(), flags = createFlags(), wyr = null, lore = null, bomb = null, fuse = null, pokeGuess = null, pokeZoom = null, people = createPeople(), closest = null, math = null, scramble = null, photos = createPhotos(), poke = null, stones = null, dice = null, jobs = null, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, penalty = null, horse = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, usage = null, reminders = null, waits = null, pageLink = null, fetchReaction = fetchAnimeGif, trouble = { failed() {}, worked() {} }, limit = () => 'ok', adminLimit = limit }) {
   const lastStickers = new Map()
   const lastVisuals = new Map()
   const foundSounds = new Map()
@@ -276,7 +276,7 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
       try {
         return await runCommand({
           command: request.command, request: { ...request, sender: request.sender ?? [] }, chatId, send, chat, load, findVisual, makeSticker,
-          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, stones, dice, lottery, duels, matchBets, imposter, ttt, penalty, horse, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker, changeSticker,
+          sendPost: actions.send_reel, sendPoll: actions.send_poll, search, fetchSound, fetchPost, state, activity, coins, hangman, flags, wyr, lore, bomb, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, stones, dice, jobs, lottery, duels, matchBets, imposter, ttt, penalty, horse, roulette, crash, taboo, bounties, sketch, survive, usage, waits, pageLink, judgeQuote: gemini.judgeQuote, readText, transcribe, summarize, roast, catchUp, translate, askAbout, reminders, speak: request => gemini.speak(request), presentable, fetchReaction, postSticker, changeSticker,
           mode: { language, weeb, ai: aiOn, open: chat?.isGroup ? state.isOpen(chatId) : false }
         })
       } catch (error) {
@@ -311,6 +311,8 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
     }
     if (addressed && chat?.isGroup && bomb && wantsBomb(prompt)) return otherGame() ? send({ text: LINES.finishFirst(otherGame()) }) : bomb.isOn(chatId) ? send({ text: bomb.isLobby(chatId) ? LINES.bombJoin : LINES.bombOn }) : bomb.open(chatId, request.sender, name, { alone: true })
 
+    // Whoever is paid for a job has to do it.
+    if (jobs?.asksForHelp(chatId, request.sender ?? [], prompt)) return send({ text: LINES.jobNoHelp })
     // In a race that would spoil it for everyone who joined. The AI could also just look at the picture.
     if (flags.race?.isOn(chatId) && asksForAnswer(prompt)) return send({ text: LINES.raceNoHelp })
     if (closest?.asksForHelp(chatId, prompt) || math?.asksForHelp(chatId, prompt) || scramble?.asksForHelp(chatId, prompt) || sketch?.asksForHelp(chatId, prompt)) return send({ text: LINES.raceNoHelp })

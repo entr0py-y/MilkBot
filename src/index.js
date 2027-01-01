@@ -24,6 +24,7 @@ import { createImposter } from './imposter.js'
 import { createHealth, freeSpace, inGigabytes, inTime, LOW_SPACE } from './health.js'
 import { cleanUp, isCleaningTime } from './cleanup.js'
 import { createDice } from './dice.js'
+import { createJobs } from './job.js'
 import { createDuels } from './duel.js'
 import { createLottery, TICKET } from './lottery.js'
 import { createLimit } from './limit.js'
@@ -129,6 +130,7 @@ const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }
 const wyr = createWyr({ say: sayInGame, pay })
 giveDayBack({ coins, dir: DATA_DIR })
 const dice = createDice({ coins, mark: (...about) => mark(...about), announce: sayInGame })
+const jobs = createJobs({ coins, announce: sayInGame })
 const lottery = createLottery({ store: openStore(path.join(DATA_DIR, 'lottery.json')), coins }), duels = createDuels()
 const reminders = createReminders({ store: openStore(path.join(DATA_DIR, 'reminders.json')) })
 const matchBets = createMatchBets({ store: openStore(path.join(DATA_DIR, 'matchbets.json')), coins, lottery, mark: (...about) => mark(...about) })
@@ -213,7 +215,7 @@ countOldLosses({ coins, stones, marker: path.join(DATA_DIR, 'losses-counted'), w
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })
 }
-const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, stones, dice, lottery, duels, matchBets, imposter, ttt, penalty, horse, roulette, crash: crashes, taboo, bounties, sketch, survive, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
+const handle = createBot({ gemini, state, activity, coins, hangman, flags, wyr, lore, bomb, fuse, pokeGuess, pokeZoom, people, closest, math, scramble, photos, poke, stones, dice, jobs, lottery, duels, matchBets, imposter, ttt, penalty, horse, roulette, crash: crashes, taboo, bounties, sketch, survive, usage, reminders, waits, trouble, limit: createLimit(), adminLimit: createLimit({ max: 12 }),
   // Where someone's own page is. Only with a live page to send it to.
   pageLink: config.live.url && config.live.token ? code => new URL(`/p/${code}`, config.live.url).href : null
 })
@@ -977,6 +979,13 @@ function notice({ key, message, pushName }, sentAt, tooOld) {
     wroteAt.set(chat, Date.now())
     const emoji = table.move(chat, sender, asMove)
     if (emoji) inOrder(`bomb ${chat}`, () => tell(chat, { react: { text: emoji, key } }))
+    return true
+  }
+  // An answer to someone's own /job, unless it's their turn in a game that takes the same words or numbers.
+  if (isPlain && mayPlay && jobs.isMove(chat, sender, asMove) && !(isNumber && closest.race.isIn(chat, sender)) && !(isSum && math.race.isIn(chat, sender)) && !bomb.isInput(chat, sender, asMove)) {
+    wroteAt.set(chat, Date.now())
+    const { text: line, emoji } = jobs.move(chat, sender, asMove)
+    inOrder(`bomb ${chat}`, () => tell(chat, line ? { text: line } : { react: { text: emoji, key } }, line ? { quoted: { key, message } } : undefined))
     return true
   }
   // Someone who plays /closest means that one, even with a /poke screen open. Until they've answered.
