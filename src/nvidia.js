@@ -45,7 +45,8 @@ export async function askNvidia(request, { model, timeout, examples = [] }) {
   })
   if (!response.ok) throw Object.assign(new Error(`NVIDIA answered ${response.status}`), { status: response.status })
   const message = (await response.json()).choices?.[0]?.message
-  const text = message?.content?.trim() ?? ''
+  // What it thought before answering isn't part of the answer.
+  const text = (message?.content ?? '').replace(/^[\s\S]*<\/think(?:ing)?>/i, '').trim()
   const calls = (message?.tool_calls ?? []).map(({ id, function: call }) => ({ type: 'function_call', id, name: call.name, arguments: JSON.parse(call.arguments || '{}') }))
   if (!text && !calls.length) throw Object.assign(new Error('NVIDIA gave an empty answer'), { status: 502 })
   return { backup: true, output_text: text, steps: [...(text ? [{ type: 'model_output', content: [{ type: 'text', text }] }] : []), ...calls] }

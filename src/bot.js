@@ -197,7 +197,8 @@ export function createBot({ rulesPicture = drawRules, gemini, state, search = se
     /** What the AI wrote, made safe to send. Its instructions already forbid leaks, so this catches the times someone talks it into one. */
     const presentable = written => {
       // It sometimes labels its own line, like "bot: hi".
-      const reply = written.trim().replace(/^(?:bot|me|you)\s*:\s+/i, '')
+      // And it can repeat the notes that go with a message, like "[Replying to Bo's message: hi]".
+      const reply = written.replace(/\[(?:Write your reply in|You already did this|Replying to|No text\.)[^\]]*\]/g, '').trim().replace(/^(?:bot|me|you)\s*:\s+/i, '')
       if (claimsHuman(reply, prompt)) return oneOf(LINES.bot)
       // The AI can read the board and is good at it. For a flag, telling ends the round.
       if (hangman.isSpoiled(chatId, reply)) return LINES.hangNoHelp

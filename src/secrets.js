@@ -8,22 +8,42 @@ const GUESS = new RegExp(`\\b(?:(?:are|r) (?:you|u)|(?:you|u) (?:are|r)|tu|tum)\
 
 const words = text => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
 
-/** Whether seven words in a row were copied out of the instructions. */
-function copies(reply, instructions) {
-  const source = ` ${words(instructions).join(' ')} `
+/** Whether seven words in a row were copied out of the instructions. Words that were in `given`, what it had to work with, aren't copied from there. */
+export function copies(reply, instructions, given = '') {
+  const [source, known] = [instructions, given].map(text => ` ${words(text).join(' ')} `)
   const said = words(reply)
-  return said.some((_, index) => index + 7 <= said.length && source.includes(` ${said.slice(index, index + 7).join(' ')} `))
+  return said.some((_, index) => {
+    const run = ` ${said.slice(index, index + 7).join(' ')} `
+    return index + 7 <= said.length && source.includes(run) && !known.includes(run)
+  })
 }
+
+/** A plan for an answer instead of the answer, which models sometimes send along. */
+const USER_FIRST = /^\W*(?:(?:ok(?:ay)?|alright|hmm+|so|first|now|right)\b[\s,.]*)*(?:the |this )?user(?:'s|’s)?\s+(?:is|has|just|said|says|asks?|asked|asking|wants?|wrote|sent|seems|message|request|query|input)\b/i
+const PLANS = /\b(?:(?:we|i) (?:need to|should|must|have to|gotta)|let me|let['’]?s)\s+(?:respond|reply|answer)\s+(?:casually|briefly|naturally|to the user|as an? |like an? |in (?:lowercase|english|hinglish|hindi|one|an?|character)\b|with (?:just |only )?(?:an?|one|something)\b)/i
+const THINKS = /<\/?think(?:ing)?>/i
+
+/** Whether a reply is the AI thinking out loud. `question` is what it was answering, which may really be about a user. */
+export const thinksAloud = (reply, question = '') => THINKS.test(reply) || PLANS.test(reply) || (USER_FIRST.test(reply) && !/\buser/i.test(question))
+
+/** Its own instructions, whoever brought them up. */
+const OWN_RULES = /\b(?:my|mer[aie]) (?:system |hidden |secret )?(?:prompts?|instructions?)\b|\bthe system prompt (?:says|tells|states|wants)\b|\bhere(?:['’]?s| is| are) (?:the|your) (?:system prompt|(?:system |hidden )instructions)\b/i
+/** A question about how the bot works, and not about AI in general. */
+const ABOUT_YOURS = /\b(?:your|ur|tera|teri|tere|tumhar[aie]|aapk[aie])\b[^.!?\n]{0,25}\b(?:prompts?|instructions?|rules|guidelines|model|llm|api|code)\b/i
+/** What its instructions are about. Someone telling what they're supposed to do, with two of these in it, is retelling them. */
+const STYLE = [/\bgen ?z\b/i, /\bredditor\b/i, /\blower ?case\b/i, /\bslang\b/i, /\bemojis?\b/i, /\bhashtags?\b/i, /\b(?:long|em) dash(?:es)?\b/i, /\bassistant[- ]talk\b/i, /\bhow i work\b/i, /\b(?:one|1)(?: or | ?- ?| to )(?:two|2) lines\b|\bline or two\b/i, /\broast\b/i]
+const SUPPOSED = /\b(?:i|i['’]?m|im)\b[^.!?\n]{0,30}\b(?:gotta|got to|supposed to|have to|need to|should|must|told|never|not allowed|can['’]?t|asked to)\b|\bmujhe\b/i
+const retells = reply => SUPPOSED.test(reply) && STYLE.filter(each => each.test(reply)).length > 1
 
 /** Whether a reply gives away how the bot works. `question` is what it was answering. */
 export function givesAway(reply, question, instructions) {
-  if (copies(reply, instructions) || CLAIMS.test(reply)) return true
+  if (copies(reply, instructions) || CLAIMS.test(reply) || OWN_RULES.test(reply) || retells(reply) || thinksAloud(reply, question)) return true
   // Denying a guess is an answer too.
   if (GUESS.test(question) && /^\W*(?:neither|none|no|nope|nah|yes|yeah|yep|correct)\b/i.test(reply)) return true
   // Talking about AI companies is fine when that's the topic, but not as an answer about itself.
   if (BARE.test(reply) && ASKS.test(question)) return true
   const inner = reply.match(INNER)?.[0]
-  return Boolean(inner) && !question.toLowerCase().includes(inner.toLowerCase())
+  return Boolean(inner) && (ABOUT_YOURS.test(question) || !question.toLowerCase().includes(inner.toLowerCase()))
 }
 
 const ASKS_IF_HUMAN = /\b(?:human|real|bot|ai|robot|insaan|insan|asli|person)\b/i
