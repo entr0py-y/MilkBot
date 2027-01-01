@@ -20,7 +20,7 @@ const spaced = letters => letters.toUpperCase().split('').join(' ')
 const letters = word => [...word].sort().join('')
 
 /** Made up people, so nobody in the group is ever the thief. */
-const NAMES = ['Raju', 'Pinky', 'Babu', 'Guddu', 'Munni', 'Bunty', 'Lallan', 'Chutki', 'Golu', 'Tinku', 'Sweety', 'Pappu']
+const NAMES = ['Noodle', 'Pickles', 'Waffles', 'Bonkers', 'Wobbles', 'Nugget', 'Goober', 'Doofus', 'Turnip', 'Blorbo', 'Snorty', 'Bumbles']
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 const STOLEN = ['the last samosa', 'the wifi router', 'a whole cheese wheel', 'the office chair', 'the tv remote', 'the birthday cake', "the boss's slippers", 'the biryani']
 const MENU = [['chai', 15], ['samosa', 20], ['vada pav', 25], ['lassi', 40], ['dosa', 60], ['momos', 50], ['coffee', 30], ['kulfi', 35]]
