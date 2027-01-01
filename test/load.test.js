@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createLoad } from '../src/load.js'
+import { createCounter, createLoad } from '../src/load.js'
 import { createPace } from '../src/pace.js'
 
 /** A load with its own clock, and how busy the program is set by hand. */
 function setup({ fullness } = {}) {
-  const at = { time: 0, busy: 0 }
-  return { at, load: createLoad({ now: () => at.time, fullness, utilization: () => ({ utilization: at.busy }) }) }
+  const at = { time: 0, busy: 0, cpu: 0 }, jobs = createCounter(() => at.time)
+  return { at, jobs, load: createLoad({ now: () => at.time, fullness, utilization: () => ({ utilization: at.busy }), cpu: () => at.cpu, converting: () => jobs.read() }) }
 }
 
 test('a quiet bot has no load, and normal answers stay far from full', () => {
@@ -58,4 +58,22 @@ test('how close sending is to its limit', async () => {
   assert.ok(pace.fullness() < 0.05)
   pace.pause(60_000)
   assert.equal(pace.fullness(), 1)
+})
+
+test('the converter and the other threads count as work, though the program itself is idle', async () => {
+  const { at, jobs, load } = setup(), ends = [], start = () => jobs.count(new Promise((resolve, reject) => ends.push({ resolve, reject })))
+  const running = [start(), start(), start()]
+  assert.deepEqual([load.now().processing, load.now().level, load.now().cause], [100, 100, 'processing'])
+  // A job that ran and ended between two looks still shows in the next one. One that fails ends too.
+  at.time += 5000
+  ends.forEach(({ resolve }, i) => i ? resolve() : ends[i].reject(new Error('no')))
+  await Promise.allSettled(running)
+  assert.equal(jobs.read().running, 0)
+  load.look()
+  assert.equal(load.now().processing, 100)
+  for (let i = 0; i < 3; i++) { at.time += 5000; load.look() }
+  assert.equal(load.now().processing, 0)
+  // Two of three cores' worth on the threads that draw pictures.
+  for (let i = 0; i < 3; i++) { at.time += 5000; at.cpu += 10_000; load.look() }
+  assert.equal(load.now().processing, 67)
 })

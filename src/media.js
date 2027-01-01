@@ -8,8 +8,10 @@ import { promisify } from 'node:util'
 import { isAnimatedWebp } from 'baileys'
 import sharp from 'sharp'
 import { captionSvg } from './caption.js'
+import { converter } from './load.js'
 
-const run = promisify(execFile)
+const exec = promisify(execFile)
+const run = (...about) => converter.count(exec(...about))
 const SIZE = 512
 const MAX_STATIC = 100_000
 const MAX_ANIMATED = 500_000
@@ -109,7 +111,7 @@ export async function framesToGif(frames, { width, height, fps }) {
     const ended = new Promise((resolve, reject) => child.on('error', reject).on('close', code => code === 0 ? resolve() : reject(new Error(trouble || `ffmpeg ended with ${code}`))))
     // When ffmpeg is the one that stops, its own words say more than a broken pipe.
     const fed = pipeline(Readable.from(frames, { objectMode: true, highWaterMark: 1 }), child.stdin).catch(error => { child.kill(); return error })
-    await ended
+    await converter.count(ended)
     const broken = await fed
     if (broken) throw broken
     return await readFile(target)
