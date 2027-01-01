@@ -470,7 +470,7 @@ const GAME_HELP = {
 > find the thief, fix words, riddles, sums,
 > crack codes, spot the odd one and more
 > text the answer, you have 2 minutes
-> easy pays 80, normal 120, hard 160
+> easy pays 250, normal 350, hard 500
 > names and days: one try. numbers: two
 > words: as many as you like
 > up to 20 paid jobs a day
@@ -1406,7 +1406,7 @@ export const LINES = {
 > /ticket 200 each, 5 a day, drawn sundays 10 pm
 > the lottery has 5 winners: 40%, 25%, 15%, 12%, 8%
 > /beg 250 when you're broke, once a day
-> /job every 5 min, pays 80 to 160, 20 a day
+> /job every 5 min, pays 250 to 500, 20 a day
 > /loan costs 20%, due in 3 days, first one up to 1000
 > /give as much as you want, no limit
 > a new wallet can't give for 24 hours

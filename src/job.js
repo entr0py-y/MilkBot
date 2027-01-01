@@ -11,7 +11,7 @@ export const JOB_EVERY = 5 * 60_000, JOB_MS = 2 * 60_000
 /** How many jobs pay someone in a day. Every 5 minutes all day long would be far more coins than everything else together. */
 export const JOBS_A_DAY = 20
 /** What an easy, a normal and a hard one pay. */
-export const PAY = [80, 120, 160]
+export const PAY = [250, 350, 500]
 const TRIES = 300
 
 const WORDS = Object.entries(SCRAMBLES).flatMap(([topic, words]) => words.trim().split(/\s+/).map(word => ({ word, topic })))
