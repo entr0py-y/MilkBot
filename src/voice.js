@@ -120,6 +120,7 @@ const HELP_PAGES = {
 \`/audio\` reply to a video for its sound
 \`/song stolen from each other\` the whole song
 \`/flac stolen from each other\` in lossless flac
+\`/alac\` reply to a flac, same quality as alac
 \`/sound vine boom\` a meme sound effect
 \`/say hi\` reads it out as a voice note
 \`/copify\` reply to anything for a code
@@ -1209,6 +1210,11 @@ export const LINES = {
   songHow: 'which song. like `/song stolen from each other`, or `/song` with a youtube link',
   songGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}*…` : 'getting the song…'}${usually(usual)}`,
   songDone: parts => parts.filter(Boolean).join(' · '),
+  alacHow: 'reply to a flac with `/alac`, or name a song like `/alac stolen from each other`',
+  alacNotFlac: "that's not a flac. turning it into alac wouldn't make it lossless, so i only take flacs",
+  alacNone: "no flac for this one, and alac from an mp3 wouldn't be lossless. `/song` has the mp3",
+  alacSame: 'checked, every sample is the same as in the flac',
+  alacGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}* in alac…` : 'getting it in alac…'}${usually(usual)}`,
   flacHow: 'which song. like `/flac stolen from each other`, or `/flac` with a youtube link',
   flacGetting: (title, usual) => `${title ? `getting *${title.replace(/[*_~`]/g, '')}* in flac…` : 'getting it in flac…'}${usually(usual)}`,
   copifyHow: 'reply to a message with `/copify` and i give you a code and a qr for it. view-once stays view-once',

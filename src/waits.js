@@ -5,7 +5,7 @@ import { openStore } from './store.js'
 /** How many of the last times the average is made of. */
 const KEPT = 10
 /** A first guess in seconds, for until a command has run a few times. */
-const FIRST = { song: 8, flac: 12, download: 8, audio: 8 }
+const FIRST = { song: 8, flac: 12, alac: 18, download: 8, audio: 8 }
 
 /** How long the slow commands usually take, to tell whoever is waiting. */
 export function createWaits({ store = openStore(path.join(DATA_DIR, 'waits.json')) } = {}) {

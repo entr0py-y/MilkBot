@@ -6,7 +6,7 @@ import { flacInfo, probeAudio, tagFlac, tagMp3 } from './media.js'
 import { findOne, shortTitle } from './songs.js'
 import { REFUSED, save } from './ytdlp.js'
 
-const MAX_BYTES = 80_000_000
+export const MAX_BYTES = 80_000_000
 /** Longer than this is a mix or an album, not a song. */
 export const MAX_SECONDS = 20 * 60
 const TIMEOUT = 180_000

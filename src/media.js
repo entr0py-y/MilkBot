@@ -187,6 +187,33 @@ export function flacInfo(data) {
   return out
 }
 
+/**
+ * A FLAC as ALAC in an m4a, with its tags and cover. Both keep every sample, and that is checked: the two are decoded and have to sound exactly the same,
+ * bit for bit, or there is no file at all.
+ */
+export async function toAlac(flac) {
+  const { bits = 0 } = flacInfo(flac) ?? {}
+  if (!bits) throw new Error('That is not a flac file.')
+  if (bits > 24) throw new Error('That flac has more than 24 bits, which alac cannot hold without losing some.')
+  const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
+  try {
+    const source = path.join(dir, 'in.flac'), target = path.join(dir, 'out.m4a'), options = { timeout: 180_000 }
+    await writeFile(source, flac)
+    const convert = cover => run('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...SAFE_INPUT, '-i', source, '-map', '0:a:0', ...cover, '-c:a', 'alac', '-movflags', '+faststart', target], options)
+    // Some covers are in a format that an m4a can't have. The music matters more.
+    await convert(['-map', '0:v?', '-c:v', 'copy', '-disposition:v', 'attached_pic']).catch(() => convert([]))
+    const samples = async file => (await run('ffmpeg', ['-v', 'error', '-nostdin', ...SAFE_INPUT, '-i', file, '-map', '0:a:0', '-c:a', 'pcm_s32le', '-f', 'md5', '-'], options)).stdout.trim()
+    const [before, after] = await Promise.all([source, target].map(samples))
+    if (!before || before !== after) throw new Error('The samples are not the same.')
+    return await readFile(target)
+  } catch (error) {
+    console.error('ALAC:', error.stderr || error.message)
+    throw new Error('That flac could not be converted without losing something.')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 /** What a recording really is: { codec, seconds, sampleRate, bits }, or nulls when it can't be read. */
 export async function probeAudio(audio) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))

@@ -21,10 +21,10 @@ import { GAME_TITLES, playCommands, personOf, runningGame } from './play.js'
 import { shopCommands } from './shop.js'
 import { itemCommands } from './items.js'
 import { MAX_QR_BYTES, qrPicture } from './qr.js'
-import { isAudioDocument, toModelImage, toOpus, toPicture } from './media.js'
+import { flacInfo, isAudioDocument, toAlac, toModelImage, toOpus, toPicture } from './media.js'
 import { EffectError } from './effects.js'
 import { isVariant } from './songs.js'
-import { clock, downloadTrack, songFileName, SongError } from './songdl.js'
+import { clock, downloadTrack, MAX_BYTES, songFileName, SongError } from './songdl.js'
 import { footballScores } from './football.js'
 import { copify, CopifyError, MAX_COPY_BYTES } from './copify.js'
 import { agoOf, chatLines, FEWEST, missedOf, readAsked } from './catchup.js'
@@ -36,7 +36,7 @@ import { LEAST_BETS } from './stones.js'
 import { LINES } from './voice.js'
 
 const ALIASES = {
-  s: 'sticker', p: 'profile', d: 'download', m: 'song', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac',
+  s: 'sticker', p: 'profile', d: 'download', m: 'song', sticker: 'sticker', dl: 'download', download: 'download', mp3: 'audio', audio: 'audio', sound: 'sound', song: 'song', songs: 'song', flac: 'flac', lossless: 'flac', alac: 'alac',
   invert: 'invert', reverse: 'reverse', dead: 'dead', toimg: 'image', image: 'image', poll: 'poll', pick: 'pick', flip: 'flip', toss: 'flip', coinflip: 'flip', cointoss: 'flip', flipcoin: 'flip', quote: 'quote', q: 'quote', ship: 'ship', top: 'top', afk: 'afk',
   wyr: 'wyr', horse: 'horse', horses: 'horse', horserace: 'horse', derby: 'horse', penalty: 'penalty', penalties: 'penalty', pen: 'penalty', shootout: 'penalty', lore: 'lore', hangman: 'hangman', hm: 'hangman', coins: 'coins', coin: 'coins', bal: 'coins', balance: 'coins', daily: 'daily', bet: 'bet', beg: 'beg', loan: 'loan', loans: 'loan', borrow: 'loan', duel: 'duel', match: 'match', matches: 'match', matchbet: 'match', matchbets: 'match', lottery: 'lottery', lotto: 'lottery', ticket: 'ticket', tickets: 'ticket', rob: 'rob', rich: 'rich', wins: 'wins', gametop: 'wins', topgames: 'wins', dice: 'dice', roll: 'dice', job: 'job', jobs: 'job', work: 'job', xp: 'xp', exp: 'xp', rank: 'xp', level: 'xp', leaderboard: 'lb', lb: 'lb', leaderboards: 'lb', board: 'lb', flag: 'flag', flags: 'flag', pokeguess: 'whosthat', whosthat: 'whosthat', wtp: 'whosthat', zoom: 'zoom', marry: 'marry', propose: 'marry', divorce: 'divorce', shop: 'shop', store: 'shop', items: 'items', item: 'items', powerups: 'items', closest: 'closest', nearest: 'closest', math: 'math', maths: 'math', scramble: 'scramble', unscramble: 'scramble', jumble: 'scramble', cancel: 'cancel', bomb: 'bomb', fuse: 'bomb', imposter: 'imposter', impostor: 'imposter', undercover: 'imposter', ttt: 'ttt', tictactoe: 'ttt', xo: 'ttt', roulette: 'roulette', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', crash: 'crash', taboo: 'taboo', banword: 'taboo', bannedword: 'taboo', bounty: 'bounty', bounties: 'bounty', draw: 'draw', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survive: 'survive', survival: 'survive', disaster: 'survive', rules: 'rules', rule: 'rules', week: 'week', weekly: 'week', bday: 'bday', birthday: 'bday', update: 'update', log: 'log', statement: 'log', transactions: 'log', vibecode: 'vibecode', vibe: 'vibecode', backup: 'backup', health: 'health', pdf: 'pdf', rename: 'rename', pdfname: 'rename', give: 'give', gift: 'give', stats: 'stats', globalstat: 'globalstat', globalstats: 'globalstat', gstats: 'globalstat', botstats: 'globalstat', shame: 'shame', wanted: 'wanted', strip: 'strip', photobooth: 'strip', renamepdf: 'rename', compress: 'compress', resize: 'resize', ocr: 'ocr', transcribe: 'transcribe', tldr: 'tldr', summarize: 'tldr', summary: 'tldr', steal: 'steal', snipe: 'snipe', welcome: 'welcome', profile: 'profile', qr: 'qr', poke: 'poke', pokemon: 'poke', stones: 'stones', stone: 'stones', del: 'delete', delete: 'delete', tagall: 'tagall', language: 'language', lang: 'language', setlanguage: 'language', setlang: 'language', ai: 'ai', kiss: 'kiss', hug: 'hug', pat: 'pat', punch: 'punch', kick: 'kick', slap: 'slap', bonk: 'bonk', cuddle: 'cuddle', bite: 'bite', cry: 'cry', blush: 'blush', wave: 'wave', say: 'say', tts: 'say', copify: 'copify', roast: 'roast', catchup: 'catchup', missed: 'catchup', catch: 'catchup', score: 'score', scores: 'score', football: 'score', remind: 'remind', reminder: 'remind', reminders: 'remind', remindme: 'remind', translate: 'translate', tr: 'translate', weather: 'weather', mausam: 'weather', ask: 'ask', ping: 'info', info: 'info', groups: 'groups', group: 'groups', mod: 'mod', portal: 'mod', help: 'help',
   remove: 'remove', add: 'add', warn: 'warn', unwarn: 'unwarn', promote: 'promote', demote: 'demote', mute: 'mute', unmute: 'unmute'
@@ -57,7 +57,7 @@ const LEADERBOARDS = Object.fromEntries(Object.entries({
   givers: 'givers giver donors generous', thieves: 'thieves thief robbers robber', losers: 'losers loser lost losses loss lose losing',
   'game:bomb': 'bomb fuse', 'game:imposter': 'imposter impostor undercover', 'game:ttt': 'ttt tictactoe xo', 'game:penalty': 'penalty penalties pen shootout', 'game:horse': 'horse horses horserace derby', 'game:roulette': 'roulette russian russianroulette rr', 'game:crash': 'crash', 'game:draw': 'draw sketch skribbl scribble pictionary', 'game:survive': 'survive survival disaster', 'game:poke': 'poke pokemon'
 }).flatMap(([board, words]) => words.split(' ').map(word => [word, board])))
-export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify', 'score', 'match', 'catchup', 'ask', 'weather'])
+export const DOWNLOADS = new Set(['song', 'flac', 'alac', 'download', 'audio', 'copify', 'score', 'match', 'catchup', 'ask', 'weather'])
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
@@ -290,6 +290,42 @@ export async function runCommand({ command: { name, word = name, args }, request
       } catch (error) {
         if (!(error instanceof SongError)) throw error
         await say(error.noMp3 ? LINES.flacNothing(error, lowerFirst(error.noMp3)) : inOwnWords(error))
+      }
+    },
+    /** A flac as alac, for iPhones and Apple Music: the one it replies to or comes with, or a song by its name. Every sample stays the same. */
+    async alac() {
+      const file = attachments.find(item => item.kind === 'audio' || (item.kind === 'document' && isAudioDocument(item)))
+      const sendAlac = async (flac, about, options) => {
+        const data = await toAlac(flac), { rate, bits, seconds, tags } = flacInfo(flac)
+        if (data.length > MAX_BYTES) return say(LINES.songTooBig(formatSize(data.length)))
+        const song = { title: tags.title || about.title, artist: tags.artist || about.artist, seconds, label: `ALAC ${bits}-bit/${Math.round(rate / 100) / 10} kHz`, bytes: data.length, ext: 'm4a' }
+        await send({ document: data, fileName: about.fileName ?? songFileName(song), mimetype: 'audio/mp4', caption: songCaption(song, LINES.alacSame) }, options)
+      }
+      if (file) {
+        if (file.bytes > MAX_BYTES) return say(LINES.songTooBig(formatSize(file.bytes)))
+        const flac = await load(file)
+        if (!flacInfo(flac)?.rate) return say(LINES.alacNotFlac)
+        const name = (file.fileName ?? '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').trim().slice(0, 120)
+        return sendAlac(flac, { title: name, ...(name && { fileName: `${name}.m4a` }) })
+      }
+      const asked = (args || quotedText).trim()
+      if (!asked) return say(LINES.alacHow)
+      if (!config.songs) return say(LINES.inDevelopment)
+      let said = false
+      const began = Date.now()
+      try {
+        const song = await fetchTrack(asked, {
+          format: 'flac',
+          onFound: async ({ title }) => { said = true; await say(LINES.alacGetting(title || asked, waits?.usual('alac'))) }
+        })
+        // An mp3 in an alac file would only look lossless.
+        if (song.fallback || song.ext !== 'flac') return say(LINES.alacNone)
+        await sendAlac(song.data, song, { quote: !said })
+        if (!song.cached) waits?.took('alac', Date.now() - began)
+        stones?.mark(chatId, sender, request.name, 'songs')
+      } catch (error) {
+        if (!(error instanceof SongError)) throw error
+        await say(error.noMp3 ? LINES.alacNone : inOwnWords(error))
       }
     },
     /** Photos sent in the last 10 minutes, or the one it replies to. The rest of the message names the file. */
