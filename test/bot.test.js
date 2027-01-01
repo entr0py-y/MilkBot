@@ -252,6 +252,7 @@ test('/help is answered in any chat', async () => {
   const { ask, sent } = setup({ source: 'attached', sound: 'none' })
   await ask([], '/help')
   assert.match(sent[0].text, /\/help tools/)
+  assert.match(sent[0].text, /https:\/\/milk\.sylk\.monster$/)
   await ask([], '/help media')
   assert.match(sent[1].text, /\/download/)
 })

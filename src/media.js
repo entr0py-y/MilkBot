@@ -19,13 +19,15 @@ const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
 const safeInput = formats => ['-protocol_whitelist', 'file', '-format_whitelist', formats]
 const SAFE_INPUT = safeInput('mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,matroska,webm,flac,aiff')
 
-async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000, safe = SAFE_INPUT) {
+/** With an `overlay`, a PNG of our own, that is the second input. */
+async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000, safe = SAFE_INPUT, overlay = null) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wa-bot-'))
   try {
     const source = path.join(dir, 'in')
     const target = path.join(dir, `out.${extension}`)
-    await writeFile(source, input)
-    await run('ffmpeg', ['-v', 'error', '-nostdin', ...safe, ...inputArgs, '-i', source, ...args, target], { timeout })
+    const second = path.join(dir, 'over.png')
+    await Promise.all([writeFile(source, input), overlay && writeFile(second, overlay)])
+    await run('ffmpeg', ['-v', 'error', '-nostdin', ...safe, ...inputArgs, '-i', source, ...(overlay ? [...safeInput('png_pipe'), '-i', second] : []), ...args, target], { timeout })
     return await readFile(target)
   } catch (error) {
     // The raw error holds local paths, and tool errors are passed on to Gemini.
@@ -35,6 +37,9 @@ async function ffmpeg(input, args, extension, inputArgs = [], timeout = 60_000, 
     await rm(dir, { recursive: true, force: true })
   }
 }
+
+/** How hard it tries to make a moving sticker small. The usual 4 takes over half as long again, for 5% less. */
+const QUICK = ['-compression_level', '2']
 
 const captionLayer = caption => sharp(Buffer.from(captionSvg(caption))).png().toBuffer()
 
@@ -55,15 +60,16 @@ export async function imageToSticker(image, caption) {
 }
 
 export async function videoToSticker(video, caption) {
-  const attempts = [[6, 15, 60], [6, 12, 40], [5, 10, 25], [4, 8, 12], [3, 8, 5]]
+  const attempts = [[6, 15, 52], [6, 12, 40], [5, 10, 25], [4, 8, 12], [3, 8, 5]]
+  // The text goes on in the same step. Opening the finished sticker again for it took longer than making it.
+  const text = caption ? await captionLayer(caption) : null
   let output
   for (const [seconds, fps, quality] of attempts) {
     output = await ffmpeg(video, [
       '-t', String(seconds), '-an',
-      '-vf', `fps=${fps},scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease,format=rgba,pad=${SIZE}:${SIZE}:-1:-1:color=0x00000000`,
-      '-c:v', 'libwebp_anim', '-loop', '0', '-q:v', String(quality)
-    ], 'webp')
-    if (caption) output = await captionAnimated(output, caption, quality)
+      '-filter_complex', `[0:v:0]fps=${fps},scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease,format=rgba,pad=${SIZE}:${SIZE}:-1:-1:color=0x00000000${text ? '[v];[v][1:v]overlay=0:0:format=auto,format=rgba' : ''}`,
+      '-c:v', 'libwebp_anim', ...QUICK, '-loop', '0', '-q:v', String(quality)
+    ], 'webp', [], 60_000, SAFE_INPUT, text)
     if (output.length <= MAX_ANIMATED) break
   }
   return output
@@ -76,7 +82,7 @@ export async function gifToSticker(gif) {
     output = await ffmpeg(gif, [
       '-t', String(seconds), '-an',
       '-vf', `fps=${fps},crop='min(iw,ih*1.2)':'min(ih,iw*1.2)',scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease,format=rgba,pad=${SIZE}:${SIZE}:-1:-1:color=0x00000000`,
-      '-c:v', 'libwebp_anim', '-loop', '0', '-q:v', String(quality)
+      '-c:v', 'libwebp_anim', ...QUICK, '-loop', '0', '-q:v', String(quality)
     ], 'webp', [], 30_000, safeInput('gif'))
     if (output.length <= MAX_ANIMATED) return output
   }

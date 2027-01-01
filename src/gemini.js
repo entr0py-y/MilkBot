@@ -177,7 +177,7 @@ export function createGemini(client = new GoogleGenAI({
         if (!model) return
         running++
         // Plain text normally takes a second, so a stall shows early. Pictures get more time.
-        if (models.length) timer = setTimeout(next, hasMedia(request) ? patience : patience * 0.6)
+        if (models.length) timer = setTimeout(next, hasMedia(request) ? patience : patience * 0.375)
         const answering = isNvidia(model)
           ? backup(request, { model, timeout, examples })
           : client.interactions.create({ ...request, model }, { timeout, maxRetries: 0 })

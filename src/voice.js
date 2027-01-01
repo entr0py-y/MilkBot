@@ -623,7 +623,9 @@ const helpMenu = isOwner => [
   '> `/help sticker` finds any command',
   '> shortcuts: `/s` sticker, `/m` song,',
   '> `/d` download, `/p` profile',
-  '> or just ask me how to do something'
+  '> or just ask me how to do something',
+  '',
+  '🏆 live leaderboards: https://milk.sylk.monster'
 ].join('\n')
 
 /** "/help pdf": that command's lines. "/help photo": every command about photos. */

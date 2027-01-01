@@ -47,7 +47,7 @@ import { answerLine } from './marry.js'
 import { createPeople } from './people.js'
 import { createPortal, createPost } from './portal.js'
 import { createReminders } from './remind.js'
-import { DOWNLOADS, FOR_ADMINS, MODERATION, readCommand } from './commands.js'
+import { FOR_ADMINS, laneOf, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
 import { createStones } from './stones.js'
@@ -1115,11 +1115,11 @@ function playInPrivate({ key, message, pushName }) {
   return Boolean(line)
 }
 
-/** One thing at a time per chat, so replies stay in order. */
+/** One thing at a time per line, so replies stay in order. `chat` is a chat, or a line of it like "talk 1@g.us". */
 function inOrder(chat, work) {
   queues.set(chat, (queues.get(chat) ?? Promise.resolve()).then(work).catch(error => {
     console.error('Could not reply:', error.message)
-    trouble.failed(isOffline(error) ? 'internet' : 'replying', error, { where: placeOf(chat.replace(/^(?:bomb|mod|slow|remind) /, '')), needs: isOffline(error) ? Infinity : 1 })
+    trouble.failed(isOffline(error) ? 'internet' : 'replying', error, { where: placeOf(chat.replace(/^(?:bomb|mod|slow|talk|remind) /, '')), needs: isOffline(error) ? Infinity : 1 })
   }))
 }
 
@@ -1176,11 +1176,10 @@ function receive(message) {
   const goesFirst = request.admin || request.isOwner || FOR_ADMINS.has(request.command?.name)
   if (!goesFirst && needsBreak(key.remoteJid, request.addressed && request.allowed)) return
   const leave = pace.enter(key.remoteJid)
-  // Someone has to be able to mute a group while the bot is still busy with everyone's answers. Downloads wait among
-  // themselves, so one song doesn't keep everyone else in the chat waiting.
-  const command = request.command?.name
-  const lane = MODERATION.has(command) ? `mod ${key.remoteJid}` : DOWNLOADS.has(command) ? `slow ${key.remoteJid}` : key.remoteJid
-  inOrder(lane, () => respond(message, request).finally(leave))
+  // Someone has to be able to mute a group while the bot is still busy with everyone's answers, and a song, a sticker or the AI
+  // shouldn't keep everyone else in the chat waiting. The owner's setup commands go first as well.
+  const lane = request.admin ? 'quick' : laneOf(request.command?.name)
+  inOrder(lane === 'quick' ? key.remoteJid : `${lane} ${key.remoteJid}`, () => respond(message, request).finally(leave))
 }
 sock.ev.on('messages.upsert', ({ messages }) => {
   for (const message of messages) {

@@ -58,6 +58,13 @@ const LEADERBOARDS = Object.fromEntries(Object.entries({
   'game:bomb': 'bomb fuse', 'game:imposter': 'imposter impostor undercover', 'game:ttt': 'ttt tictactoe xo', 'game:penalty': 'penalty penalties pen shootout', 'game:horse': 'horse horses horserace derby', 'game:roulette': 'roulette russian russianroulette rr', 'game:crash': 'crash', 'game:draw': 'draw sketch skribbl scribble pictionary', 'game:survive': 'survive survival disaster', 'game:poke': 'poke pokemon'
 }).flatMap(([board, words]) => words.split(' ').map(word => [word, board])))
 export const DOWNLOADS = new Set(['song', 'flac', 'alac', 'download', 'audio', 'copify', 'score', 'match', 'catchup', 'ask', 'weather'])
+/** Commands that make or read something, which can take seconds on a phone. */
+const MAKING = new Set(['sticker', 'image', 'steal', 'sound', 'say', 'pdf', 'strip', 'rename', 'compress', 'resize', 'ocr', 'transcribe', 'translate', 'tldr', 'roast', 'qr', 'profile', 'wanted', 'invert', 'reverse', 'dead', 'kiss', 'hug', 'pat', 'punch', 'kick', 'slap', 'bonk', 'cuddle', 'bite', 'cry', 'blush', 'wave'])
+/**
+ * Which line a request waits in. Every chat has a few, and each does one thing at a time, so nobody's /bet waits for a sticker or the AI.
+ * Talking and making things share one: "make it a sticker" and "now add a sound" only mean something after what came before.
+ */
+export const laneOf = command => MODERATION.has(command) ? 'mod' : DOWNLOADS.has(command) ? 'slow' : !command || MAKING.has(command) ? 'talk' : 'quick'
 const MAX_DELETE = 20
 const MAX_TARGETS = 5
 const MAX_PICKED = 10
