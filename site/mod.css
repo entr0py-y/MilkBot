@@ -19,6 +19,7 @@
 .mod .track span { display: block; height: 100%; background: var(--level); transform: scaleX(0); transform-origin: left; transition: transform 300ms var(--ease), background-color 300ms var(--ease); }
 .mod .load.stale .track { opacity: 0.5; }
 .mod .load .muted { font-size: 14px; } .mod .load .quiet { margin-left: -12px; }
+.mod .load .quiet[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .mod .track span { transition: none; } }
 @media (forced-colors: active) { .mod .track { border: 1px solid; } .mod .track span { background: Highlight; } }
 

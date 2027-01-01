@@ -248,13 +248,14 @@ for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => { to
 /** The meter of how loaded the bot is. It looks again every 15 seconds while someone is there, since each look costs the free database a little. */
 function meter(own, first) {
   const word = el('b'), share = el('span', { className: 'aside' }), fill = el('span'), track = el('div', { className: 'track' }, fill), why = el('p'), more = el('p', { className: 'muted' })
-  const again = button('Check again', 'quiet', () => { again.hidden = true; look() })
+  const again = button('Refresh', 'quiet', () => look())
+  /** Which look is the newest. One that was started by hand takes the place of the one that was waiting. */
+  let round = 0, isLooking = false
   const node = el('section', { className: 'load' }, el('h2', { textContent: 'Bot load' }), el('p', { className: 'level' }, word, share), track, why, more, again)
   track.setAttribute('role', 'meter'); track.setAttribute('aria-label', 'Bot load')
-  again.hidden = true
   function draw({ level, cause, waiting, answerMs, processing, sending }) {
     const [, name, look] = LEVELS.find(([from]) => level >= from)
-    node.className = `load ${look}`
+    node.className = `load ${look}`; track.hidden = false
     word.textContent = name; share.textContent = `${level}%`
     fill.style.transform = `scaleX(${level / 100})`
     for (const [key, value] of Object.entries({ valuemin: 0, valuemax: 100, valuenow: level, valuetext: `${level}%, ${name}` })) track.setAttribute(`aria-${key}`, value)
@@ -262,23 +263,28 @@ function meter(own, first) {
     more.textContent = [waiting ? `${n(waiting)} waiting` : 'Nobody waiting', answerMs === null ? 'no answers in the last 2 min' : `answers take ${answerMs < 1000 ? 'under 1' : Math.round(answerMs / 1000)} s`, `processing ${processing}%`, `sending at ${sending}% of its limit`].join(' · ')
   }
   /** What's shown is from before, or there's nothing to show. */
-  function stale(text) { node.className = 'load stale'; word.textContent = text; share.textContent = ''; why.textContent = ''; more.textContent = '' ; again.hidden = false }
+  function stale(text) { node.className = 'load stale'; word.textContent = text; share.textContent = ''; why.textContent = ''; more.textContent = '' }
+  /** Marked and not disabled while it looks, so the keyboard stays on it. */
+  function busy(is) { isLooking = is; again.textContent = is ? 'Refreshing' : 'Refresh'; again.setAttribute('aria-disabled', String(is)) }
   async function look() {
+    if (isLooking) return
+    round++; busy(true)
     try {
       const { load } = await ask('load', {}, 3000)
       if (own !== run) return
       if (load) draw(load)
-    } catch (error) { if (own === run && session) stale(error.message); return }
+    } catch (error) { if (own === run && session) stale(error.message); return } finally { busy(false) }
     next()
   }
   async function next() {
+    const mine = round
     await wait(LOAD_MS)
-    while (own === run && document.hidden) await wait(2000)
-    if (own !== run || !session) return
+    while (own === run && mine === round && document.hidden) await wait(2000)
+    if (own !== run || mine !== round || !session) return
     if (Date.now() - touchedAt > LEFT_MS) return stale('Paused, as nobody was here for 10 minutes')
     look()
   }
-  if (first) { draw(first); next() } else { stale('Send /update to the bot to see this'); again.hidden = track.hidden = true }
+  if (first) { draw(first); next() } else { stale('Send /update to the bot to see this'); track.hidden = true }
   return node
 }
 
