@@ -1280,28 +1280,28 @@ function playSetup() {
 test('coins: daily, bets and robbing add up', async () => {
   const { run, sent, coins, world, file, has } = playSetup()
   const DAY = 86_400_000
-  assert.equal(await run('coins'), LINES.coinsYours(100))
-  assert.equal(await run('daily'), LINES.daily(100, 1, 200))
+  assert.equal(await run('coins'), LINES.coinsYours(1000))
+  assert.equal(await run('daily'), LINES.daily(1000, 1, 2000))
   assert.equal(await run('daily', '', { sender: ['a@s.whatsapp.net'] }), LINES.dailyDone)
   world.time += DAY
-  assert.equal(await run('daily'), LINES.daily(120, 2, 320))
+  assert.equal(await run('daily'), LINES.daily(1200, 2, 3200))
   world.time += 2 * DAY
-  assert.equal(await run('daily'), LINES.daily(100, 1, 420))
-  await run('bet', '20 up')
-  assert.equal(has('a@lid'), 440)
+  assert.equal(await run('daily'), LINES.daily(1000, 1, 4200))
+  await run('bet', '200 up')
+  assert.equal(has('a@lid'), 4400)
   world.dice = 99
   assert.equal(await run('bet', 'all up'), LINES.betWait(10))
   world.time += 10_000
   await run('bet', 'all up')
   assert.equal(has('a@s.whatsapp.net'), 0)
-  assert.equal(await run('bet', '5'), LINES.broke)
-  for (const args of ['', '-5', '0', '1.5', 'lots', '1e9']) assert.equal(await run('bet', args, { sender: ['b@lid'] }), LINES.betHow, args)
-  assert.equal(await run('bet', '101 u', { sender: ['b@lid'] }), LINES.betTooMuch(100))
-  assert.equal(has('b@lid'), 100)
+  assert.equal(await run('bet', '50'), LINES.broke)
+  for (const args of ['', '-50', '0', '1.5', 'lots', '1e9']) assert.equal(await run('bet', args, { sender: ['b@lid'] }), LINES.betHow, args)
+  assert.equal(await run('bet', '1010 u', { sender: ['b@lid'] }), LINES.betTooMuch(1000))
+  assert.equal(has('b@lid'), 1000)
 
   const c = { sender: ['c@lid'], targets: ['b@s.whatsapp.net'] }
   assert.equal(await run('rob', '', { ...c, targets: ['a@lid'] }), LINES.robThem)
-  assert.equal(await run('rob', '', { sender: ['a@lid'], targets: ['b@lid'] }), LINES.robPoor(50))
+  assert.equal(await run('rob', '', { sender: ['a@lid'], targets: ['b@lid'] }), LINES.robPoor(500))
   // Someone who never played isn't free money.
   assert.equal(await run('rob', '', c), LINES.robNew)
   coins.add('g', ['b@lid'], 0)
@@ -1309,15 +1309,15 @@ test('coins: daily, bets and robbing add up', async () => {
   assert.equal(await run('rob', '', { ...c, targets: ['z@lid'] }), LINES.coinsNobody)
   world.dice = 5
   await run('rob', '', c)
-  assert.deepEqual([has('c@lid'), has('b@lid'), sent[0].mentions], [115, 85, ['b@lid']])
+  assert.deepEqual([has('c@lid'), has('b@lid'), sent[0].mentions], [1150, 850, ['b@lid']])
   assert.equal(await run('rob', '', c), LINES.robWait('1h 0m'))
   world.time += 3_600_000
   world.dice = 5
   // c has more coins now, so c can't rob b. b is poorer and can rob up.
   await run('rob', '', { sender: ['b@lid'], targets: ['c@lid'] })
-  assert.equal(has('c@lid') + has('b@lid'), 200)
-  assert.ok(has('b@lid') > 85)
-  assert.match(await run('rich'), /1\. @[bc] \*1\d\d\*\n2\. @[bc][\s\S]*3\. @a \*0\*/)
+  assert.equal(has('c@lid') + has('b@lid'), 2000)
+  assert.ok(has('b@lid') > 850)
+  assert.match(await run('rich'), /1\. @[bc] \*1\d\d\d\*\n2\. @[bc][\s\S]*3\. @a \*0\*/)
   assert.equal(await run('daily', '', { isGroup: false }), LINES.groupsOnly)
   // It's the same wallet in every group, and everything survives a restart.
   assert.deepEqual([createCoins(file).balance('g', ['b@lid']), coins.balance('h', ['b@lid'])], [has('b@lid'), has('b@lid')])
@@ -1330,12 +1330,12 @@ test('hangman takes letters and the whole word, pays for them, and leaves normal
   assert.match(await run('hangman'), /already going|one's already/)
   assert.deepEqual(['z', ' Z ', 'Pizza!', 'burger', 'ok', 'i love pizza', '5', ''].map(text => hangman.isGuess('g', text)), [true, true, true, false, false, false, false, false])
   assert.equal(hangman.isGuess('other', 'z'), false)
-  assert.match(guess('z'), /\*Z\* is in there\. Bo \+16[\s\S]*_ _ Z Z _/)
+  assert.match(guess('z'), /\*Z\* is in there\. Bo \+160[\s\S]*_ _ Z Z _/)
   assert.equal(guess('Z'), LINES.hangRepeat('z'))
   assert.match(guess('q'), /no \*Q\*[\s\S]*wrong: q\n5 lives left/)
   assert.equal(hangman.isSpoiled('g', 'its pizza, obviously') && !hangman.isSpoiled('g', 'nice try'), true)
-  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', LINES.earned('Bo', { paid: 69 })))
-  assert.deepEqual([has('b@lid'), has('c@lid')], [116, 169])
+  assert.equal(guess('pizza', 'c@lid'), LINES.hangWon('Bo', 'pizza', LINES.earned('Bo', { paid: 690 })))
+  assert.deepEqual([has('b@lid'), has('c@lid')], [1160, 1690])
   assert.equal(guess('p'), '')
 
   await run('hangman')
@@ -1393,30 +1393,30 @@ test('only the first 3 games of a day pay, and the rest are for fun', async () =
   const flag = (id = 'b@lid') => playFlag({ flags, coins, chatId: 'g', sender: [id], name: 'Bo', text: '', now })
   // Betting and the free daily coins are not games.
   await run('daily', '', { sender: ['b@lid'] })
-  await run('bet', '100 down', { sender: ['b@lid'] })
-  assert.equal(has('b@lid'), 300)
-  assert.match(flag(), /\+23 🪙$/)
+  await run('bet', '1000 down', { sender: ['b@lid'] })
+  assert.equal(has('b@lid'), 3000)
+  assert.match(flag(), /\+230 🪙$/)
   // Every letter of one hangman word is the same game.
   await run('hangman')
   const guess = text => playGuess({ hangman, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text, now })
-  assert.match(guess('z'), /\+16 🪙/)
-  assert.match(guess('p'), /\+8 🪙/)
+  assert.match(guess('z'), /\+160 🪙/)
+  assert.match(guess('p'), /\+80 🪙/)
   assert.equal(coins.paidGamesLeft('g', ['b@lid'], '2026-12-26'), 1)
-  assert.match(flag(), /\+23 🪙, that's your last paid game today/)
+  assert.match(flag(), /\+230 🪙, that's your last paid game today/)
   // The word that was already one of the three still pays to its end.
-  assert.match(guess('a'), /\+8 🪙/)
-  assert.equal(has('b@lid'), 378)
+  assert.match(guess('a'), /\+80 🪙/)
+  assert.equal(has('b@lid'), 3780)
   assert.match(flag(), /playing for fun/)
   const other = createHangman({ pick: list => list.find(({ word }) => word === 'pizza') })
   other.start('g', ['b@lid'])
   assert.match(playGuess({ hangman: other, coins, chatId: 'g', sender: ['b@lid'], name: 'Bo', text: 'pizza', now }), /pizza.*playing for fun/)
-  assert.equal(has('b@lid'), 378)
+  assert.equal(has('b@lid'), 3780)
   // Someone else and the next day start from zero. A restart or another group doesn't.
-  assert.match(flag('c@lid'), /\+23 🪙$/)
-  assert.equal(createCoins(file).earn('g', ['b@lid'], 30, '2026-12-26').paid, 0)
-  assert.equal(coins.earn('h', ['b@lid'], 30, '2026-12-26').paid, 0)
+  assert.match(flag('c@lid'), /\+230 🪙$/)
+  assert.equal(createCoins(file).earn('g', ['b@lid'], 300, '2026-12-26').paid, 0)
+  assert.equal(coins.earn('h', ['b@lid'], 300, '2026-12-26').paid, 0)
   time += 86_400_000
-  assert.match(flag(), /\+23 🪙$/)
+  assert.match(flag(), /\+230 🪙$/)
 })
 test('flag takes the first right answer, forgives a typo, and gives up by itself', async () => {
   const timers = [], sent = [], coins = createCoins(path.join(dir, 'flag.coins'))
@@ -1432,7 +1432,7 @@ test('flag takes the first right answer, forgives a typo, and gives up by itself
   assert.deepEqual(['gambia', 'india', 'kenya', 'zambia', 'peru'].map(text => win('spam@lid', text)), ['', '', LINES.flagOut('Bo'), '', ''])
   assert.equal(win('b@lid', 'Zambia'), LINES.flagWon('zambia', LINES.earned('Bo', { paid: FLAG_PRIZE })))
   assert.equal(win('c@lid', 'zambia'), '')
-  assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [123, 100])
+  assert.deepEqual([coins.balance('g', ['b@lid']), coins.balance('g', ['c@lid'])], [1230, 1000])
   // Timers of a finished game stay quiet, even when the next flag is already up.
   const old = [...timers]
   code = 'KR'
@@ -1450,75 +1450,75 @@ test('flag takes the first right answer, forgives a typo, and gives up by itself
 
 test('robbing has limits: never more than you have, and not twice in an hour', async () => {
   const { run, coins, world, has } = playSetup()
-  coins.add('g', ['b@lid'], 9900)
-  coins.add('g', ['a@lid'], -50)
+  coins.add('g', ['b@lid'], 99000)
+  coins.add('g', ['a@lid'], -500)
   coins.add('g', ['c@lid'], 0)
-  // 30% of 10000 would be 3000, but someone with 50 coins has only 50 to lose.
+  // 30% of 100000 would be 30000, but someone with 500 coins has only 500 to lose.
   world.dice = 20
   await run('rob', '', { sender: ['a@lid'], targets: ['b@lid'] })
-  assert.deepEqual([has('a@lid'), has('b@lid')], [100, 9950])
+  assert.deepEqual([has('a@lid'), has('b@lid')], [1000, 99500])
   assert.equal(await run('rob', '', { sender: ['c@lid'], targets: ['b@lid'] }), LINES.robSafe('1h 0m'))
   world.time += 3_600_000
   await run('rob', '', { sender: ['c@lid'], targets: ['b@lid'] })
-  assert.equal(has('c@lid'), 200)
+  assert.equal(has('c@lid'), 2000)
   // Bets have a ceiling, also for "all".
   world.dice = 99
-  assert.equal(await run('bet', '501 up', { sender: ['b@lid'] }), LINES.betMax(500))
+  assert.equal(await run('bet', '5010 up', { sender: ['b@lid'] }), LINES.betMax(5000))
   await run('bet', 'all d', { sender: ['b@lid'] })
-  assert.equal(has('b@lid'), 9350)
+  assert.equal(has('b@lid'), 93500)
 })
 test('/bet is up or down: the arrow comes as a sticker, then the result with the new total', async () => {
   const { run, sent, world, has } = playSetup()
-  assert.equal(await run('bet', '50'), LINES.betSide('50'))
+  assert.equal(await run('bet', '500'), LINES.betSide('500'))
   assert.equal(await run('bet', 'all'), LINES.betSide('all'))
-  for (const args of ['up', 'u d', '50 60 up', 'down lots']) assert.equal(await run('bet', args), LINES.betHow, args)
-  assert.equal(has('a@lid'), 100)
+  for (const args of ['up', 'u d', '500 600 up', 'down lots']) assert.equal(await run('bet', args), LINES.betHow, args)
+  assert.equal(has('a@lid'), 1000)
   // Called right: it lands on that side.
   world.dice = 0
-  await run('bet', 'down 40')
+  await run('bet', 'down 400')
   assert.ok(Buffer.isBuffer(sent[0].sticker) && sent[0].sticker.length > 1000)
-  assert.match(sent[1].text, /^it went \*down\*\. .*40 🪙.*\*140\*/)
-  assert.equal(has('a@lid'), 140)
+  assert.match(sent[1].text, /^it went \*down\*\. .*400 🪙.*\*1400\*/)
+  assert.equal(has('a@lid'), 1400)
   // Called wrong: it lands on the other side, and the stake is gone.
   world.dice = 99
   world.time += 10_000
-  await run('bet', '⬆️ 40')
+  await run('bet', '⬆️ 400')
   assert.ok(sent[0].sticker)
-  assert.match(sent[1].text, /^it went \*down\*\. .*40 🪙.*\*100\*/)
-  assert.equal(has('a@lid'), 100)
+  assert.match(sent[1].text, /^it went \*down\*\. .*400 🪙.*\*1000\*/)
+  assert.equal(has('a@lid'), 1000)
 })
 test('someone seen under one id and later under the other keeps one wallet', () => {
   const coins = createCoins(path.join(dir, 'ids.coins'))
   coins.set('g', ['a@lid'], { daily: 'today' })
-  coins.add('g', ['a@lid', '91@s.whatsapp.net'], 5)
-  assert.deepEqual([coins.get('g', ['91@s.whatsapp.net'], 'daily'), coins.balance('g', ['91@s.whatsapp.net'])], ['today', 105])
+  coins.add('g', ['a@lid', '91@s.whatsapp.net'], 50)
+  assert.deepEqual([coins.get('g', ['91@s.whatsapp.net'], 'daily'), coins.balance('g', ['91@s.whatsapp.net'])], ['today', 1050])
 })
 test('two wallets of one person become one, and the coins to start with count once', () => {
   const coins = createCoins(path.join(dir, 'two.coins')), day = '2026-12-28'
-  assert.equal(coins.earn('g', ['z@lid'], 150, day).paid, 150)
-  assert.equal(coins.earn('g', ['99@s.whatsapp.net'], 30, day).paid, 30)
-  assert.equal(coins.balance('g', ['z@lid', '99@s.whatsapp.net']), 280)
-  for (const id of ['z@lid', '99@s.whatsapp.net']) assert.equal(coins.balance('g', [id]), 280)
+  assert.equal(coins.earn('g', ['z@lid'], 1500, day).paid, 1500)
+  assert.equal(coins.earn('g', ['99@s.whatsapp.net'], 300, day).paid, 300)
+  assert.equal(coins.balance('g', ['z@lid', '99@s.whatsapp.net']), 2800)
+  for (const id of ['z@lid', '99@s.whatsapp.net']) assert.equal(coins.balance('g', [id]), 2800)
   // Both wallets' games count towards today's 3.
-  assert.deepEqual(coins.earn('g', ['z@lid'], 150, day), { paid: 150, full: true })
-  assert.equal(coins.earn('g', ['z@lid'], 150, day).paid, 0)
+  assert.deepEqual(coins.earn('g', ['z@lid'], 1500, day), { paid: 1500, full: true })
+  assert.equal(coins.earn('g', ['z@lid'], 1500, day).paid, 0)
 })
 test('wallets from before, one per group, become one per person', () => {
   const file = path.join(dir, 'old.coins'), day = '2026-12-28'
   const old = {
-    '1@g.us': [{ ids: ['a@lid'], coins: 340, daily: '2026-12-27', streak: 4, robbed: 5, games: { day, won: 90 } }, { ids: ['b@lid'], coins: 20 }],
-    '2@g.us': [{ ids: ['a@lid', '91@s.whatsapp.net'], coins: 160, daily: '2026-12-28', streak: 2, robbed: 9, games: { day, won: 60 } }],
-    '3@g.us': [{ ids: ['91@s.whatsapp.net'], coins: 40 }]
+    '1@g.us': [{ ids: ['a@lid'], coins: 3400, daily: '2026-12-27', streak: 4, robbed: 5, games: { day, won: 900 } }, { ids: ['b@lid'], coins: 200 }],
+    '2@g.us': [{ ids: ['a@lid', '91@s.whatsapp.net'], coins: 1600, daily: '2026-12-28', streak: 2, robbed: 9, games: { day, won: 600 } }],
+    '3@g.us': [{ ids: ['91@s.whatsapp.net'], coins: 400 }]
   }
   writeFileSync(file, JSON.stringify(old))
   const coins = createCoins(file)
-  // 240 won in the first group, 60 in the second, and 60 lost in the third, on top of the 100 to start with.
-  assert.deepEqual([coins.balance('2@g.us', ['a@lid']), coins.balance('9@g.us', ['91@s.whatsapp.net']), coins.balance('1@g.us', ['b@lid']), coins.balance('1@g.us', ['z@lid'])], [340, 340, 20, 100])
+  // 2400 won in the first group, 600 in the second, and 600 lost in the third, on top of the 1000 to start with.
+  assert.deepEqual([coins.balance('2@g.us', ['a@lid']), coins.balance('9@g.us', ['91@s.whatsapp.net']), coins.balance('1@g.us', ['b@lid']), coins.balance('1@g.us', ['z@lid'])], [3400, 3400, 200, 1000])
   assert.deepEqual(['daily', 'streak', 'robbed'].map(what => coins.get('x', ['a@lid'], what)), ['2026-12-28', 2, 9])
-  assert.equal(coins.earn('3@g.us', ['a@lid'], 150, day).paid, 150)
+  assert.equal(coins.earn('3@g.us', ['a@lid'], 1500, day).paid, 1500)
   assert.deepEqual([coins.standing(['a@lid']), coins.standing(['b@lid']), coins.standing(['z@lid'])], [{ rank: 1, people: 2 }, { rank: 2, people: 2 }, { rank: null, people: 2 }])
   // A restart doesn't add them up again, and the old file is still there.
-  assert.equal(createCoins(file).balance('x', ['a@lid']), 490)
+  assert.equal(createCoins(file).balance('x', ['a@lid']), 4900)
   assert.deepEqual(JSON.parse(readFileSync(`${file}.per-group`, 'utf8')), old)
 })
 test('stop ends only what is there to end', async () => {
@@ -1585,8 +1585,8 @@ test('backups hold coins and settings, never the login or messages, and can be p
   let time = new Date('2026-12-20T12:00').getTime()
   const backup = createBackup({ data, now: () => time })
   createState(path.join(data, 'state.json')).addGroup('1@g.us', 'G', 'hinglish')
-  createCoins(path.join(data, 'coins.json')).add('1@g.us', ['a@lid'], 50)
-  writeFileSync(path.join(data, 'lottery.json'), '{"1@g.us":{"pot":340,"tickets":[]}}')
+  createCoins(path.join(data, 'coins.json')).add('1@g.us', ['a@lid'], 500)
+  writeFileSync(path.join(data, 'lottery.json'), '{"1@g.us":{"pot":3400,"tickets":[]}}')
   for (const name of ['memory.json', 'activity.json', 'session.db']) writeFileSync(path.join(data, name), '"private"')
   assert.equal(backup.isDue(), true)
   const { name, content } = backup.make()
@@ -1594,12 +1594,12 @@ test('backups hold coins and settings, never the login or messages, and can be p
   for (let i = 0; i < 9; i++) { time += 86_400_000; backup.make() }
   assert.deepEqual([backup.list().length, backup.list().at(-1)], [7, 'backup-2026-12-29.json'])
 
-  createCoins(path.join(data, 'coins.json')).add('1@g.us', ['a@lid'], -150)
+  createCoins(path.join(data, 'coins.json')).add('1@g.us', ['a@lid'], -1500)
   assert.throws(() => restoreBackup(path.join(data, 'coins.json'), data), /not a backup/)
   restoreBackup(path.join(data, 'backups', 'backup-2026-12-29.json'), data)
-  assert.equal(createCoins(path.join(data, 'coins.json')).balance('1@g.us', ['a@lid']), 150)
+  assert.equal(createCoins(path.join(data, 'coins.json')).balance('1@g.us', ['a@lid']), 1500)
   assert.equal(createState(path.join(data, 'state.json')).languageOf('1@g.us'), 'hinglish')
-  assert.equal(JSON.parse(readFileSync(path.join(data, 'lottery.json')))['1@g.us'].pot, 340)
+  assert.equal(JSON.parse(readFileSync(path.join(data, 'lottery.json')))['1@g.us'].pot, 3400)
   assert.ok(existsSync(path.join(data, 'coins.json.before-restore')))
 })
 test('a damaged file is kept aside, and the last daily copy takes its place', () => {
@@ -1607,7 +1607,7 @@ test('a damaged file is kept aside, and the last daily copy takes its place', ()
   let time = new Date('2026-12-20T12:00').getTime()
   const backup = createBackup({ data, now: () => time })
   createState(file('state.json')).addGroup('1@g.us', 'G')
-  createCoins(file('coins.json')).add('1@g.us', ['a@lid'], 50)
+  createCoins(file('coins.json')).add('1@g.us', ['a@lid'], 500)
   backup.make()
   time += 86_400_000
   backup.make()
@@ -1620,7 +1620,7 @@ test('a damaged file is kept aside, and the last daily copy takes its place', ()
     assert.equal(readFileSync(file('state.json.broken'), 'utf8'), content)
   }
   writeFileSync(file('coins.json'), 'x')
-  assert.equal(createCoins(file('coins.json')).balance('1@g.us', ['a@lid']), 150)
+  assert.equal(createCoins(file('coins.json')).balance('1@g.us', ['a@lid']), 1500)
   // There are no copies of this one.
   writeFileSync(file('hangman.json'), 'x')
   assert.deepEqual(openStore(file('hangman.json')).data, {})

@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import { TABOOS } from './content.js'
 
 export const TABOO_MS = 60 * 60_000
-export const FINE = 25, FINE_MIN = 10, FINE_MAX = 100
+export const FINE = 250, FINE_MIN = 100, FINE_MAX = 1000
 /** How many of the words have to come up in a group before one may come again. */
 const REST = 0.7
 

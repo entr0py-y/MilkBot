@@ -8,7 +8,7 @@ import { LINES } from '../src/voice.js'
 const A = ['a@lid', '1@s.whatsapp.net'], B = ['b@lid'], C = ['c@lid']
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
 
-function setup({ coins = 45, draw = async () => Buffer.from('board') } = {}) {
+function setup({ coins = 450, draw = async () => Buffer.from('board') } = {}) {
   const sent = [], edits = [], paid = [], marks = [], timers = [], drawn = []
   const ttt = createTtt({
     say: async (_, content) => { (content.edit ? edits : sent).push(content); return { key: { id: `m${sent.length}` } } },
@@ -39,8 +39,8 @@ test('ttt: only the one who was asked can take it, and every move comes as one s
   ttt.move('g', B, '4')
   await settle()
   await play('253')
-  assert.deepEqual([ttt.isOn('g'), says(), drawn.at(-1).line, drawn.at(-1).turn], [false, LINES.tttWon('@a', 45), [0, 1, 2], null])
-  assert.deepEqual([paid, marks.sort()], [[['a@lid', 45]], ['Asha played:ttt', 'Asha tttWins', 'Asha won:ttt', 'Bo played:ttt']])
+  assert.deepEqual([ttt.isOn('g'), says(), drawn.at(-1).line, drawn.at(-1).turn], [false, LINES.tttWon('@a', 450), [0, 1, 2], null])
+  assert.deepEqual([paid, marks.sort()], [[['a@lid', 450]], ['Asha played:ttt', 'Asha tttWins', 'Asha won:ttt', 'Bo played:ttt']])
   // The empty board and one for each of the five moves. In words there's only the question, how it works and who won.
   assert.deepEqual([sent.filter(({ sticker }) => sticker).length, sent.length], [6, 9])
   assert.match(sent[1].text, /@a starts\. text a number/)
@@ -66,9 +66,9 @@ test('ttt: being too slow loses a game that had really begun, and nothing before
   assert.deepEqual([early.says(), early.paid.length], [LINES.tttLeft('@b', '@a', null), 0])
   const real = setup()
   await real.start()
-  await real.play('1425')
+  await real.play('14250')
   await real.late()
-  assert.deepEqual([real.says(), real.paid], [LINES.tttLeft('@a', '@b', 45), [['b@lid', 45]]])
+  assert.deepEqual([real.says(), real.paid], [LINES.tttLeft('@a', '@b', 450), [['b@lid', 450]]])
   const nobody = setup()
   nobody.ttt.challenge('g', A, 'Asha')
   await settle()

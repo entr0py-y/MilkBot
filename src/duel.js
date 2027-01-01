@@ -1,5 +1,5 @@
-export const DUEL_MIN = 10
-export const DUEL_MAX = 500
+export const DUEL_MIN = 100
+export const DUEL_MAX = 5000
 /** How long a challenge waits for an answer. */
 export const DUEL_WAIT_MS = 2 * 60_000
 

@@ -1,8 +1,10 @@
 import { randomInt } from 'node:crypto'
 import { dayOf } from './activity.js'
 
-export const TICKET = 20
+export const TICKET = 200
 export const MOST_TICKETS = 5
+/** How much of a lost bet goes into the pot. The games only keep a few percent, so a bigger share makes coins out of nothing faster. */
+export const potShare = lost => Math.floor(lost / 4)
 /** How the pot is split between the winners, first first, in percent. Fewer people means fewer winners. */
 const SHARES = { 2: [70, 30], 3: [60, 25, 15], 4: [50, 25, 15, 10], 5: [40, 25, 15, 12, 8] }
 /** The draw is on Sunday evening, in the phone's time. */
@@ -18,7 +20,7 @@ export function nextDraw(at) {
 }
 
 /**
- * A lottery in every group, drawn once a week. Tickets go into the pot, up to a few a day each, and so does half of what people lose on /bet there.
+ * A lottery in every group, drawn once a week. Tickets go into the pot, up to a few a day each, and so does a quarter of what people lose on bets there.
  * Up to three people win, the first one the most. It takes two people with tickets to draw: alone, the ticket money goes back and the rest of the pot waits for next week.
  */
 export function createLottery({ store, coins, random = randomInt, now = Date.now }) {

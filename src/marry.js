@@ -1,7 +1,7 @@
 import { tag } from './fun.js'
 import { LINES } from './voice.js'
 
-const DIVORCE = 200
+const DIVORCE = 2000
 const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim()
 const show = ({ ids, name }) => clean(name) || 'someone'
 

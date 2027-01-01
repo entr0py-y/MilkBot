@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { GIVEN, STOLEN } from './money.js'
+import { GIVEN, LOST, STOLEN } from './money.js'
 import { duration } from './afk.js'
 import { fetchAnimeGif, REACTIONS, SOLO_REACTIONS } from './anime.js'
 import { config } from './config.js'
@@ -54,7 +54,7 @@ const LEADERBOARDS = Object.fromEntries(Object.entries({
   bets: 'bets bet betting better betters gamblers gambler gambling betwins', wins: 'wins win games game all', top: 'messages message yap yappers yapper chat talk',
   'game:flag': 'flag flags flagrace', 'game:whosthat': 'pokeguess whosthat wtp', 'game:zoom': 'zoom', 'game:closest': 'closest nearest',
   'game:math': 'math maths', 'game:scramble': 'scramble unscramble jumble', 'game:hangman': 'hangman hm', 
-  givers: 'givers giver donors generous', thieves: 'thieves thief robbers robber',
+  givers: 'givers giver donors generous', thieves: 'thieves thief robbers robber', losers: 'losers loser lost losses loss lose losing',
   'game:bomb': 'bomb fuse', 'game:imposter': 'imposter impostor undercover', 'game:ttt': 'ttt tictactoe xo', 'game:penalty': 'penalty penalties pen shootout', 'game:horse': 'horse horses horserace derby', 'game:roulette': 'roulette russian russianroulette rr', 'game:crash': 'crash', 'game:draw': 'draw sketch skribbl scribble pictionary', 'game:survive': 'survive survival disaster', 'game:poke': 'poke pokemon'
 }).flatMap(([board, words]) => words.split(' ').map(word => [word, board])))
 export const DOWNLOADS = new Set(['song', 'flac', 'download', 'audio', 'copify', 'score', 'match', 'catchup', 'ask', 'weather'])
@@ -756,6 +756,7 @@ export async function runCommand({ command: { name, word = name, args }, request
       : board === 'bets' ? ['best at betting', '', (stones?.betRanking?.(GLOBAL_TOP) ?? []).map(({ ids, name: who, won, made }) => ({ ids, name: who, count: `${Math.round(won / made * 100)}%`, about: `${won} of ${made}` }))]
       : board === 'givers' ? ['biggest givers', 'coin', stones?.countRanking?.(GIVEN, GLOBAL_TOP) ?? []]
       : board === 'thieves' ? ['biggest thieves', 'coin', stones?.countRanking?.(STOLEN, GLOBAL_TOP) ?? []]
+      : board === 'losers' ? ['biggest losers', 'coin', stones?.countRanking?.(LOST, GLOBAL_TOP) ?? []]
       : board === 'wins' ? ['all game winners', 'win', (stones?.winsRanking?.(null, GLOBAL_TOP) ?? []).map(entry => ({ ...entry, count: entry.total }))]
       : ['biggest yappers', 'message', stones?.countRanking?.('messages', GLOBAL_TOP) ?? []]
     if (!rows.length) return say(game ? LINES.lbNobody(GAME_TITLES[game]) : board === 'bets' ? LINES.lbFewBets(LEAST_BETS) : LINES.lbEmpty)

@@ -6,15 +6,15 @@ import { LINES } from './voice.js'
 export const MOST_BEADS = 8
 /** Everything for sale, in the order of the numbers in shop.jpg. */
 export const ITEMS = [
-  { id: 'lilac', name: 'lilac felt', price: 500, look: { cloth: 'lilac' } },
-  { id: 'mint', name: 'mint felt', price: 500, look: { cloth: 'mint' } },
-  { id: 'gingham', name: 'blue gingham', price: 800, look: { cloth: 'gingham' } },
-  { id: 'lemon', name: 'lemon paper', price: 800, look: { cloth: 'lemon' } },
-  { id: 'midnight', name: 'midnight felt', price: 1500, look: { cloth: 'midnight' } },
-  { id: 'pink tape', name: 'pink tape', price: 150, look: { tape: 'pink' } },
-  { id: 'yellow tape', name: 'yellow tape', price: 150, look: { tape: 'yellow' } },
-  { id: 'green tape', name: 'green tape', price: 150, look: { tape: 'green' } },
-  { id: 'beads', name: 'your word in beads', price: 300 }
+  { id: 'lilac', name: 'lilac felt', price: 5000, look: { cloth: 'lilac' } },
+  { id: 'mint', name: 'mint felt', price: 5000, look: { cloth: 'mint' } },
+  { id: 'gingham', name: 'blue gingham', price: 8000, look: { cloth: 'gingham' } },
+  { id: 'lemon', name: 'lemon paper', price: 8000, look: { cloth: 'lemon' } },
+  { id: 'midnight', name: 'midnight felt', price: 15000, look: { cloth: 'midnight' } },
+  { id: 'pink tape', name: 'pink tape', price: 1500, look: { tape: 'pink' } },
+  { id: 'yellow tape', name: 'yellow tape', price: 1500, look: { tape: 'yellow' } },
+  { id: 'green tape', name: 'green tape', price: 1500, look: { tape: 'green' } },
+  { id: 'beads', name: 'your word in beads', price: 3000 }
 ]
 
 /** /shop. Things stay theirs once bought, only the beads cost something every time. */

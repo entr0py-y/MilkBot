@@ -54,7 +54,7 @@ test('the profile card shows stamps under the list, and empty places without the
 
 function setup(more = () => {}) {
   const stones = stonesOf(), coins = createCoins(path.join(dir, `${Math.random()}-coins.json`))
-  coins.add('g', A, 50), coins.add('g', B, 900), coins.add('other', D, 4000)
+  coins.add('g', A, 500), coins.add('g', B, 9000), coins.add('other', D, 40000)
   stones.mark('g', A, 'Asha', 'words', 2), stones.mark('g', B, 'Bo', 'words'), stones.mark('g', B, 'Bo', 'bombWins', 4), stones.mark('g', A, 'Asha', 'diceTop')
   // Someone who was never in this group.
   stones.mark('other', D, 'Dev', 'words', 5), stones.mark('other', D, 'Dev', 'messages', 120), stones.mark('g', A, 'Asha', 'messages', 30)
@@ -78,7 +78,7 @@ test('/lb shows everyone in every group, for whatever was asked', async () => {
   assert.equal(await run('/lb hangman'), [LINES.lbTitle('hangman winners'), '🥇 Dev *5*', '🥈 Asha *2*', '🥉 Bo *1*', LINES.lbEveryone].join('\n'))
   assert.match(await run('/lb fuse'), /BOMB WINNERS\*\n🥇 Bo \*4\*/)
   assert.equal(await run('/lb zoom'), LINES.lbNobody('zoom'))
-  assert.match(await run('/lb money'), /RICHEST\*\n🥇 Dev \*4,100\*\n🥈 Bo \*1,000\*\n🥉 Asha \*150\*/)
+  assert.match(await run('/lb money'), /RICHEST\*\n🥇 Dev \*41,000\*\n🥈 Bo \*10,000\*\n🥉 Asha \*1,500\*/)
   assert.match(await run('/lb achievements'), /MOST STONES\*[\s\S]*Asha/)
   assert.match(await run('/lb wins'), /ALL GAME WINNERS\*\n🥇 (Dev|Bo) \*5\*\n🥈 (Dev|Bo) \*5\*\n🥉 Asha \*2\*/)
   assert.match(await run('/lb messages'), /BIGGEST YAPPERS\*\n🥇 Dev \*120\*\n🥈 Asha \*30\*/)

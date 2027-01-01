@@ -15,7 +15,7 @@ export const MOST = 10
 const SMALL = 4
 const CLUE_WORDS = 6
 /** For everyone who voted for the imposter when they're caught, and for the imposter when they get away. */
-export const CAUGHT_PRIZE = 45, ESCAPE_PRIZE = 90
+export const CAUGHT_PRIZE = 450, ESCAPE_PRIZE = 900
 /** How many of the pairs have to come up before one may come again. */
 const REST = 0.7
 /** What people say while they think. It isn't a clue. */

@@ -18,17 +18,17 @@ function setup() {
 test('every change to a wallet is written down with the balance after it', () => {
   const { coins, clock, done } = setup()
   try {
-    coins.add('g', A, -20, 'bet lost')
+    coins.add('g', A, -200, 'bet lost')
     clock.time += 60_000
-    coins.add('g', A, 50, 'daily')
+    coins.add('g', A, 500, 'daily')
     coins.add('g', A, 0, 'nothing happened')
     // Nothing is written for a change that didn't happen, like taking more than there is.
-    coins.add('g', B, -500, 'bet lost')
+    coins.add('g', B, -5000, 'bet lost')
     const { balance, entries } = coins.statement('g', A)
-    assert.equal(balance, 130)
-    assert.deepEqual(entries.map(({ amount, balance, why }) => [amount, balance, why]), [[-20, 80, 'bet lost'], [50, 130, 'daily']])
+    assert.equal(balance, 1300)
+    assert.deepEqual(entries.map(({ amount, balance, why }) => [amount, balance, why]), [[-200, 800, 'bet lost'], [500, 1300, 'daily']])
     assert.equal(entries[1].at - entries[0].at, 60_000)
-    assert.deepEqual(coins.statement('g', B).entries.map(({ amount, balance }) => [amount, balance]), [[-100, 0]])
+    assert.deepEqual(coins.statement('g', B).entries.map(({ amount, balance }) => [amount, balance]), [[-1000, 0]])
   } finally { done() }
 })
 
@@ -57,14 +57,14 @@ test('the statement keeps the newest 150 changes, and only the ones asked for', 
 test('/log sends your statement to your own chat, and says what it is', async () => {
   const { coins, done } = setup()
   try {
-    coins.add('g', A, -20, 'bet lost')
+    coins.add('g', A, -200, 'bet lost')
     const sent = [], dms = []
     const log = (args, chat) => playCommands({
       request: { sender: A, name: 'Asha', targets: [] }, args, chatId: 'g', send: async () => {}, say: async text => { sent.push(text) }, chat: { isGroup: false, dm: async (ids, text) => { dms.push([ids, text]); return true }, ...chat },
       activity: { nameOf: () => '' }, coins, mark: () => {}
     }).log()
     await log('')
-    assert.match(sent.at(-1), /🧾 STATEMENT[\s\S]*-20  bet lost  → 80[\s\S]*balance:\* 80/)
+    assert.match(sent.at(-1), /🧾 STATEMENT[\s\S]*-200  bet lost  → 800[\s\S]*balance:\* 800/)
     // In a group the numbers stay out of it: they go to the private chat.
     await log('', { isGroup: true })
     assert.deepEqual([dms.length, sent.at(-1)], [1, LINES.statementSent])

@@ -3,7 +3,7 @@ import { DATA_DIR } from './config.js'
 import { POWERS } from './powers.js'
 import { findPerson, openForEveryone, openStore } from './store.js'
 
-const START = 100
+const START = 1000
 /** How many games a day can pay someone coins. Any more are just for fun. */
 export const PAID_GAMES = 3
 /** A new wallet can't hand out coins for this long, or extra numbers would be free money. */
@@ -128,6 +128,18 @@ export function createCoins(file = path.join(DATA_DIR, 'coins.json'), { now = Da
     statement(group, ids, count = 15) {
       const wallet = find(group, ids)
       return { balance: wallet?.coins ?? START, owes: wallet?.loan?.owes ?? 0, entries: (wallet?.log ?? []).slice(-count) }
+    },
+    /** Lets everyone who already had their /daily or /dice on a day have it once more. A streak neither grows nor breaks, and the dice game gives back the paid game it took. Returns how many people that is. */
+    again(day) {
+      const had = wallets.filter(({ daily, diceDay }) => daily === day || diceDay === day)
+      for (const wallet of had) {
+        if (wallet.daily === day) wallet.again = day
+        if (wallet.diceDay !== day) continue
+        delete wallet.diceDay
+        if (wallet.games?.day === day) wallet.games.count = Math.max(0, (wallet.games.count ?? 0) - 1)
+      }
+      save()
+      return had.length
     },
     /** Small facts next to the coins, like when someone last robbed. */
     get: (group, ids, name) => find(group, ids)?.[name],

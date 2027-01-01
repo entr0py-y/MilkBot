@@ -6,14 +6,14 @@ import { findPerson, openForEveryone } from './store.js'
  * has, come from `lookUp`. Everything else is counted when it happens. Names are only used once.
  */
 export const STONES = [
-  { kind: 'Coins', name: 'Copper', colour: '#c77b4a', needs: 'coins', goal: 500, how: 'have 500 coins' },
-  { kind: 'Coins', name: 'Dragon', colour: '#2fbf71', needs: 'coins', goal: 5000, how: 'have 5000 coins' },
+  { kind: 'Coins', name: 'Copper', colour: '#c77b4a', needs: 'coins', goal: 5000, how: 'have 5000 coins' },
+  { kind: 'Coins', name: 'Dragon', colour: '#2fbf71', needs: 'coins', goal: 50000, how: 'have 50000 coins' },
   { kind: 'Coins', name: 'Ember', colour: '#ff5a36', needs: 'streak', goal: 7, how: 'take /daily 7 days in a row' },
   { kind: 'Coins', name: 'Everflame', colour: '#ff2d6f', needs: 'streak', goal: 30, how: 'take /daily 30 days in a row' },
-  { kind: 'Coins', name: 'Fortune', colour: '#7ddc4a', needs: 'highRoll', goal: 1, how: 'win a bet of 500' },
+  { kind: 'Coins', name: 'Fortune', colour: '#7ddc4a', needs: 'highRoll', goal: 1, how: 'win a bet of 5000' },
   { kind: 'Coins', name: 'Shadow', colour: '#6b5b95', needs: 'robberies', goal: 3, how: 'rob 3 people and get away' },
   { kind: 'Coins', name: 'Dust', colour: '#a39e93', needs: 'broke', goal: 1, how: 'bet until you have nothing left' },
-  { kind: 'Coins', name: 'Tycoon', colour: '#f2c14e', needs: 'coins', goal: 20000, how: 'have 20000 coins' },
+  { kind: 'Coins', name: 'Tycoon', colour: '#f2c14e', needs: 'coins', goal: 200000, how: 'have 200000 coins' },
   { kind: 'Coins', name: 'Gambler', colour: '#e05297', needs: 'betsWon', goal: 25, how: 'win 25 bets' },
   { kind: 'Coins', name: 'Snake Eyes', colour: '#e9c46a', needs: 'diceTop', goal: 1, how: 'climb all the way to 100x in /dice' },
   { kind: 'Coins', name: 'Jailbird', colour: '#8d99ae', needs: 'robFails', goal: 5, how: 'get caught robbing 5 times' },

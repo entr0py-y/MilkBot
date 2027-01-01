@@ -8,9 +8,9 @@ const GUESS_MS = 45_000
 const REST = 0.7
 /** How long someone still hears that they're too late, instead of a chat with the AI. */
 const LATE_MS = 10 * 60_000
-export const WYR_PRIZE = 30
+export const WYR_PRIZE = 300
 /** For the one who was asked, for everyone who got them wrong. The other way round, they'd just tell their friends. */
-const FOOLED = 8
+const FOOLED = 80
 
 const same = (ids, others) => ids.some(id => others.includes(id))
 const wordsIn = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []

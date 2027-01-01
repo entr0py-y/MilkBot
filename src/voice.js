@@ -161,9 +161,9 @@ anime stickers, in weeb mode:
 \`/imposter\` one of you has a different word
 \`/ttt @someone\` tic tac toe, on a sticker
 \`/penalty @someone\` shootout, picked in dm
-\`/horse 100\` back one, winners split
-\`/roulette 100\` last one alive takes the pot
-\`/crash 100\` get out before it crashes
+\`/horse 1000\` back one, winners split
+\`/roulette 1000\` last one alive takes the pot
+\`/crash 1000\` get out before it crashes
 \`/taboo\` a secret word nobody may say
 \`/draw\` draw a word, the others guess
 \`/survive\` text me a plan, i decide who dies
@@ -173,18 +173,18 @@ anime stickers, in weeb mode:
 
   coins: `*🪙 COINS & LEADERBOARDS*
 \`/daily\` free coins every day
-\`/bet 50 up\` up or down, double or nothing
+\`/bet 500 up\` up or down, double or nothing
 \`/dice\` higher or lower, once a day
 \`/rob @someone\` steal coins, can backfire
-\`/duel @someone 100\` dice off, winner takes it
-\`/bounty @someone 100\` for who beats them
-\`/roulette 100\` bet on not getting shot
-\`/crash 100\` it climbs until it doesn't
+\`/duel @someone 1000\` dice off, winner takes it
+\`/bounty @someone 1000\` for who beats them
+\`/roulette 1000\` bet on not getting shot
+\`/crash 1000\` it climbs until it doesn't
 \`/ticket\` weekly lottery, drawn sundays
-\`/match arsenal 50\` bet on football
-\`/give @someone 50\` send them coins
-\`/beg\` broke? 25 coins, once a day
-\`/loan 100\` borrow, pay back in 3 days
+\`/match arsenal 500\` bet on football
+\`/give @someone 500\` send them coins
+\`/beg\` broke? 250 coins, once a day
+\`/loan 1000\` borrow, pay back in 3 days
 \`/coins\` your balance
 \`/log\` your coin statement, in dm
 \`/items\` shields and other power-ups
@@ -194,6 +194,7 @@ anime stickers, in weeb mode:
 \`/lb bets\` who wins most of their bets
 \`/lb givers\` who gave the most coins
 \`/lb thieves\` who robbed the most
+\`/lb losers\` who lost the most coins
 \`/lb hangman\` top winners of one game
 \`/stats @someone\` games won and lost
 > every board: \`/help lb\``,
@@ -272,7 +273,7 @@ const GAME_HELP = {
 > text one letter, or the whole word
 > 6 wrong guesses and he's dead
 > a wrong one means a 10 second break for you
-> 8 🪙 per letter, +45 for finishing the word`,
+> 80 🪙 per letter, +450 for finishing the word`,
   flag: `*🏳️ FLAG RACE*
 \`/flag\` 15 flags, \`/flag quick\` just one
 
@@ -280,8 +281,8 @@ const GAME_HELP = {
 > text the country. first right one scores
 > 22 seconds a flag, a hint comes at 10
 > 3 wrong ones and you're out of that round
-> 🥇 135, 🥈 90, 🥉 45, rest who scored 30
-> quick: no joining, first right one gets 23`,
+> 🥇 1350, 🥈 900, 🥉 450, rest who scored 300
+> quick: no joining, first right one gets 230`,
   pokeguess: `*❓ WHO'S THAT POKÉMON?*
 \`/pokeguess\` or \`/whosthat\`, 15 rounds
 
@@ -289,7 +290,7 @@ const GAME_HELP = {
 > you see a shadow, text the name
 > 22 seconds each, a hint comes at 10
 > 3 wrong ones and you're out of that round
-> 🥇 135, 🥈 90, 🥉 45, rest who scored 30`,
+> 🥇 1350, 🥈 900, 🥉 450, rest who scored 300`,
   zoom: `*🔍 ZOOM*
 \`/zoom\` 10 pokemon, seen from way too close
 
@@ -298,7 +299,7 @@ const GAME_HELP = {
 > it zooms out at 7 seconds and again at 14
 > 22 seconds each
 > 3 wrong ones and you're out of that round
-> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
+> 🥇 900, 🥈 600, 🥉 300, rest who scored 200`,
   scramble: `*🔤 SCRAMBLE*
 \`/scramble\` 10 words with the letters mixed up
 
@@ -307,14 +308,14 @@ const GAME_HELP = {
 > 22 seconds each, a hint comes at 10
 > the words get longer
 > 3 wrong ones and you're out of that word
-> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
+> 🥇 900, 🥈 600, 🥉 300, rest who scored 200`,
   math: `*➗ MATH RACE*
 \`/math\` 10 sums, they get harder
 
 > react to join, 30 seconds
 > first right answer gets the point
 > 3 wrong ones and you're out of that sum
-> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
+> 🥇 900, 🥈 600, 🥉 300, rest who scored 200`,
   closest: `*🎯 CLOSEST*
 \`/closest\` 10 questions, answer with a number
 
@@ -322,14 +323,14 @@ const GAME_HELP = {
 > just text a number. only your first one counts
 > nearest gets 1 point, exactly right gets 2
 > a tie goes to whoever was first
-> 🥇 90, 🥈 60, 🥉 30, rest who scored 20`,
+> 🥇 900, 🥈 600, 🥉 300, rest who scored 200`,
   wyr: `*🤔 WOULD YOU RATHER*
 \`/wyr\` and you're the one being guessed
 
 > pick A or B in dm, don't tell anyone
 > the group gets 45 seconds to guess your pick
-> 30 🪙 for knowing you
-> you get 8 🪙 for everyone who got it wrong`,
+> 300 🪙 for knowing you
+> you get 80 🪙 for everyone who got it wrong`,
   imposter: `*🕵️ IMPOSTER*
 \`/imposter\` starts one, react to join
 \`/imposter go\` don't wait for the full minute
@@ -342,8 +343,8 @@ const GAME_HELP = {
 > 6 words at most. don't say the word itself
 > 2 clues each, only 1 with 5 or more people
 > then vote in the poll, or text their number
-> caught: 45 🪙 if you voted for them
-> got away: 90 🪙 for the imposter
+> caught: 450 🪙 if you voted for them
+> got away: 900 🪙 for the imposter
 > lost your word? text me *word* in dm`,
   ttt: `*⭕ TIC TAC TOE*
 \`/ttt @someone\` asks them
@@ -351,7 +352,7 @@ const GAME_HELP = {
 
 > they react, or say \`/ttt yes\` or \`no\`
 > text 1 to 9 to pick a square
-> three in a row wins 45 🪙, a draw pays nothing
+> three in a row wins 450 🪙, a draw nothing
 > 60 seconds a move, or the other one wins
 > who starts is random
 > only wins that pay coins count for /lb`,
@@ -365,14 +366,14 @@ const GAME_HELP = {
 > same corner is a save, any other is a goal
 > five kicks each, then one more each if level
 > 60 seconds a kick, or the other one wins
-> the winner gets 45 🪙
+> the winner gets 450 🪙
 > only wins that pay coins count for /lb
 `,
   horse: `*🐎 HORSE RACE*
-\`/horse 100\` everyone puts in 100
-\`/horse 100 3\` the same, on horse 3
+\`/horse 1000\` everyone puts in 1000
+\`/horse 1000 3\` the same, on horse 3
 
-> react to join, up to 10 people. 10 to 500
+> react to join, up to 10 people. 100 to 5000
 > react 1️⃣ to 5️⃣ to pick your horse
 > no pick? you get one of the emptiest
 > \`/horse 3\` changes it before they run
@@ -382,10 +383,10 @@ const GAME_HELP = {
 > \`/horse go\` doesn't wait 30 seconds
 `,
   roulette: `*🔫 ROULETTE*
-\`/roulette 100\` everyone puts in 100
-\`/roulette 100 me\` against me, right away
+\`/roulette 1000\` everyone puts in 1000
+\`/roulette 1000 me\` against me, right away
 
-> react to join, up to 6 people. 10 to 500
+> react to join, up to 6 people. 100 to 5000
 > one bullet, six chambers, taking turns
 > text *pull*, or *run* for half your bet back
 > every click, the next pull is riskier
@@ -404,7 +405,7 @@ const GAME_HELP = {
 > then your drawings come here one by one
 > first one to type the word: 3 points
 > after the hint: 2. the artist gets 2 too
-> best three win 90, 60 and 30 🪙 or more
+> best three win 900, 600 and 300 🪙 or more
 > one letter off? i react with fire
 > say your own word and nobody gets points
 > first time? you text me once in dm`,
@@ -419,22 +420,22 @@ const GAME_HELP = {
 > good, clever or funny plans live
 > lazy ones die, and so does "i'm immortal"
 > no plan? you die
-> best plan wins 90 🪙, other survivors get 45`,
+> best plan wins 900 🪙, other survivors get 450`,
   crash: `*🚀 CRASH*
-\`/crash 100\` bets 100, 10 to 500
+\`/crash 1000\` bets 1000, 100 to 5000
 \`/crash go\` takes off early
 
 > it leaves after 30 seconds
-> react to bet the same, or say \`/crash 50\`
+> react to bet the same, or say \`/crash 500\`
 > it climbs: 1.2x, 1.5x, 2x, up to 20x
 > text *out* to take your bet times that
 > still in when it crashes? your bet is gone
-> half of what's lost goes in the lottery pot
+> a quarter of what's lost goes in the pot
 > it gets to 2x a bit under half the time
 > last one out wins, for /lb with 2 or more`,
   taboo: `*🤐 TABOO*
 \`/taboo\` i pick a word you all say a lot
-\`/taboo 50\` sets the fine, 10 to 100
+\`/taboo 500\` sets the fine, 100 to 1000
 
 > it's secret, and it lasts an hour
 > the first one to say it pays the fine
@@ -443,21 +444,21 @@ const GAME_HELP = {
 > commands and forwarded messages don't count
 > \`/taboo stop\` ends it and tells the word`,
   bet: `*🎲 BET*
-\`/bet 50 up\` or \`/bet all down\`
+\`/bet 500 up\` or \`/bet all down\`
 
 > it goes up or down. call it right, you win
 > what you bet. wrong, you lose it
 > you win a bit under half the time
-> max 500 a bet, one every 10 seconds`,
+> max 5000 a bet, one every 10 seconds`,
   dice: `*🎲 DICE*
-\`/dice\` once a day, you start with 30 🪙
+\`/dice\` once a day, you start with 300 🪙
 
 > i roll a die, you guess the next one
 > text *h* for higher or *l* for lower
 > right: 1.5x, 2x, 3x, 5x, 8x, 12x, 20x,
-> 30x, 50x, then 100x (3000 🪙) and done
+> 30x, 50x, then 100x (30000 🪙) and done
 > text *bank* to take the pot whenever
-> wrong: you only keep the 30
+> wrong: you only keep the 300
 > the same number again: nothing lost
 > it's one of your 3 paid games
 > quiet for 3 minutes and i bank it for you`,
@@ -465,10 +466,10 @@ const GAME_HELP = {
 \`/rob @someone\`
 
 > works 40% of the time, or you pay them
-> once an hour, and you both need 50 coins
+> once an hour, and you both need 500 coins
 > only people with at least your coins
 > you can't take more than you have yourself
-> 200 at the very most, 300 with a crowbar
+> 2000 at the very most, 3000 with a crowbar
 > someone who got robbed is safe for an hour
 > people who never played can't be robbed
 > \`/items\` sells shields, a crowbar and more`,
@@ -476,15 +477,15 @@ const GAME_HELP = {
 \`/items\` everything and your coins
 \`/items shield\` or \`/items 1\` buys one
 
-> 🛡️ shield 150: no robbing you for 8h
-> 🐕 guard dog 120: a caught robber pays double
-> 🔧 crowbar 200: 3 robs at 60%, up to 300
-> 🎭 mask 150: get caught twice for free
-> 🍀 charm 400: 3 /bet wins +50%, max 250
-> ☂️ insurance 400: 3 /bet losses half back
-> 🦺 vest 300: one roulette bullet misses
-> 🪂 parachute 300: 2 crashes, half back
-> a rob moves 200 coins at the very most
+> 🛡️ shield 1500: no robbing you for 8h
+> 🐕 guard dog 1200: a caught robber pays double
+> 🔧 crowbar 2000: 3 robs at 60%, up to 3000
+> 🎭 mask 1500: get caught twice for free
+> 🍀 charm 4000: 3 /bet wins +50%, max 2500
+> ☂️ insurance 4000: 3 /bet losses half back
+> 🦺 vest 3000: one roulette bullet misses
+> 🪂 parachute 3000: 2 crashes, half back
+> a rob moves 2000 coins at the very most
 > all but shield and dog: 1 a day
 > you can hold 3 at once
 > used up or over? its slot waits 1 hour
@@ -492,18 +493,18 @@ const GAME_HELP = {
   daily: `*🪙 DAILY*
 \`/daily\` once a day
 
-> 100 coins, +20 per day in a row, max 220
+> 1000 coins, +200 per day in a row, max 2200
 > your first 3 games a day pay on top`,
   duel: `*⚔️ DUEL*
-\`/duel @someone 100\`
+\`/duel @someone 1000\`
 
 > they say \`/duel yes\` or \`no\` in 2 minutes
 > you both roll a die, higher number wins
 > the winner takes the other's coins
-> 10 to 500, and you both need the coins
+> 100 to 5000, and you both need the coins
 > \`/duel cancel\` takes it back`,
   bounty: `*🎯 BOUNTY*
-\`/bounty @someone 100\` coins on their head
+\`/bounty @someone 1000\` coins on their head
 \`/bounty\` who's wanted here
 
 > whoever beats them in a game collects
@@ -517,20 +518,20 @@ const GAME_HELP = {
 > nobody collects in a week? you get it back
 > put as much as you want`,
   loan: `*🏦 LOAN*
-\`/loan 100\` borrow from the bank
-\`/loan pay\` pay it back, or \`/loan pay 50\`
+\`/loan 1000\` borrow from the bank
+\`/loan pay\` pay it back, or \`/loan pay 500\`
 \`/loan\` what you owe, or can borrow
 
 > you pay back 20% more, within 3 days
-> your first one is 50 to 100 coins
-> each one paid in time: 100 more, up to 500
+> your first one is 500 to 1000 coins
+> each one paid in time: 1000 more, up to 5000
 > one at a time, and one a day
 > no giving coins away until it's paid
 > not paid? i take it from your wallet
 > still short? 20% more, and i come every day
 > then your /daily goes to me first too`,
   lottery: `*🎟️ LOTTERY*
-\`/ticket\` or \`/ticket 3\`, 20 coins each
+\`/ticket\` or \`/ticket 3\`, 200 coins each
 \`/lottery\` the pot and your tickets
 
 > up to 5 tickets a day, all week
@@ -538,20 +539,20 @@ const GAME_HELP = {
 > 5 winners: 40, 25, 15, 12 and 8% of the pot
 > fewer of you? fewer winners, same idea
 > more tickets, better odds
-> half of what's lost on /bet goes in the pot
+> a quarter of lost bets goes in the pot
 > alone? you get your coins back`,
   match: `*⚽ MATCH BETS*
 \`/match\` the next matches and what they pay
-\`/match arsenal 50\` on them to win
-\`/match arsenal draw 50\` on a draw
+\`/match arsenal 500\` on them to win
+\`/match arsenal draw 500\` on a draw
 
-> 50 at 2.5x pays 125
-> up to 500, one bet per match
+> 500 at 2.5x pays 1250
+> up to 5000, one bet per match
 > betting closes at kickoff
 > penalties don't count, that's a draw
 > results come to the group by themselves
 > match called off? you get your coins back
-> half of a lost bet goes in the lottery pot`
+> a quarter of a lost bet goes in the pot`
 }
 const GAME_ALIASES = {
   hm: 'hangman', flags: 'flag', whosthat: 'pokeguess', wtp: 'pokeguess', pokeguess: 'pokeguess', nearest: 'closest', maths: 'math', unscramble: 'scramble', jumble: 'scramble', impostor: 'imposter', undercover: 'imposter', tictactoe: 'ttt', xo: 'ttt', horses: 'horse', horserace: 'horse', derby: 'horse', penalties: 'penalty', pen: 'penalty', shootout: 'penalty', russian: 'roulette', russianroulette: 'roulette', rr: 'roulette', banword: 'taboo', bannedword: 'taboo', bounties: 'bounty', loans: 'loan', borrow: 'loan', sketch: 'draw', skribbl: 'draw', skribble: 'draw', scribble: 'draw', pictionary: 'draw', survival: 'survive', disaster: 'survive',
@@ -887,7 +888,7 @@ export const LINES = {
   raceDone: (title, rows) => [title, ...rows.map(({ name, score, paid }, at) => `${['🥇', '🥈', '🥉'][score ? at : 3] ?? `${at + 1}.`} ${name}: *${score}*${paid ? ` (+${paid} 🪙)` : score ? ' (just for fun)' : ''}`)].join('\n'),
   raceNoHelp: "not helping mid race. guess like everyone else",
   winsTitle: '*🏆 ALL-GAME WINNERS*',
-  lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb bets` bets won out of all bets\n`/lb givers` most coins given\n`/lb thieves` most coins robbed\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
+  lbHow: '*🏆 LEADERBOARDS*\n`/lb xp` highest ranks\n`/lb coins` richest\n`/lb stones` most achievements\n`/lb messages` biggest yappers\n`/lb bets` bets won out of all bets\n`/lb givers` most coins given\n`/lb thieves` most coins robbed\n`/lb losers` most coins lost in bets and games\n`/lb wins` all games together\n`/lb hangman` one game\'s winners\n> counts everyone, from every group',
   lbUnknown: word => `no leaderboard for "${word}". try \`/lb coins\`, \`/lb stones\`, \`/lb wins\` or a game like \`/lb hangman\``,
   lbTitle: title => `*🏆 ${title.toUpperCase()}*`,
   lbNobody: game => `nobody has won ${game} yet`,
@@ -1027,19 +1028,19 @@ export const LINES = {
   surviveJoin: 'react to the survive message to join. whoever started it can say `/survive go`',
   surviveOn: "you're all in the middle of a disaster already",
   surviveNone: 'nothing terrible is happening here. `/survive` changes that',
-  crashLobby: ({ bets, stake, seconds, most, open }) => `*🚀 CRASH*\n\nit climbs until it crashes. get out before that and your bet is worth what it shows\n\n${open ? `leaves in ${seconds} seconds. react to this message to bet ${stake} too, or \`/crash 50\` for your own bet. up to ${most} people\n\n` : ''}*in:* ${bets.join(', ')}${open ? '' : `\n${bets.length} on board, no more joining`}`,
+  crashLobby: ({ bets, stake, seconds, most, open }) => `*🚀 CRASH*\n\nit climbs until it crashes. get out before that and your bet is worth what it shows\n\n${open ? `leaves in ${seconds} seconds. react to this message to bet ${stake} too, or \`/crash 500\` for your own bet. up to ${most} people\n\n` : ''}*in:* ${bets.join(', ')}${open ? '' : `\n${bets.length} on board, no more joining`}`,
   crashFlight: (mult, steps, players, mayLeave) => `🚀${'·'.repeat(steps)} *${mult}x*\n\n${players.map(({ name, stake, out }) => out ? `✅ ${name} out at ${out}x` : `🪑 ${name} ${mayLeave ? `${stake} is now ${Math.floor(stake * mult)}` : stake}`).join('\n')}\n\n${mayLeave ? 'text *out* to take it' : 'taking off. text *out* once it climbs'}`,
   crashBoom: mult => mult ? `💥 *CRASHED* right after ${mult}x` : '💥 *CRASHED* on takeoff. rip',
   crashTop: mult => `🌕 *${mult}x.* that's as far as it goes, everyone gets paid`,
   crashEmpty: (mult, isLast) => isLast ? `🪂 everyone's out, and it blew up right after ${mult}x. perfect timing` : `🪂 everyone's out. it would've made it to *${mult}x*`,
   crashOver: (news, rows, toPot) => `${news}\n\n${rows.map(({ who, stake, back, out, gain }) => out ? `✅ ${who} out at ${out}x, +${gain} 🪙` : back ? `🪂 ${who} -${stake - back} 🪙, the parachute saved ${back}` : `❌ ${who} -${stake} 🪙`).join('\n')}${toPot ? `\n> ${toPot} 🪙 of it went into the lottery pot` : ''}`,
   crashPoor: (who, have, min) => `${who}, you only have ${have} 🪙. ${have >= min ? `\`/crash ${have}\` bets what you have` : '`/daily` has some'}`,
-  crashHow: 'how much do you want to bet. like `/crash 100`',
+  crashHow: 'how much do you want to bet. like `/crash 1000`',
   crashRange: (min, max) => `crash is ${min} to ${max} 🪙`,
   crashIn: "you're on it already. whoever started it can say `/crash go`",
   crashNotYours: 'only whoever started it can send it off early',
   crashOn: "it already left. next one's yours",
-  crashNone: 'nothing is flying here. `/crash 100` starts one',
+  crashNone: 'nothing is flying here. `/crash 1000` starts one',
   crashNoStop: "it's in the air. nobody calls it off now",
   tabooStart: ({ letters, fine }) => `*🤐 TABOO*\n\ni picked a word you all say way too much. for the next hour, the first one to say it pays *${fine}* 🪙\n\nhint: ${letters} letters. that's all you get`,
   tabooOn: ({ letters, fine, minutes }) => `there's already a secret word. ${letters} letters, ${fine} 🪙, ${minutes} more ${minutes === 1 ? 'minute' : 'minutes'}`,
@@ -1047,7 +1048,7 @@ export const LINES = {
   tabooSafe: word => `🤐 an hour, and nobody said it. the word was *${word}*. suspicious`,
   tabooStopped: word => `ok, talk normally again. it was *${word}*`,
   tabooNone: 'no secret word here. `/taboo` starts one',
-  tabooHow: (min, max) => `the fine is ${min} to ${max} 🪙, like \`/taboo 50\`. i pick the word`,
+  tabooHow: (min, max) => `the fine is ${min} to ${max} 🪙, like \`/taboo 500\`. i pick the word`,
   rouletteLobby: ({ stake, names, seconds, most, open }) => `*🔫 ROULETTE*\n\n*${stake}* 🪙 each. one bullet, six chambers, and the last one alive takes it all\n\n${open ? `react to this message to put in ${stake} and join, ${seconds} seconds. up to ${most} people\n\n` : ''}*in:* ${names.join(', ')}\n*pot:* ${stake * names.length} 🪙${open ? '' : `\n${names.length} playing, no more joining`}`,
   rouletteStart: pot => `*🔫 ROULETTE*\n*${pot}* 🪙 on the table. one bullet is in`,
   rouletteTurn: (who, left, isMe, back, seconds) => isMe ? (left === 1 ? 'my turn. 1 chamber left. oh' : `my turn. 1 in ${left}. watch this`)
@@ -1063,11 +1064,11 @@ export const LINES = {
   rouletteAlone: (who, stake) => `${who} is the only one left and keeps their ${stake} 🪙. nobody got shot, how boring`,
   rouletteMe: "🏆 i win. it's my gun, what did you expect",
   roulettePoor: (who, have, stake) => `${who}, you have ${have} 🪙 and this table is ${stake}`,
-  rouletteHow: 'how much do you want to bet. like `/roulette 100`, or `/roulette 100 me` to play against me',
+  rouletteHow: 'how much do you want to bet. like `/roulette 1000`, or `/roulette 1000 me` to play against me',
   rouletteRange: (min, max) => `roulette is ${min} to ${max} 🪙`,
   rouletteJoin: 'react to the roulette message to join. whoever started it can say `/roulette go`',
   rouletteOn: "there's already a gun going around. wait for it",
-  rouletteNone: 'no roulette here. `/roulette 100` starts one',
+  rouletteNone: 'no roulette here. `/roulette 1000` starts one',
   rouletteNoStop: "there's a bullet in and coins on the table. nobody leaves until it's over",
   penaltyAsk: (from, to, seconds) => to ? `*⚽ PENALTY*\n${to}, ${from} wants a shootout\nreact to this message to start, ${seconds} seconds\n\n*in:* ${from}` : `*⚽ PENALTY*\n${from} wants a shootout\nfirst one to react to this message is in, ${seconds} seconds\n\n*in:* ${from}`,
   penaltyIn: names => `*⚽ PENALTY*\n\n*in:* ${names.join(', ')}\n${names.length} playing, no more joining`,
@@ -1092,12 +1093,12 @@ export const LINES = {
   horseOver: ({ first, paid, winners, gain, stake }) => `🏁 *horse ${first}* gets there first${paid === first ? '' : `. nobody backed it, so horse ${paid} is the one that counts`}\n\n🏆 ${winners.join(', ')} ${gain ? `${winners.length > 1 ? 'take' : 'takes'} +${gain} 🪙${winners.length > 1 ? ' each' : ''}` : `${winners.length > 1 ? 'get their' : 'gets the'} ${stake} 🪙 back`}`,
   horseAlone: (name, stake) => `nobody else came, so no race. ${name} keeps the ${stake} 🪙`,
   horsePoor: (who, have, stake) => `${who}, you have ${have} 🪙 and this race is ${stake}`,
-  horseHow: 'how much do you want to bet. like `/horse 100`',
+  horseHow: 'how much do you want to bet. like `/horse 1000`',
   horseRange: (min, max) => `a horse race is ${min} to ${max} 🪙`,
   horseIn: "you're in already. `/horse 3` moves you to horse 3",
   horseNotYours: 'only whoever started it can send them off early',
   horseOn: "they're already running. next one's yours",
-  horseNone: 'no horses here. `/horse 100` starts a race',
+  horseNone: 'no horses here. `/horse 1000` starts a race',
   horseNoStop: "they're running. nobody calls it off now",
   tttAsk: (from, to, seconds) => to ? `*⭕ TIC TAC TOE*\n${to}, ${from} wants to play you\nreact to this message to start, ${seconds} seconds\n\n*in:* ${from}` : `*⭕ TIC TAC TOE*\n${from} wants to play\nfirst one to react to this message is in, ${seconds} seconds\n\n*in:* ${from}`,
   tttIn: names => `*⭕ TIC TAC TOE*\n\n*in:* ${names.join(', ')}\n${names.length} playing, no more joining`,
@@ -1122,7 +1123,7 @@ export const LINES = {
 > only the one who's tagged can answer
 > ❌ means wrong, 🔁 means already said, try again
 > the fuse gets shorter every round
-> 8 🪙 per answer, 75 for winning, 30 for beating me`,
+> 80 🪙 per answer, 750 for winning, 300 for beating me`,
   fuseOwner: 'i only play that one with my owner. `/bomb me` is right there though',
   fuseRunning: "that one already started. if i'm in it, i'll play. if not, start a new one and tell me while it's still open",
   fuseNone: "i'm not even playing",
@@ -1254,16 +1255,16 @@ export const LINES = {
   diceNoCoins: "> today's 3 paid games are done, so this one's just for fun. no coins move",
   diceOn: 'your dice game is still going. *h*, *l* or *bank*',
   diceDone: 'you already rolled today. back tomorrow',
-  betHow: 'bet how much, up or down. like `/bet 50 up` or `/bet all down`',
+  betHow: 'bet how much, up or down. like `/bet 500 up` or `/bet all down`',
   betSide: amount => `up or down? like \`/bet ${amount} up\``,
   betResult: (side, line) => `it went *${side}*. ${line}`,
-  matchHow: 'like this: `/match arsenal 50`, or `/match arsenal draw 50`',
+  matchHow: 'like this: `/match arsenal 500`, or `/match arsenal draw 500`',
   matchList: ({ mine, matches, most }) => {
     const yours = mine.map(({ stake, pick, home, away, pays }) => `> ${stake} on ${pick === 'draw' ? `a draw, ${home} v ${away}` : `${pick === 'home' ? home : away}, against ${pick === 'home' ? away : home}`}. pays ${pays}`)
     const next = matches.map(({ league, home, away, odds, when }) => `*${home.name}* ${odds.home}x · draw ${odds.draw}x · *${away.name}* ${odds.away}x\n> ${league}, ${when}`)
-    return ['*⚽ MATCH BETS*', ...(yours.length ? ['your bets:', ...yours, ''] : []), ...(next.length ? [...next, '', '`/match arsenal 50` or `/match arsenal draw 50`', '> any team works: `/match barca`', `> up to ${most} a match, closes at kickoff`] : ['no matches to bet on right now'])].join('\n')
+    return ['*⚽ MATCH BETS*', ...(yours.length ? ['your bets:', ...yours, ''] : []), ...(next.length ? [...next, '', '`/match arsenal 500` or `/match arsenal draw 500`', '> any team works: `/match barca`', `> up to ${most} a match, closes at kickoff`] : ['no matches to bet on right now'])].join('\n')
   },
-  matchOne: ({ league, home, away, odds, when }, team) => `*⚽ ${home.name} v ${away.name}*\n> ${league}, ${when}\n${home.name} ${odds.home}x · draw ${odds.draw}x · ${away.name} ${odds.away}x\n\n\`/match ${team} 50\` or \`/match ${team} draw 50\``,
+  matchOne: ({ league, home, away, odds, when }, team) => `*⚽ ${home.name} v ${away.name}*\n> ${league}, ${when}\n${home.name} ${odds.home}x · draw ${odds.draw}x · ${away.name} ${odds.away}x\n\n\`/match ${team} 500\` or \`/match ${team} draw 500\``,
   matchNone: team => `no match coming up to bet on for "${team}". \`/match\` shows the next ones`,
   matchWhich: names => `which one? ${names.join(', ')}`,
   matchClosed: "too late, it's kicked off",
@@ -1284,27 +1285,27 @@ export const LINES = {
   ],
   loanShow: ({ limit, min, interest }) => `*🏦 THE BANK*\nyou can borrow ${min} to *${limit}* 🪙. like \`/loan ${limit}\`\n> pay back ${interest}% more within 3 days\n> or i come and take it`,
   loanGot: ({ amount, owes, when, balance }) => `🏦 *${amount}* 🪙 for you. you have *${balance}*\n> pay back *${owes}* by ${when}, with \`/loan pay\`\n> or i come and take it myself`,
-  loanOpen: ({ owes, when, late }) => `🏦 you owe *${owes}* 🪙, ${late ? `and you're late. i'm back ${when}` : `due ${when}`}\n> \`/loan pay\` pays it, \`/loan pay 50\` a part of it`,
+  loanOpen: ({ owes, when, late }) => `🏦 you owe *${owes}* 🪙, ${late ? `and you're late. i'm back ${when}` : `due ${when}`}\n> \`/loan pay\` pays it, \`/loan pay 500\` a part of it`,
   loanPaid: ({ paid, owes, balance, limit, isMore }) => owes ? `🏦 got ${paid} 🪙. still *${owes}* to go, and you have ${balance}` : `🏦 paid off, you're free. you have *${balance}* 🪙${isMore ? `\n> on time too. you can borrow up to *${limit}* now` : ''}`,
   loanPayPoor: (owes, have) => `you owe ${owes} 🪙 and have ${have}. ${have ? `\`/loan pay ${have}\` is a start` : 'go win something'}`,
   loanVisit: ({ who, paid, owes, fee }) => owes ? `🏦 ${who}, the bank was here. ${paid ? `i took *${paid}* 🪙` : 'your wallet is empty'} and you still owe *${owes}*${fee ? `, ${fee} of that for being late` : ''}\n> i'm back tomorrow, and your \`/daily\` goes to me first` : `🏦 ${who}, time's up. i took *${paid}* 🪙 from your wallet and we're even`,
   loanGarnish: ({ paid, owes }) => `> ${paid} 🪙 of it went to the bank, ${owes ? `${owes} to go` : "and your loan is paid off"}`,
-  loanHow: 'like this: `/loan 100`, or `/loan pay`',
+  loanHow: 'like this: `/loan 1000`, or `/loan pay`',
   loanMin: min => `at least ${min} 🪙. this is a bank`,
   loanLimit: limit => `i trust you with *${limit}* 🪙 right now. pay one back in time and it's more`,
   loanNew: wait => `your wallet is brand new. ask again in ${wait}`,
   loanToday: 'one loan a day. come back tomorrow',
   loanNone: "you don't owe anything. suspicious",
-  loanFriend: 'loans only come from me. to help someone out: `/give @someone 50`',
+  loanFriend: 'loans only come from me. to help someone out: `/give @someone 500`',
   bountyPlaced: ({ who, by, amount, total }) => `🎯 ${who}, ${by} put *${amount}* 🪙 on your head${total > amount ? `. that makes *${total}*` : ''}\n> whoever beats you in a game gets it`,
   bountyTaken: ({ who, beaten, game, total, share }) => `🎯 *BOUNTY COLLECTED*\n${who.join(', ')} beat ${beaten} in ${game} and ${who.length > 1 ? `split *${total}* 🪙, ${share} each` : `gets *${total}* 🪙`}`,
-  bountyBoard: people => people.length ? `*🎯 WANTED HERE*\n${people.map(({ name, total, by }, at) => `${at + 1}. ${name}, *${total}* 🪙 from ${by.join(', ')}`).join('\n')}\n> beat them in a game and it's yours` : 'nobody is wanted here. `/bounty @someone 100` changes that',
+  bountyBoard: people => people.length ? `*🎯 WANTED HERE*\n${people.map(({ name, total, by }, at) => `${at + 1}. ${name}, *${total}* 🪙 from ${by.join(', ')}`).join('\n')}\n> beat them in a game and it's yours` : 'nobody is wanted here. `/bounty @someone 1000` changes that',
   bountyOver: (name, total) => `🎯 nobody beat ${name} in a week, so ${total} 🪙 went back to whoever put it there. impressive, or they just didn't play`,
-  bountyHow: 'on who, and how much. like `/bounty @someone 100`',
+  bountyHow: 'on who, and how much. like `/bounty @someone 1000`',
   bountyMin: min => `at least ${min} 🪙. nobody gets out of bed for less`,
   bountySelf: "a bounty on yourself. i'm not touching that one",
   bountyMe: "on me? nobody here could collect it",
-  duelHow: 'duel who, for how much. like `/duel @someone 100`',
+  duelHow: 'duel who, for how much. like `/duel @someone 1000`',
   duelSelf: "you can't duel yourself. you'd still lose",
   duelRange: (min, max) => `duels are ${min} to ${max} 🪙`,
   duelTheyPoor: (who, have) => `${who} only has *${have}* 🪙. pick on someone richer`,
@@ -1317,7 +1318,7 @@ export const LINES = {
   duelNo: who => `${who}, they said no. scared, clearly`,
   duelGone: name => `${name} doesn't have the coins anymore. duel's off`,
   duelResult: ({ them, theirs, me, mine, winner, amount, theirTotal, myTotal }) => `⚔️ 🎲 ${them} *${theirs}* · ${me} *${mine}*\n${winner} wins *${amount}* 🪙\n> ${them} has ${theirTotal}, ${me} has ${myTotal}`,
-  lotteryShow: ({ pot, tickets, people, mine, price, most }) => `*🎟️ WEEKLY LOTTERY*\npot: *${pot}* 🪙${tickets ? `, ${tickets} ticket${tickets === 1 ? '' : 's'} from ${people} ${people === 1 ? 'person' : 'people'}` : ''}\nyou have *${mine}* ticket${mine === 1 ? '' : 's'} this week\n\n\`/ticket\` buys one for ${price} 🪙, \`/ticket 3\` buys 3\n> up to ${most} a day, drawn sunday at 10 pm, 3 winners\n> half of what's lost on /bet goes in the pot`,
+  lotteryShow: ({ pot, tickets, people, mine, price, most }) => `*🎟️ WEEKLY LOTTERY*\npot: *${pot}* 🪙${tickets ? `, ${tickets} ticket${tickets === 1 ? '' : 's'} from ${people} ${people === 1 ? 'person' : 'people'}` : ''}\nyou have *${mine}* ticket${mine === 1 ? '' : 's'} this week\n\n\`/ticket\` buys one for ${price} 🪙, \`/ticket 3\` buys 3\n> up to ${most} a day, drawn sunday at 10 pm, 5 winners\n> a quarter of lost bets goes in the pot`,
   ticketHow: most => `how many? like \`/ticket\` or \`/ticket 3\`, up to ${most} a day`,
   ticketMax: (most, left) => left ? `only ${left} more today. ${most} tickets a day max` : `that's your ${most} tickets for today. more tomorrow`,
   ticketPoor: (price, have) => `a ticket is ${price} 🪙. you have *${have}*`,
@@ -1356,41 +1357,41 @@ export const LINES = {
   rules: `*📜 RULES*
 
 *🪙 COINS*
-> everyone starts with 100, same wallet in every group
+> everyone starts with 1000, same wallet in every group
 > your first 3 games a day pay coins,
 > after that they're just for fun
-> /daily once a day, +20 per day in a row, max 220
-> /bet up to 500, one every 10 seconds
-> /match up to 500 a match, closes at kickoff
-> /duel 10 to 500, winner takes it
-> /ticket 20 each, 5 a day, drawn sundays 10 pm
+> /daily once a day, +200 per day in a row, max 2200
+> /bet up to 5000, one every 10 seconds
+> /match up to 5000 a match, closes at kickoff
+> /duel 100 to 5000, winner takes it
+> /ticket 200 each, 5 a day, drawn sundays 10 pm
 > the lottery has 5 winners: 40%, 25%, 15%, 12%, 8%
-> /beg 25 when you're broke, once a day
-> /loan costs 20%, due in 3 days, first one up to 100
+> /beg 250 when you're broke, once a day
+> /loan costs 20%, due in 3 days, first one up to 1000
 > /give as much as you want, no limit
 > a new wallet can't give for 24 hours
 
 *🥷 ROB*
 > works 40% of the time, or you pay them
-> once an hour, and you both need 50 coins
+> once an hour, and you both need 500 coins
 > only people with at least your coins
 > you can't take more than you have yourself
-> 200 at the very most, 300 with a crowbar
+> 2000 at the very most, 3000 with a crowbar
 > someone who got robbed is safe for an hour
 > people who never played can't be robbed
 
 *🎯 BOUNTY*
-> 20 or more on someone's head, it adds up
+> 200 or more on someone's head, it adds up
 > whoever wins a game they played in collects
 > after a week it goes back
 
 *🏳️ FLAG, POKEGUESS & ZOOM*
 > react to join, 1 point each. 15 rounds, zoom has 10
-> 🥇 135, 🥈 90, 🥉 45, everyone else 30
-> zoom: 🥇 90, 🥈 60, 🥉 30, everyone else 20
+> 🥇 1350, 🥈 900, 🥉 450, everyone else 300
+> zoom: 🥇 900, 🥈 600, 🥉 300, everyone else 200
 > 3 or more players: +20% each, up to double
 > 3 wrong ones and you're out of the round
-> /flag quick is one flag, first one gets 23
+> /flag quick is one flag, first one gets 230
 
 *🎯 CLOSEST*
 > react to join, 10 questions, at least 2 people
@@ -1407,39 +1408,39 @@ export const LINES = {
 > same prizes as zoom
 
 *🤔 WYR*
-> 30 if you guess what they picked
-> they get 8 for everyone who got it wrong
+> 300 if you guess what they picked
+> they get 80 for everyone who got it wrong
 
 *🎲 DICE*
-> once a day, you start with 30
+> once a day, you start with 300
 > guess if the next roll is higher or lower
 > 1.5x, 2x, 3x, 5x, 8x, 12x, 20x, 30x, 50x
-> then 100x, that's 3000 coins, and done
-> *bank* whenever you like. wrong: only the 30
+> then 100x, that's 30000 coins, and done
+> *bank* whenever you like. wrong: only the 300
 > the same number again: nothing lost
 
 *💣 BOMB*
 > 2 hearts each, the last one left wins
-> 8 per answer, 75 for winning, 30 for beating me
+> 80 per answer, 750 for winning, 300 for beating me
 > /bomb help for the rest
 
 *🕵️ IMPOSTER*
 > 3 to 10 people, one has a different word
-> caught: 45 for everyone who voted for them
-> got away: 90 for the imposter
+> caught: 450 for everyone who voted for them
+> got away: 900 for the imposter
 
 *⭕ TIC TAC TOE*
-> 45 for winning, nothing for a draw
+> 450 for winning, nothing for a draw
 
 *⚽ PENALTY*
-> 45 for winning, five kicks each
+> 450 for winning, five kicks each
 
 *🐎 HORSE RACE*
-> everyone bets the same, 10 to 500
+> everyone bets the same, 100 to 5000
 > the winning horse's backers split it all
 
 *🔫 ROULETTE*
-> everyone bets the same, 10 to 500
+> everyone bets the same, 100 to 5000
 > last one alive takes it all
 > running gives half back, the rest goes to the lottery
 
@@ -1450,19 +1451,19 @@ export const LINES = {
 
 *🧟 SURVIVE*
 > 2 to 10 people text me a plan, i decide who lives
-> best plan gets 90, the other survivors 45
+> best plan gets 900, the other survivors 450
 
 *🚀 CRASH*
-> bet 10 to 500, everyone their own
+> bet 100 to 5000, everyone their own
 > out in time pays your bet times what it shows
-> too late and it's gone, half of it to the lottery
+> too late and it's gone, a quarter of it to the lottery
 
 *🤐 TABOO*
-> the first to say the secret word pays 25, or the set fine
+> the first to say the secret word pays 250, or the set fine
 > it goes to the lottery
 
 *☠️ HANGMAN*
-> 8 per letter, +45 for finishing the word
+> 80 per letter, +450 for finishing the word
 > wrong letter means a 10 second break
 > i don't help, so don't ask
 
@@ -1571,7 +1572,7 @@ export const LINES = {
     'for a 4 minute voice note', 'for starting plans and vanishing', 'for typing for ages and sending "ok"', 'for laughing at their own joke first',
     'for eating the last slice', 'for "i was asleep" while online', 'for spoiling the ending', 'for owing everyone and forgetting'
   ],
-  giveHow: 'give who. like `/give @someone 50`',
+  giveHow: 'give who. like `/give @someone 500`',
   giveSelf: 'moving coins from one pocket to the other. impressive',
   giveOwes: owes => `you owe the bank ${owes} 🪙. pay that first, with \`/loan pay\``,
   giveNew: wait => `your wallet is brand new. you can give coins in ${wait}`,
@@ -1613,7 +1614,7 @@ export const LINES = {
   robDropped: '> your shield is gone. no robbing from behind it',
   shopNo: 'there is no such number. `/shop` shows everything',
   shopPoor: (name, price, has) => `*${name}* costs ${price} 🪙 and you have *${has}*. go win something`,
-  statement: ({ rows, balance, owes, count }) => `*🧾 STATEMENT*\n${rows.length ? rows.map(({ when, amount, after, why }) => `${when}  ${amount > 0 ? '+' : ''}${amount}  ${why}  → ${after}`).join('\n') : "nothing has moved yet. you start with 100 🪙"}\n\n*balance:* ${balance} 🪙${owes ? `\n*owes the bank:* ${owes} 🪙` : ''}\n> last ${count}. \`/log 40\` for more`,
+  statement: ({ rows, balance, owes, count }) => `*🧾 STATEMENT*\n${rows.length ? rows.map(({ when, amount, after, why }) => `${when}  ${amount > 0 ? '+' : ''}${amount}  ${why}  → ${after}`).join('\n') : "nothing has moved yet. you start with 1000 🪙"}\n\n*balance:* ${balance} 🪙${owes ? `\n*owes the bank:* ${owes} 🪙` : ''}\n> last ${count}. \`/log 40\` for more`,
   statementSent: "sent your statement to your dm",
   shopBought: (name, price, left) => `bought *${name}* for ${price} 🪙, you have *${left}* left. it's on, check \`/profile\``,
   shopOn: name => `*${name}* is on. check \`/profile\``,
@@ -1639,7 +1640,7 @@ export const LINES = {
     rank === 1 && people > 2 ? 'richest one of all. be nice to them.'
       : messages === 0 ? "hasn't said a word all week."
       : messages >= 500 ? 'needs to put the phone down.'
-      : coins < 30 ? 'gambled it all away.'
+      : coins < 300 ? 'gambled it all away.'
       : stones >= 18 ? 'plays way too much.'
       : rank === people && people > 2 ? "poorest one of all. it's rough."
       : messages < 20 ? "quiet. a bit too quiet."

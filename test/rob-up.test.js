@@ -11,10 +11,10 @@ test('you can only rob someone with as many coins as you or more', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'rob-up-test-'))
   try {
     const coins = createCoins(path.join(dir, 'coins.json'))
-    coins.add('g', ['x@lid'], 200)
+    coins.add('g', ['x@lid'], 2000)
     // Opening y's wallet, so they've played.
     coins.add('g', ['y@lid'], 0)
-    // y has 100, x has 300: x can't rob y.
+    // y has 1000, x has 300: x can't rob y.
     const sent = []
     const rob = (sender, targets) => playCommands({
       request: { sender, name: sender[0], targets }, args: '', chatId: 'g', send: async content => { sent.push(content.text ?? content) }, say: async text => { sent.push(text) },
@@ -22,7 +22,7 @@ test('you can only rob someone with as many coins as you or more', async () => {
     }).rob()
     await rob(['x@lid'], ['y@lid'])
     assert.equal(sent.at(-1), LINES.robPoorer)
-    assert.equal(coins.balance('g', ['x@lid']), 300)
-    assert.equal(coins.balance('g', ['y@lid']), 100)
+    assert.equal(coins.balance('g', ['x@lid']), 3000)
+    assert.equal(coins.balance('g', ['y@lid']), 1000)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })

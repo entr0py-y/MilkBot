@@ -1,5 +1,7 @@
 import { matchResult, upcomingMatches } from './football.js'
 import { tag } from './fun.js'
+import { potShare } from './lottery.js'
+import { LOST } from './money.js'
 import { LINES } from './voice.js'
 
 const MINUTE = 60_000
@@ -15,7 +17,7 @@ export const paysOf = (stake, odds) => Math.floor(stake * Math.round(odds * 100)
 
 /**
  * Bets on real football matches. The stake is taken when the bet is made, at the price shown then, and a result pays it back times that price.
- * One bet per person per match, whichever group it was made in. Half of a lost stake goes into that group's lottery.
+ * One bet per person per match, whichever group it was made in. A quarter of a lost stake goes into that group's lottery.
  */
 export function createMatchBets({ store, coins, lottery = null, mark = () => {}, fixtures = upcomingMatches, result = matchResult, now = Date.now }) {
   const data = store.data
@@ -74,7 +76,8 @@ export function createMatchBets({ store, coins, lottery = null, mark = () => {},
                 report.won.push({ ...bet, pays })
               } else {
                 report.lost.push(bet)
-                report.toPot += lottery ? Math.floor(bet.stake / 2) : 0
+                mark(chat, bet.ids, bet.name, LOST, bet.stake)
+                report.toPot += lottery ? potShare(bet.stake) : 0
               }
               if (!isVoid) mark(chat, bet.ids, bet.name, bet.pick === ended.result ? 'betsWon' : 'betsLost')
             }

@@ -3,7 +3,7 @@ import { dayOf } from './activity.js'
 import { LINES } from './voice.js'
 
 /** Every game starts with this much in it, and a wrong guess leaves only this. */
-export const DICE_BASE = 30
+export const DICE_BASE = 300
 /** What the pot is multiplied by after each right guess. The last step ends the game by itself. */
 export const LADDER = [1.5, 2, 3, 5, 8, 12, 20, 30, 50, 100]
 /** Someone who stops answering gets what they had, after this long. */

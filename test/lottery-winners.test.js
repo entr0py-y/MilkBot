@@ -20,8 +20,8 @@ function drawFor(people) {
 
 test('the lottery pays five winners when five people are in it, and the split adds up to the pot', () => {
   const { winners, pot } = drawFor(5)
-  assert.equal(pot, 100)
-  assert.deepEqual(winners.map(({ prize }) => prize), [40, 25, 15, 12, 8])
+  assert.equal(pot, 1000)
+  assert.deepEqual(winners.map(({ prize }) => prize), [400, 250, 150, 120, 80])
   assert.equal(winners.reduce((sum, { prize }) => sum + prize, 0), pot)
 })
 

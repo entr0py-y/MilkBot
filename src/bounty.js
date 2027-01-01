@@ -1,7 +1,7 @@
 import { tag } from './fun.js'
 import { LINES } from './voice.js'
 
-export const BOUNTY_MIN = 20
+export const BOUNTY_MIN = 200
 /** One that nobody collects goes back after a week. */
 export const BOUNTY_MS = 7 * 24 * 60 * 60_000
 /** The game says who won first. */

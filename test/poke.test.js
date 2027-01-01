@@ -159,7 +159,7 @@ test('a journey: starter, rival, catching, learning, evolving, and a restart in 
   assert.ok(p.caught.includes(16) && p.party.length === 2 || p.caught.includes(16))
   assert.ok(p.party.every(({ moves }) => moves.length <= 4))
   assert.deepEqual(poke.ranking().map(({ name, badges }) => [name, badges]), [['Asha', 0]])
-  assert.equal(coins.balance('g', A), 100)
+  assert.equal(coins.balance('g', A), 1000)
 })
 test('a team is a picture, and a number there decides who goes first', async () => {
   const { poke, save, file, make } = setup()
@@ -207,8 +207,8 @@ test('friends fight with copies at one level, one at a time, and walking away lo
   assert.deepEqual([poke.isBusy('g'), Boolean(poke.isInput('g', A, '1')), poke.isInput('g', B, '1')], [true, true, null])
   let turns = 0
   while (poke.isBusy('g') && turns++ < 60) view = await poke.play('g', turns % 2 ? A : B, '1')
-  assert.match(view.text, /🏆 \*Asha\* beat Bo, \+90 🪙/)
-  assert.deepEqual([coins.balance('g', A), coins.balance('g', B)], [190, 100])
+  assert.match(view.text, /🏆 \*Asha\* beat Bo, \+900 🪙/)
+  assert.deepEqual([coins.balance('g', A), coins.balance('g', B)], [1900, 1000])
   // The real teams are untouched.
   assert.equal(JSON.stringify([save('a@lid').party, save('b@lid').party]), before)
 

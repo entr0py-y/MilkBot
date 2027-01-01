@@ -1,10 +1,12 @@
 import { randomInt } from 'node:crypto'
 import { tag } from './fun.js'
+import { potShare } from './lottery.js'
+import { LOST } from './money.js'
 import { leftOf, spend } from './powers.js'
 import { createStakes } from './stakes.js'
 import { LINES } from './voice.js'
 
-export const ROULETTE_MIN = 10, ROULETTE_MAX = 500
+export const ROULETTE_MIN = 100, ROULETTE_MAX = 5000
 export const CHAMBERS = 6
 const MOST = 6
 const LOBBY_MS = 60_000
@@ -103,6 +105,7 @@ export function createRoulette({ store, say, coins, lottery = null, mark = () =>
     stakes.settle(chat, player.ids)
     coins.add(chat, player.ids, back, 'roulette ran away')
     lottery?.feed(chat, game.stake - back)
+    mark(chat, player.ids, player.name, LOST, game.stake - back)
     const news = LINES.rouletteRan(nameOf(player), back, game.stake - back)
     if (alive(game).length === 1) return finish(chat, game, news, player)
     ask(chat, game, news, [player])
@@ -114,9 +117,10 @@ export function createRoulette({ store, say, coins, lottery = null, mark = () =>
     games.delete(chat)
     stakes.settle(chat)
     if (winner.bot) {
-      // Like a lost /bet: half of it comes back to someone. The other half is gone for good.
-      if (dead.length) lottery?.feed(chat, Math.floor(game.stake / 2))
+      // Like a lost /bet: some of it comes back to someone. The rest is gone for good.
+      if (dead.length) lottery?.feed(chat, potShare(game.stake))
     } else coins.add(chat, winner.ids, pot, 'roulette won')
+    for (const { ids, name, bot } of dead) if (!bot) mark(chat, ids, name, LOST, game.stake)
     // Against the bot anyone could play all day, so only games between people count for the boards.
     if (humans.length > 1) {
       for (const { ids, name } of humans) mark(chat, ids, name, 'played:roulette')

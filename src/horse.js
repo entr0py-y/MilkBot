@@ -1,9 +1,10 @@
 import { randomInt } from 'node:crypto'
 import { tag } from './fun.js'
+import { LOST } from './money.js'
 import { createStakes } from './stakes.js'
 import { LINES } from './voice.js'
 
-export const HORSE_MIN = 10, HORSE_MAX = 500
+export const HORSE_MIN = 100, HORSE_MAX = 5000
 export const HORSES = 5
 export const HORSE_LOBBY_MS = 30_000
 /** From one stretch of the race to the next, counted from when everyone can see it. */
@@ -85,6 +86,7 @@ export function createHorse({ store, say, coins, mark = () => {}, beat = () => {
         mark(chat, ids, name, 'played:horse')
         if (horse === paid) for (const what of ['horseWins', 'won:horse']) mark(chat, ids, name, what)
       }
+      for (const { ids, name } of losers) mark(chat, ids, name, LOST, stake)
       beat(chat, 'horse race', winners, losers)
       for (const { ids, name } of losers) if (!coins.balance(chat, ids)) mark(chat, ids, name, 'broke')
     }

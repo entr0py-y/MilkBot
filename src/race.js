@@ -1,12 +1,12 @@
 export const ROUNDS = 15
 /** What each round of a race adds to the prizes, so a longer one pays more. The first three get these, everyone else with a point the last one. */
-const PER_ROUND = [9, 6, 3], TOOK_PART = 2
+const PER_ROUND = [90, 60, 30], TOOK_PART = 20
 /** More players, bigger prizes: +20% for every player past two, up to double. */
 export const prizeScale = players => Math.min(2, Math.max(1, 1 + 0.2 * (players - 2)))
-const roundTo5 = coins => Math.round(coins / 5) * 5
+const roundTo50 = coins => Math.round(coins / 50) * 50
 /** What a race of this many rounds pays with this many players: the first three, and everyone else who scored. */
 export const prizesFor = (players, rounds = ROUNDS) => {
-  const scaled = perRound => roundTo5(perRound * rounds * prizeScale(players))
+  const scaled = perRound => roundTo50(perRound * rounds * prizeScale(players))
   return { prizes: PER_ROUND.map(scaled), tookPart: scaled(TOOK_PART) }
 }
 const JOIN_MS = 30_000

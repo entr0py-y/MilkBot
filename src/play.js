@@ -8,9 +8,9 @@ import { CLOSEST_ROUNDS, inUnits } from './closest.js'
 import { arrowSticker } from './arrow.js'
 import { oneOf, tag } from './fun.js'
 import { personOf, prizesFor, ROUNDS } from './race.js'
-import { GIVEN, STOLEN } from './money.js'
+import { GIVEN, LOST, STOLEN } from './money.js'
 import { DUEL_MAX, DUEL_MIN } from './duel.js'
-import { MOST_TICKETS, TICKET } from './lottery.js'
+import { MOST_TICKETS, potShare, TICKET } from './lottery.js'
 import { MATH_ROUNDS } from './math.js'
 import { SCRAMBLE_ROUNDS } from './scramble.js'
 import { LEAST } from './imposter.js'
@@ -26,24 +26,24 @@ import { LEAST as LEAST_SURVIVING } from './survive.js'
 import { LINES } from './voice.js'
 
 const DAY_MS = 24 * 60 * 60_000
-const DAILY = 100
-const STREAK_BONUS = 20
+const DAILY = 1000
+const STREAK_BONUS = 200
 const MAX_STREAK = 7
 const ROB_EVERY = 60 * 60_000
-const ROB_MIN = 50
+const ROB_MIN = 500
 /** What /shame can throw, by the sign in front of its line. */
 const THROWN = [['tomatoes', '🍅'], ['eggs', '🥚'], ['slippers', '🩴'], ['cake', '🎂']]
-const BET_MAX = 500
+const BET_MAX = 5000
 const BET_EVERY = 10_000
 /** /beg is for people who are broke: under this many coins, once a day. */
-const BEG = 25
+const BEG = 250
 /** How many matches /match lists when no team is named. */
 const MATCHES_LISTED = 6
 const LISTED = 5
-const PER_LETTER = 8
+const PER_LETTER = 80
 export const ZOOM_ROUNDS = 10
-const WORD_BONUS = 45
-export const FLAG_PRIZE = 23
+const WORD_BONUS = 450
+export const FLAG_PRIZE = 230
 export { personOf }
 
 /** What each game in a group is called behind the slash, and which part of the bot runs it. */
@@ -240,7 +240,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (horse.isOn(chatId)) {
         if (!horse.isLobby(chatId)) return say(LINES.horseOn)
         if (/^(?:go|start)$/.test(words[0] ?? '')) return horse.isStarter(chatId, me) || isOwner ? horse.go(chatId) : say(LINES.horseNotYours)
-        // "/horse 3" or "/horse 100 3": the horse is the last number, and the bet is already set.
+        // "/horse 3" or "/horse 1000 3": the horse is the last number, and the bet is already set.
         const picked = words.length && /^[1-5]$/.test(words.at(-1)) ? Number(words.at(-1)) : null
         const stake = horse.stakeOf(chatId)
         if (!horse.isIn(chatId, me) && balance(me) < stake) return say(LINES.horsePoor(who, balance(me), stake))
@@ -432,10 +432,12 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
     daily: inGroup(async ({ me }) => {
       const today = dayOf(now())
       const last = coins.get(chatId, me, 'daily')
-      if (last === today) return say(LINES.dailyDone)
-      const streak = last === dayOf(now() - DAY_MS) ? (coins.get(chatId, me, 'streak') ?? 1) + 1 : 1
+      // A day that was given back counts once for the streak.
+      const isAgain = last === today && coins.get(chatId, me, 'again') === today
+      if (last === today && !isAgain) return say(LINES.dailyDone)
+      const streak = isAgain ? coins.get(chatId, me, 'streak') ?? 1 : last === dayOf(now() - DAY_MS) ? (coins.get(chatId, me, 'streak') ?? 1) + 1 : 1
       const amount = DAILY + (Math.min(streak, MAX_STREAK) - 1) * STREAK_BONUS
-      coins.set(chatId, me, { daily: today, streak })
+      coins.set(chatId, me, { daily: today, streak, again: undefined })
       const total = coins.add(chatId, me, amount, 'daily'), taken = loans.garnish(me, amount)
       await say(LINES.daily(amount, streak, taken?.balance ?? total) + (taken ? `\n${LINES.loanGarnish(taken)}` : ''))
     }),
@@ -445,7 +447,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (!have) return say(LINES.broke)
       const wait = (coins.get(chatId, me, 'betAt') ?? 0) + BET_EVERY - now()
       if (wait > 0) return say(LINES.betWait(Math.ceil(wait / 1000)))
-      // "/bet 50 up", "/bet down all" or "/bet u 50": an amount and a way, either way round.
+      // "/bet 500 up", "/bet down all" or "/bet u 500": an amount and a way, either way round.
       const words = String(args ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
       const sideOf = word => /^(?:u|up|⬆️?|↑)$/u.test(word) ? 'up' : /^(?:d|down|⬇️?|↓)$/u.test(word) ? 'down' : null
       const side = words.map(sideOf).find(Boolean), rest = words.filter(word => !sideOf(word))
@@ -466,16 +468,17 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (won && amount === BET_MAX) mark(chatId, me, request.name, 'highRoll')
       if (!total) mark(chatId, me, request.name, 'broke')
       mark(chatId, me, request.name, won ? 'betsWon' : 'betsLost')
+      if (!won) mark(chatId, me, request.name, LOST, amount - boost)
       // The arrow comes first, then the verdict. The coins are already counted, so a sticker that fails changes nothing.
       const sticker = await arrowSticker(landed).catch(error => { console.error('Could not draw the arrow:', error.message); return null })
-      // Half of a lost bet goes into the group's lottery, so it comes back to someone. The other half is gone for good.
-      const toPot = !won && lottery ? Math.floor((amount - boost) / 2) : 0
+      // Some of a lost bet goes into the group's lottery, so it comes back to someone. The rest is gone for good.
+      const toPot = !won && lottery ? potShare(amount - boost) : 0
       lottery?.feed(chatId, toPot)
       if (sticker) await send({ sticker })
       await say(LINES.betResult(landed, oneOf(won ? LINES.betWon : LINES.betLost)(amount, total)) + (boost ? `\n${LINES[won ? 'betCharm' : 'betInsured'](boost, uses)}` : '') + (toPot ? `\n${LINES.betToPot(toPot)}` : ''))
     }),
 
-    /** Bets on real football matches: "/match" lists them, "/match arsenal 50" or "/match arsenal draw 50" bets. */
+    /** Bets on real football matches: "/match" lists them, "/match arsenal 500" or "/match arsenal draw 500" bets. */
     match: inGroup(async ({ me }) => {
       if (!matchBets) return say(LINES.inDevelopment)
       const words = String(args ?? '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -512,7 +515,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       await say(LINES.matchPlaced({ ...placed.bet, pays: paysOf(stake, placed.bet.odds), when: kickoff(match.at), balance: placed.balance }))
     }),
 
-    /** Coins from the bank: "/loan 100" borrows, "/loan pay" pays it back, or a part of it with a number. */
+    /** Coins from the bank: "/loan 1000" borrows, "/loan pay" pays it back, or a part of it with a number. */
     loan: inGroup(async ({ me }) => {
       if (/@/.test(args)) return say(LINES.loanFriend)
       const loan = loans.of(me), limit = loans.limitOf(me)
@@ -561,6 +564,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         coins.add(chatId, loser, -amount, `duel lost to ${winner === me ? request.name : duel.fromName}`)
         coins.add(chatId, winner, amount, `duel won vs ${winner === me ? duel.fromName : request.name}`)
         mark(chatId, winner, winner === me ? request.name : duel.fromName, 'duelsWon')
+        mark(chatId, loser, loser === me ? request.name : duel.fromName, LOST, amount)
         bounties?.beat(chatId, 'a duel', [{ ids: winner }], [{ ids: loser }])
         return send({ text: LINES.duelResult({ them: tag(from[0]), theirs, me: tag(me[0]), mine, winner: tag(winner[0]), amount, theirTotal: balance(from), myTotal: balance(me) }), mentions: [from[0], me[0]] })
       }
@@ -583,7 +587,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       await send({ text: LINES.duelAsked(tag(them[0]), who, amount), mentions: [them[0]] })
     }),
 
-    /** Coins on someone's head, for whoever beats them. "/bounty" lists them, "/bounty @someone 100" puts some there. */
+    /** Coins on someone's head, for whoever beats them. "/bounty" lists them, "/bounty @someone 1000" puts some there. */
     bounty: inGroup(async ({ idsOf, me }) => {
       if (!bounties) return say(LINES.inDevelopment)
       const amount = Number(/(?:^|\s)(\d{1,9})(?:\s|$)/.exec(args)?.[1] ?? 0)

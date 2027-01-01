@@ -12,7 +12,7 @@ export const NUDGE_MS = 60_000
 export const GAP_MS = 7000
 export const LEAST = 2, MOST = 10
 /** For the best plan, and for everyone else who lives. */
-export const BEST_PRIZE = 90, ALIVE_PRIZE = 45
+export const BEST_PRIZE = 900, ALIVE_PRIZE = 450
 const PLAN_LETTERS = 300, STORY_LETTERS = 260
 /** How many of the disasters have to come up in a group before one may come again. */
 const REST = 0.7

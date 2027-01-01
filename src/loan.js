@@ -1,8 +1,8 @@
 import { dayOf } from './activity.js'
 
-export const LOAN_MIN = 50
+export const LOAN_MIN = 500
 /** The first loan. Every one that's paid back in time allows this much more, up to the most. */
-export const LOAN_STEP = 100, LOAN_MAX = 500
+export const LOAN_STEP = 1000, LOAN_MAX = 5000
 /** What the bank wants on top, in percent. Being late costs the same again on what's still open, once. */
 export const INTEREST = 20
 export const LOAN_MS = 3 * 24 * 60 * 60_000

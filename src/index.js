@@ -50,7 +50,8 @@ import { DOWNLOADS, FOR_ADMINS, MODERATION, readCommand } from './commands.js'
 import { damaged, openStore } from './store.js'
 import { evaluate, isExtraCopy, readMessage, userIds, withoutTag } from './trigger.js'
 import { createStones } from './stones.js'
-import { countOldMoves } from './money.js'
+import { countOldLosses, countOldMoves } from './money.js'
+import { giveDayBack, growSavings } from './tenfold.js'
 import { createTrouble, isBadMedia, isOffline, reasonOf } from './trouble.js'
 import { createUpdate, RESTART } from './update.js'
 import { createVibe } from './vibe.js'
@@ -92,6 +93,9 @@ const crashFile = path.join(DATA_DIR, 'crash.json'), stoppedFile = path.join(DAT
 const leaveNote = message => { try { writeFileSync(crashFile, JSON.stringify({ at: Date.now(), message }), { mode: 0o600 }) } catch { /* A full phone can't take notes either. */ } }
 process.on('uncaughtExceptionMonitor', error => leaveNote(reasonOf(error)))
 
+// Before anything reads a wallet.
+growSavings(DATA_DIR)
+
 const logger = pino({ level: 'error' })
 const pace = createPace()
 const trouble = createTrouble({
@@ -123,6 +127,7 @@ const lore = createLore({ store: openStore(path.join(DATA_DIR, 'lore.json')) })
 // Games against the clock have their own queue, so a slow answer to something else can't make anyone run out of time.
 const sayInGame = (jid, text) => inOrder(`bomb ${jid}`, () => tell(jid, { text }))
 const wyr = createWyr({ say: sayInGame, pay })
+giveDayBack({ coins, dir: DATA_DIR })
 const dice = createDice({ coins, mark: (...about) => mark(...about), announce: sayInGame })
 const lottery = createLottery({ store: openStore(path.join(DATA_DIR, 'lottery.json')), coins }), duels = createDuels()
 const reminders = createReminders({ store: openStore(path.join(DATA_DIR, 'reminders.json')) })
@@ -203,6 +208,7 @@ const stones = createStones({
 })
 // Gives and robs the coin logs still hold, counted once, so the old ones are on /lb givers and /lb thieves too.
 countOldMoves({ coins, stones, marker: path.join(DATA_DIR, 'money-counted') })
+countOldLosses({ coins, stones, marker: path.join(DATA_DIR, 'losses-counted'), waiting: ids => matchBets.of(ids).reduce((sum, { stake }) => sum + stake, 0) })
 {
   const { ran } = stones.totals()
   usage.remember({ ...ran, daily: coins.totals().dailies })

@@ -1,10 +1,12 @@
 import { randomInt } from 'node:crypto'
 import { tag } from './fun.js'
+import { potShare } from './lottery.js'
+import { LOST } from './money.js'
 import { BOOST_MOST, leftOf, spend } from './powers.js'
 import { createStakes } from './stakes.js'
 import { LINES } from './voice.js'
 
-export const CRASH_MIN = 10, CRASH_MAX = 500
+export const CRASH_MIN = 100, CRASH_MAX = 5000
 /** What a bet is worth after each step. The last one lands by itself. */
 export const STEPS = [1.2, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 15, 20]
 /** How much of what's bet comes back in the long run, wherever people get out. Like /bet, a little less than all of it. */
@@ -80,9 +82,10 @@ export function createCrash({ store, say, coins, lottery = null, mark = () => {}
       spend(coins, chat, player.ids, 'parachute')
       coins.add(chat, player.ids, player.back, 'parachute')
     }
-    // Like a lost /bet: half of it comes back to someone.
-    const toPot = lottery ? Math.floor(lost.reduce((sum, { stake, back = 0 }) => sum + stake - back, 0) / 2) : 0
+    // Like a lost /bet: some of it comes back to someone.
+    const toPot = lottery ? potShare(lost.reduce((sum, { stake, back = 0 }) => sum + stake - back, 0)) : 0
     lottery?.feed(chat, toPot)
+    for (const { ids, name, stake, back = 0 } of lost) mark(chat, ids, name, LOST, stake - back)
     // Alone anyone could do this all day, so only flights with other people count for the boards.
     if (players.length > 1) for (const { ids, name, out } of players) {
       mark(chat, ids, name, 'played:crash')

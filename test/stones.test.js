@@ -33,7 +33,7 @@ test('stones are given once, all at once when several are due, and never taken b
   const { stones, make, now, told } = setup()
   assert.deepEqual(stones.mark('g', A, 'Asha', 'diceTop').map(({ name }) => name), ['Snake Eyes'])
   assert.deepEqual(stones.mark('g', A, 'Asha', 'diceTop'), [])
-  Object.assign(now, { dex: 41, badges: 2, coins: 600 })
+  Object.assign(now, { dex: 41, badges: 2, coins: 6000 })
   stones.check('g', ['91@s.whatsapp.net'], 'Asha')
   assert.deepEqual(told, [['Asha', 'Snake Eyes'], ['Asha', 'Copper', 'Pathfinder', 'Wildheart', 'Menagerie']])
   // Spending the coins and a restart change nothing.
@@ -88,14 +88,14 @@ test('the games count what they should', async () => {
 
   let dice = 0
   const bet = async args => { clock.time += 60_000; await playCommands({ request: { sender: A, name: 'Asha' }, args, chatId: 'g', send: async () => {}, say: async () => {}, chat: { isGroup: true, group: async () => ({ people: [A, B] }) }, activity: {}, coins, asked: new Map(), mark, random: () => dice, now: () => clock.time }).bet() }
-  coins.add('g', A, 500 - coins.balance('g', A))
+  coins.add('g', A, 5000 - coins.balance('g', A))
   // Wins and losses are counted for /stats and /shame, next to what earns stones.
-  const earned = () => marks.splice(0).filter(each => !/ (?:betsWon|betsLost)$/.test(each))
-  await bet('499 up')
+  const earned = () => marks.splice(0).filter(each => !/ (?:betsWon|betsLost|lostCoins)$/.test(each))
+  await bet('4990 up')
   assert.deepEqual(earned(), [])
-  await bet('500 u')
+  await bet('5000 u')
   dice = 99
-  coins.add('g', A, 200 - coins.balance('g', A))
+  coins.add('g', A, 2000 - coins.balance('g', A))
   await bet('all down')
   assert.deepEqual(earned(), ['Asha highRoll', 'Asha broke'])
 })
@@ -121,6 +121,6 @@ test('/stones shows them as a picture, as a list, one by one and ranked', async 
   assert.match((await run('', { targets: B })).caption, /BO'S STONES/)
   assert.ok(await stonePicture(stones.of(B)))
   assert.deepEqual([readCommand('/stones').name, readCommand('/stone copper').args], ['stones', 'copper'])
-  assert.match(LINES.stoneNew('Asha', [STONES[0]]), /\*Asha\* found the \*Copper Stone\*\nhave 500 coins/)
+  assert.match(LINES.stoneNew('Asha', [STONES[0]]), /\*Asha\* found the \*Copper Stone\*\nhave 5000 coins/)
   assert.match(LINES.stoneNew('Asha', STONES.slice(0, 2)), /found 2 stones\n\*Copper Stone\*, have/)
 })

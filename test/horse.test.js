@@ -25,7 +25,7 @@ test('everyone on the winning horse splits the pot, and reactions join or pick',
   await run()
   assert.equal(game.isOn('g'), false)
   assert.deepEqual(['a', 'b', 'c'].map(id => coins.balance('g', [id])), [125, 125, 50])
-  assert.ok(marks.includes('a horseWins') && marks.includes('c played:horse') && !marks.includes('c horseWins'))
+  assert.ok(marks.includes('a horseWins') && marks.includes('c played:horse') && marks.includes('c lostCoins') && !marks.includes('a lostCoins') && !marks.includes('c horseWins'))
   assert.equal(beats.length, 1)
   assert.match(sent.at(-1).text, /horse 1\*.*\n\n🏆 @a, @b take \+25 🪙 each/s)
 })

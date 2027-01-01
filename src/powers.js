@@ -4,18 +4,18 @@
  */
 export const HOUR = 60 * 60_000
 /** The most a charm adds to one win, and insurance gives back of one loss. */
-export const BOOST_MOST = 250
+export const BOOST_MOST = 2500
 /** The most one robbery moves, however rich the other one is. With a crowbar it's more. */
-export const ROB_MOST = 200, CROWBAR_MOST = 300
+export const ROB_MOST = 2000, CROWBAR_MOST = 3000
 export const POWERS = [
-  { id: 'shield', name: 'shield', sign: '🛡️', price: 150, lasts: 8 * HOUR, does: "nobody can rob you for 8h" },
-  { id: 'dog', name: 'guard dog', sign: '🐕', price: 120, lasts: 24 * HOUR, does: 'caught robbing you pays double, 24h' },
-  { id: 'crowbar', name: 'crowbar', sign: '🔧', price: 200, uses: 3, daily: true, does: `3 robs: 60% to work, up to 300 coins` },
-  { id: 'mask', name: 'mask', sign: '🎭', price: 150, uses: 2, daily: true, does: 'caught 2 times? you pay nothing' },
-  { id: 'charm', name: 'lucky charm', sign: '🍀', price: 400, uses: 3, daily: true, does: `3 /bet wins pay 50% more, max +${BOOST_MOST}` },
-  { id: 'insurance', name: 'insurance', sign: '☂️', price: 400, uses: 3, daily: true, does: `3 /bet losses give half back, max ${BOOST_MOST}` },
-  { id: 'vest', name: 'vest', sign: '🦺', price: 300, uses: 1, daily: true, does: 'takes one bullet for you in /roulette' },
-  { id: 'parachute', name: 'parachute', sign: '🪂', price: 300, uses: 2, daily: true, does: `2 /crash losses give half back, max ${BOOST_MOST}` }
+  { id: 'shield', name: 'shield', sign: '🛡️', price: 1500, lasts: 8 * HOUR, does: "nobody can rob you for 8h" },
+  { id: 'dog', name: 'guard dog', sign: '🐕', price: 1200, lasts: 24 * HOUR, does: 'caught robbing you pays double, 24h' },
+  { id: 'crowbar', name: 'crowbar', sign: '🔧', price: 2000, uses: 3, daily: true, does: `3 robs: 60% to work, up to ${CROWBAR_MOST} coins` },
+  { id: 'mask', name: 'mask', sign: '🎭', price: 1500, uses: 2, daily: true, does: 'caught 2 times? you pay nothing' },
+  { id: 'charm', name: 'lucky charm', sign: '🍀', price: 4000, uses: 3, daily: true, does: `3 /bet wins pay 50% more, max +${BOOST_MOST}` },
+  { id: 'insurance', name: 'insurance', sign: '☂️', price: 4000, uses: 3, daily: true, does: `3 /bet losses give half back, max ${BOOST_MOST}` },
+  { id: 'vest', name: 'vest', sign: '🦺', price: 3000, uses: 1, daily: true, does: 'takes one bullet for you in /roulette' },
+  { id: 'parachute', name: 'parachute', sign: '🪂', price: 3000, uses: 2, daily: true, does: `2 /crash losses give half back, max ${BOOST_MOST}` }
 ]
 
 export const findPower = word => POWERS.find(({ id, name }) => word === id || word === name)

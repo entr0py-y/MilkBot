@@ -404,12 +404,12 @@ test('15-flag reaction race pays ranking-wise coins and /wins shows all-game lea
     const finalMsg = sent.at(-1)
     assert.match(finalMsg, /FLAG RACE OVER/)
     // Three players: 20% more than the base prizes.
-    assert.match(finalMsg, /🥇 A: \*8\* \(\+160/)
-    assert.match(finalMsg, /🥈 B: \*4\* \(\+110/)
-    assert.match(finalMsg, /🥉 C: \*3\* \(\+55/)
-    assert.equal(coins.balance('g', ['a@lid']), 260)
-    assert.equal(coins.balance('g', ['b@lid']), 210)
-    assert.equal(coins.balance('g', ['c@lid']), 155)
+    assert.match(finalMsg, /🥇 A: \*8\* \(\+1600/)
+    assert.match(finalMsg, /🥈 B: \*4\* \(\+1100/)
+    assert.match(finalMsg, /🥉 C: \*3\* \(\+550/)
+    assert.equal(coins.balance('g', ['a@lid']), 2600)
+    assert.equal(coins.balance('g', ['b@lid']), 2100)
+    assert.equal(coins.balance('g', ['c@lid']), 1550)
 
     // Record other game wins and check /wins overall leaderboard.
     stones.mark('g', ['b@lid'], 'B', 'words')
@@ -497,8 +497,8 @@ test('only one game runs at a time, /cancel stops it, and /pokeguess silhouette 
       for (const fn of timers.splice(0)) await fn()
     }
     assert.match(sent.at(-1).text, /WHO'S THAT POKÉMON\? OVER/)
-    assert.equal(coins.balance('g', ['a@lid']), 235)
-    assert.equal(coins.balance('g', ['b@lid']), 190)
+    assert.equal(coins.balance('g', ['a@lid']), 2350)
+    assert.equal(coins.balance('g', ['b@lid']), 1900)
     assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.whosthat, 1)
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -781,7 +781,7 @@ test('/closest plays from the lobby to the coins, and nobody can change their nu
       await tick(); await tick()
     }
     assert.equal(sent.at(-2), "[10/10] it's *50 bones*\nnobody even tried")
-    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+110 🪙)\n🥈 A: *1* (+70 🪙)\n3. C: *0*')
+    assert.equal(sent.at(-1), '*🏁 CLOSEST OVER*\n🥇 B: *16* (+1100 🪙)\n🥈 A: *1* (+700 🪙)\n3. C: *0*')
     assert.equal(stones.winsRanking([['a@lid'], ['b@lid'], ['c@lid']])[0].games.closest, 1)
     assert.equal(closest.isOn('g'), false)
 
@@ -913,7 +913,7 @@ test('/profile draws every kind of name and number without any text left for the
     assert.deepEqual([width, height], [1080, 1920], name)
   }
   assert.ok(blank.length > 10_000)
-  const numbers = { messages: 50, coins: 100, rank: 2, people: 5, stones: 0 }, lines = [{}, { rank: 1 }, { rank: 5 }, { messages: 0 }, { messages: 5 }, { messages: 900 }, { coins: 3 }, { stones: 30 }].map(change => LINES.profileLine({ ...numbers, ...change }))
+  const numbers = { messages: 50, coins: 1000, rank: 2, people: 5, stones: 0 }, lines = [{}, { rank: 1 }, { rank: 5 }, { messages: 0 }, { messages: 5 }, { messages: 900 }, { coins: 3 }, { stones: 30 }].map(change => LINES.profileLine({ ...numbers, ...change }))
   assert.equal(new Set(lines).size, lines.length)
   // Alone in a group, being the richest and the poorest means nothing.
   assert.equal(LINES.profileLine({ ...numbers, rank: 1, people: 1 }), lines[0])
@@ -981,10 +981,10 @@ test('/marry needs a yes from the right person, only counts in its own group, an
     assert.equal((await run('/marry yes', { who: 2, chatId: 'h' })).text, LINES.married('@a', '@c'))
     assert.deepEqual([people.spouseOf('g', a).name, people.spouseOf('h', a).name, people.isMarried(c)], ['Bo', 'Cy', true])
 
-    assert.equal((await run('/divorce')).text, LINES.divorcePoor(200, 100))
-    coins.add('h', a, 150)
-    assert.equal((await run('/divorce')).text, LINES.divorced('Bo', 200))
-    assert.deepEqual([coins.balance('g', a), people.spouseOf('g', a), people.spouseOf('g', b), people.spouseOf('h', a).name], [50, null, null, 'Cy'])
+    assert.equal((await run('/divorce')).text, LINES.divorcePoor(2000, 1000))
+    coins.add('h', a, 1500)
+    assert.equal((await run('/divorce')).text, LINES.divorced('Bo', 2000))
+    assert.deepEqual([coins.balance('g', a), people.spouseOf('g', a), people.spouseOf('g', b), people.spouseOf('h', a).name], [500, null, null, 'Cy'])
   } finally { clean() }
 })
 
@@ -994,11 +994,11 @@ test('/shop sells looks once, beads every time, and only takes coins for what it
     const { image, caption } = await run('/shop')
     assert.equal((await sharp(image).metadata()).format, 'jpeg')
     for (const [index, { name, price }] of ITEMS.entries()) assert.ok(caption.includes(`*${index + 1}.* ${name} *${price}*`), name)
-    assert.equal((await run('/shop 1')).text, LINES.shopPoor('lilac felt', 500, 100))
+    assert.equal((await run('/shop 1')).text, LINES.shopPoor('lilac felt', 5000, 1000))
     for (const wish of ['0', '10', '-1', '1.5', 'banana', 'constructor']) assert.equal((await run(`/shop ${wish}`)).text, LINES.shopNo, wish)
-    coins.add('g', a, 1900)
-    assert.equal((await run('/shop 1')).text, LINES.shopBought('lilac felt', 500, 1500))
-    assert.equal((await run('/shop pink tape', { chatId: 'h' })).text, LINES.shopBought('pink tape', 150, 1350))
+    coins.add('g', a, 19000)
+    assert.equal((await run('/shop 1')).text, LINES.shopBought('lilac felt', 5000, 15000))
+    assert.equal((await run('/shop pink tape', { chatId: 'h' })).text, LINES.shopBought('pink tape', 1500, 13500))
     assert.equal((await run('/shop 1')).text, LINES.shopOn('lilac felt'))
     assert.match((await run('/shop')).caption, /1\.\* lilac felt ✅[\s\S]*6\.\* pink tape ✅/)
     for (const wish of ['9', '9 a b', '9 waytoolongword', '9 नाम', '9 🔥', 'beads <b>']) assert.equal((await run(`/shop ${wish}`)).text, LINES.beadsHow(8), wish)
@@ -1006,10 +1006,10 @@ test('/shop sells looks once, beads every time, and only takes coins for what it
     assert.equal((await run('/shop 9 nope')).text, LINES.beadsNo)
     world.verdict = 'broken'
     assert.equal((await run('/shop 9 nope')).text, LINES.beadsUnsure)
-    assert.equal(coins.balance('g', a), 1350)
+    assert.equal(coins.balance('g', a), 13500)
     world.verdict = 'ok'
-    assert.equal((await run('/shop 9 asha')).text, LINES.shopBought('your word in beads', 300, 1050))
-    assert.equal((await run('/shop beads ash')).text, LINES.shopBought('your word in beads', 300, 750))
+    assert.equal((await run('/shop 9 asha')).text, LINES.shopBought('your word in beads', 3000, 10500))
+    assert.equal((await run('/shop beads ash')).text, LINES.shopBought('your word in beads', 3000, 7500))
     assert.deepEqual(people.lookOf(a), { cloth: 'lilac', tape: 'pink', beads: 'ASH' })
     assert.equal((await sharp((await run('/profile')).image).metadata()).height, 1920)
     assert.equal((await run('/shop reset')).text, LINES.shopReset)
@@ -1036,14 +1036,14 @@ test('/zoom shows 10 pokemon from up close, zooms out twice, and pays the best',
     const play = args => playCommands({ request: { sender: ['a@lid'], name: 'Asha', targets: [] }, args, chatId: 'g', send, say: text => send({ text }), chat: { isGroup: true, group: async () => ({ people: [['a@lid']], isAdmin: () => false }) }, activity, coins, pokeZoom, mark: (chat, ids, name, what) => marks.push(what) })
     await play('').zoom()
     // Whoever starts it is in right away, and stays in also after taking a reaction back.
-    assert.equal(sent[0].text, LINES.raceIn(LINES.zoomRace.lobby(10, [90, 60, 30]), ['Asha']))
+    assert.equal(sent[0].text, LINES.raceIn(LINES.zoomRace.lobby(10, [900, 600, 300]), ['Asha']))
     pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '🔥')
     pokeZoom.race.reacted('g', ['a@lid'], 'Asha', 'm1', '')
     // The message people react to is changed on the spot, for joining and for leaving. A second emoji changes nothing.
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '👍')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '❤️')
     pokeZoom.race.reacted('g', ['b@lid'], 'Bo', 'm1', '')
-    const lobby = LINES.zoomRace.lobby(10, [90, 60, 30]), edit = { id: 'm1' }
+    const lobby = LINES.zoomRace.lobby(10, [900, 600, 300]), edit = { id: 'm1' }
     assert.deepEqual(sent.splice(1), [['Asha', 'Bo'], ['Asha']].map(names => ({ text: LINES.raceIn(lobby, names), edit })))
     await timers.shift().act()
     await timers.shift().act()
@@ -1057,8 +1057,8 @@ test('/zoom shows 10 pokemon from up close, zooms out twice, and pays the best',
       assert.deepEqual([image, caption.endsWith(`[${round}/10]`)], ['all', true])
     }
     for (const { act } of timers.splice(0)) await act()
-    assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*9\* \(\+90/)
-    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins', 'played:zoom', 'won:zoom'], 190, false])
+    assert.match(sent.at(-1).text, /ZOOM, OVER[\s\S]*Asha: \*9\* \(\+900/)
+    assert.deepEqual([marks, coins.balance('g', ['a@lid']), pokeZoom.isOn('g')], [['zoomWins', 'played:zoom', 'won:zoom'], 1900, false])
   } finally { clean() }
 })
 
@@ -1148,24 +1148,24 @@ test('/give moves only spare coins, /stats counts from now on, and /shame only b
     assert.equal(sent.at(-1), LINES.sheetEmpty('Asha'))
     await command('@b 1', ['b@lid']).give()
     assert.equal(sent.at(-1), LINES.giveNew('1d 0h'))
-    coins.add('g', ['a@lid'], 900)
+    coins.add('g', ['a@lid'], 9000)
     time += 23 * 3_600_000
-    await command('@b 300', ['b@lid']).give()
-    assert.deepEqual([sent.at(-1), coins.balance('g', ['a@lid'])], [LINES.giveNew('1h 0m'), 1000])
+    await command('@b 3000', ['b@lid']).give()
+    assert.deepEqual([sent.at(-1), coins.balance('g', ['a@lid'])], [LINES.giveNew('1h 0m'), 10000])
     time += 3_600_000
-    await command('@b 300', ['b@lid']).give()
-    assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [700, 400])
+    await command('@b 3000', ['b@lid']).give()
+    assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [7000, 4000])
     // No limit a day, only what they have. All of it is fine too.
-    await command('@b 701', ['b@lid']).give()
-    assert.equal(sent.at(-1), LINES.betTooMuch(700))
+    await command('@b 7010', ['b@lid']).give()
+    assert.equal(sent.at(-1), LINES.betTooMuch(7000))
     coins.add('g', ['a@lid'], 5_000_000)
     await command('@b 5000000', ['b@lid']).give()
-    await command('@b 700', ['b@lid']).give()
-    assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [0, 5_001_100])
-    coins.add('g', ['a@lid'], 700)
+    await command('@b 7000', ['b@lid']).give()
+    assert.deepEqual([coins.balance('g', ['a@lid']), coins.balance('g', ['b@lid'])], [0, 5_011_000])
+    coins.add('g', ['a@lid'], 7000)
     await command('@a 5', ['a@lid']).give()
     assert.equal(sent.at(-1), LINES.giveSelf)
-    await command('50 up').bet()
+    await command('500 up').bet()
     await command().stats()
     assert.equal(sent.at(-1), '*GAME STATS*: Asha\nbets: *0 won, 1 lost*')
     await command().shame()
