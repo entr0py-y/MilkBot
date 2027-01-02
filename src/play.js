@@ -684,6 +684,21 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       await send({ text: text + (bitten ? `\n${LINES.robDog}` : '') + (dropped ? `\n${LINES.robDropped}` : ''), mentions: [victim[0]] })
     }),
 
+    /** The owner hands out or takes away coins, as many as they like. Their own number only, like /vibecode. */
+    async money() {
+      if (!chat.isBoss) return say(LINES.ownerOnly)
+      const typed = /(?:^|\s)([+-]?)(\d{1,15})(?=\s|$)/.exec(args.replace(/@\S+/g, ' ').replace(/(?<=\d),(?=\d)/g, ''))
+      if (!typed || !Number(typed[2])) return say(LINES.moneyHow)
+      // Whoever is tagged or replied to. Without anyone it's the owner's own wallet.
+      const { quotedKey, quotedAuthor = [] } = request, id = targets[0] ?? (quotedKey && !quotedKey.fromMe ? quotedAuthor[0] : null)
+      const them = !id ? sender : chat.isGroup ? (await chat.group()).people.find(ids => ids.includes(id)) : null
+      if (!them) return say(LINES.coinsNobody)
+      const takes = typed[1] === '-', before = coins.balance(chatId, them)
+      const after = coins.add(chatId, them, takes ? -Number(typed[2]) : Number(typed[2]), takes ? 'taken by the boss' : 'from the boss')
+      const who = tag(id ?? sender[0])
+      await send({ text: LINES.moneyDone(who, after - before, after), mentions: [id ?? sender[0]] })
+    },
+
     give: inGroup(async ({ idsOf, me }) => {
       const amount = Number(/(?:^|\s)(\d{1,9})(?:\s|$)/.exec(args)?.[1] ?? 0)
       if (!targets.length || !amount) return say(LINES.giveHow)

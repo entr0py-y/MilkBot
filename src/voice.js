@@ -262,6 +262,7 @@ in a dm:
 \`/group g1 unregister\` turns me off there
 \`/update\` updates me from github
 \`/switchoff\` \`/switchon\` turn me off and on
+\`/money @them 500\` gives coins, -500 takes
 \`/vibecode idea\` claude builds it into me
 \`/backup\` saves coins, settings and lore
 \`/mod\` link to the mod page
@@ -432,7 +433,7 @@ const GAME_HELP = {
 
 > it leaves after 30 seconds
 > react to bet the same, or say \`/crash 500\`
-> it climbs: 1.2x, 1.5x, 2x, up to 20x
+> it climbs: 1.2x, 1.5x, 2x, 3x, 6x, 12x, 24x
 > text *out* to take your bet times that
 > still in when it crashes? your bet is gone
 > a quarter of what's lost goes in the pot
@@ -1665,6 +1666,8 @@ football: https://www.espn.com/soccer
     'for a 4 minute voice note', 'for starting plans and vanishing', 'for typing for ages and sending "ok"', 'for laughing at their own joke first',
     'for eating the last slice', 'for "i was asleep" while online', 'for spoiling the ending', 'for owing everyone and forgetting'
   ],
+  moneyHow: 'like `/money @someone 500` to give, `/money @someone -500` to take. without a tag it\'s yours',
+  moneyDone: (who, moved, balance) => `${moved < 0 ? `took ${-moved} 🪙 from` : `gave ${moved} 🪙 to`} ${who}. they have ${balance} 🪙 now`,
   giveHow: 'give who. like `/give @someone 500`',
   giveSelf: 'moving coins from one pocket to the other. impressive',
   giveOwes: owes => `you owe the bank ${owes} 🪙. pay that first, with \`/loan pay\``,

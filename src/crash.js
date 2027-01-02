@@ -8,7 +8,7 @@ import { LINES } from './voice.js'
 
 export const CRASH_MIN = 100, CRASH_MAX = 5000
 /** What a bet is worth after each step. The last one lands by itself. */
-export const STEPS = [1.2, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 15, 20]
+export const STEPS = [1.2, 1.5, 2, 3, 6, 12, 24]
 /** How much of what's bet comes back in the long run, wherever people get out. Like /bet, a little less than all of it. */
 export const RETURNS = 0.96
 const MOST = 10
@@ -19,7 +19,7 @@ const OUT = /^\s*(?:out|cash ?out|cash|bank|jump|nikal|nikalo|bahar)\s*[.!]*\s*$
 
 const same = (ids, others) => ids.some(id => others.includes(id))
 const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
-/** How likely it is to make it to this step from the one before. Getting to 5x happens 0.96 / 5 of the time, so no way of playing is better than another. */
+/** How likely it is to make it to this step from the one before. Getting to 6x happens 0.96 / 6 of the time, so no way of playing is better than another. */
 export const chanceOf = step => step ? STEPS[step - 1] / STEPS[step] : RETURNS / STEPS[0]
 
 /**

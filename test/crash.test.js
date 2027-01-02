@@ -90,15 +90,15 @@ test('/crash: when everyone is out it says how far it would have gone, and the t
   await alone.tick(); await alone.tick()
   assert.equal(alone.crash.move('g', A, 'out'), '✅')
   await settle()
-  assert.match(alone.last(), /would've made it to \*2\.5x\*[\s\S]*out at 1\.2x, \+200/)
+  assert.match(alone.last(), /would've made it to \*3x\*[\s\S]*out at 1\.2x, \+200/)
   assert.deepEqual([alone.has(A), alone.marks], [1200, []])
   await alone.run('crash', '200')
   await alone.tick(); await alone.tick()
   assert.match(alone.last(), /on takeoff\. rip\n\n❌ @a -200/)
   await alone.run('crash', '100')
   for (let step = 0; step <= STEPS.length; step++) await alone.tick()
-  assert.match(alone.last(), /\*20x\.\*[\s\S]*\+1900/)
-  assert.equal(alone.has(A), 1000 + 1900)
+  assert.match(alone.last(), /\*24x\.\*[\s\S]*\+2300/)
+  assert.equal(alone.has(A), 1000 + 2300)
 })
 
 test('/crash: a restart or a call-off gives back what is still in, and no more', async () => {
@@ -119,7 +119,7 @@ test('/crash: a restart or a call-off gives back what is still in, and no more',
 test('/crash: wherever someone gets out, 96% comes back in the long run', () => {
   let reach = 1
   for (const [step, mult] of STEPS.entries()) {
-    assert.ok(chanceOf(step) > 0.6 && chanceOf(step) < 0.9)
+    assert.ok(chanceOf(step) >= 0.5 - 1e-9 && chanceOf(step) < 0.9)
     reach *= chanceOf(step)
     assert.ok(Math.abs(reach * mult - 0.96) < 1e-9)
   }
