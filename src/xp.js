@@ -5,14 +5,14 @@ import { WINS } from './stones.js'
  * for what they had already done, and it can't drift from the records.
  */
 export const RANKS = [
-  { at: 0, emoji: '🍼', name: 'Sippy' },
-  { at: 250, emoji: '🥛', name: 'Milk' },
-  { at: 750, emoji: '🍓', name: 'Strawberry Milk' },
-  { at: 1500, emoji: '🧋', name: 'Milkshake' },
-  { at: 3000, emoji: '🍦', name: 'Soft Serve' },
-  { at: 6000, emoji: '🧈', name: 'Butter' },
-  { at: 12000, emoji: '🧀', name: 'Aged Cheese' },
-  { at: 25000, emoji: '👑', name: 'Milk Lord' }
+  { at: 0, emoji: '🍼', name: 'Sippy', bet: 500 },
+  { at: 250, emoji: '🥛', name: 'Milk', bet: 750 },
+  { at: 750, emoji: '🍓', name: 'Strawberry Milk', bet: 1000 },
+  { at: 1500, emoji: '🧋', name: 'Milkshake', bet: 1500 },
+  { at: 3000, emoji: '🍦', name: 'Soft Serve', bet: 2000 },
+  { at: 6000, emoji: '🧈', name: 'Butter', bet: 3000 },
+  { at: 12000, emoji: '🧀', name: 'Aged Cheese', bet: 4000 },
+  { at: 25000, emoji: '👑', name: 'Milk Lord', bet: 5000 }
 ]
 
 /** The rank for this much XP, and the next one up, or null at the top. */
@@ -62,3 +62,6 @@ export function standingOf({ stones, poke }, ids) {
   const { total, parts } = at < 0 ? xpOf(poke?.progress(ids) ?? {}) : board[at]
   return { total, parts, rank: rankOf(total), place: at < 0 ? null : at + 1, people: board.length }
 }
+
+/** The most someone may put on one game. Their rank decides. Without any records there is no rank to go by. */
+export const betMost = (records, ids) => records.stones?.everyone ? standingOf(records, ids).rank.bet : RANKS.at(-1).bet

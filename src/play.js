@@ -26,6 +26,7 @@ import { LEAST as LEAST_DRAWING } from './sketch.js'
 import { LEAST as LEAST_SURVIVING } from './survive.js'
 import { MOST } from './tomato.js'
 import { LINES } from './voice.js'
+import { betMost } from './xp.js'
 
 const DAY_MS = 24 * 60 * 60_000
 const DAILY = 1000
@@ -59,7 +60,9 @@ export const runningGame = (parts, chatId, except) => Object.keys(GAMES).find(na
 export const stopGame = (parts, chatId, name = runningGame(parts, chatId)) => { if (name) parts[GAMES[name]].stop(chatId) }
 
 /** Games and play money. `random(n)` gives a whole number below n. None of these use the AI. */
-export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, penalty = null, horse = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, mark = () => {}, random = randomInt, now = Date.now }) {
+export function playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble = null, stones, lottery = null, duels = null, matchBets = null, imposter = null, ttt = null, penalty = null, horse = null, roulette = null, crash = null, taboo = null, bounties = null, sketch = null, survive = null, poke = null, mark = () => {}, random = randomInt, now = Date.now }) {
+  /** The most this person may put on a game that takes up to `top`. */
+  const most = (ids, top) => Math.min(top, betMost({ stones, poke }, ids))
   const { sender, targets = [], isOwner } = request, isStop = /^(?:stop|end|quit|cancel)$/i.test(args)
   /** Coin commands are about people in a group, so each gets the group's members first. */
   const inGroup = play => async () => {
@@ -254,6 +257,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         // "/horse 3" or "/horse 1000 3": the horse is the last number, and the bet is already set.
         const picked = words.length && /^[1-5]$/.test(words.at(-1)) ? Number(words.at(-1)) : null
         const stake = horse.stakeOf(chatId)
+        if (!horse.isIn(chatId, me) && stake > most(me, HORSE_MAX)) return say(LINES.betMax(most(me, HORSE_MAX)))
         if (!horse.isIn(chatId, me) && balance(me) < stake) return say(LINES.horsePoor(who, balance(me), stake))
         if (horse.isIn(chatId, me) && !picked) return say(LINES.horseIn)
         return horse.join(chatId, me, who, picked)
@@ -263,9 +267,9 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const have = balance(me)
       if (!have) return say(LINES.broke)
       const [stated = '', number] = words
-      const stake = stated === 'all' ? Math.min(have, HORSE_MAX) : /^\d{1,9}$/.test(stated) ? Number(stated) : 0
+      const stake = stated === 'all' ? Math.min(have, most(me, HORSE_MAX)) : /^\d{1,9}$/.test(stated) ? Number(stated) : 0
       if (!stake) return say(LINES.horseHow)
-      if (stake < HORSE_MIN || stake > HORSE_MAX) return say(LINES.horseRange(HORSE_MIN, HORSE_MAX))
+      if (stake < HORSE_MIN || stake > most(me, HORSE_MAX)) return say(LINES.horseRange(HORSE_MIN, most(me, HORSE_MAX)))
       if (stake > have) return say(LINES.betTooMuch(have))
       horse.open(chatId, me, who, stake, /^[1-5]$/.test(number ?? '') ? Number(number) : null)
     }),
@@ -283,8 +287,8 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const have = balance(me), alone = words.some(word => /^(?:me|bot|solo|alone|you)$/.test(word)) || Boolean(request.tagsMe), stated = words.find(word => word === 'all' || /^\d{1,9}$/.test(word))
       if (!have) return say(LINES.broke)
       if (!stated) return say(LINES.rouletteHow)
-      const stake = stated === 'all' ? Math.min(have, ROULETTE_MAX) : Number(stated)
-      if (stake < ROULETTE_MIN || stake > ROULETTE_MAX) return say(LINES.rouletteRange(ROULETTE_MIN, ROULETTE_MAX))
+      const stake = stated === 'all' ? Math.min(have, most(me, ROULETTE_MAX)) : Number(stated)
+      if (stake < ROULETTE_MIN || stake > most(me, ROULETTE_MAX)) return say(LINES.rouletteRange(ROULETTE_MIN, most(me, ROULETTE_MAX)))
       if (stake > have) return say(LINES.betTooMuch(have))
       roulette.open(chatId, me, who, stake, { alone })
     }),
@@ -327,9 +331,9 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (other) return say(LINES.finishFirst(other))
       const have = balance(me)
       if (!have) return say(LINES.broke)
-      const stake = word === 'all' ? Math.min(have, CRASH_MAX) : /^\d{1,9}$/.test(word) ? Number(word) : 0
+      const stake = word === 'all' ? Math.min(have, most(me, CRASH_MAX)) : /^\d{1,9}$/.test(word) ? Number(word) : 0
       if (!stake) return say(LINES.crashHow)
-      if (stake < CRASH_MIN || stake > CRASH_MAX) return say(LINES.crashRange(CRASH_MIN, CRASH_MAX))
+      if (stake < CRASH_MIN || stake > most(me, CRASH_MAX)) return say(LINES.crashRange(CRASH_MIN, most(me, CRASH_MAX)))
       if (stake > have) return say(LINES.betTooMuch(have))
       crash[isLobby ? 'join' : 'open'](chatId, me, who, stake)
     }),
@@ -462,11 +466,11 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const words = String(args ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
       const sideOf = word => /^(?:u|up|⬆️?|↑)$/u.test(word) ? 'up' : /^(?:d|down|⬇️?|↓)$/u.test(word) ? 'down' : null
       const side = words.map(sideOf).find(Boolean), rest = words.filter(word => !sideOf(word))
-      const amount = rest.length !== 1 ? 0 : rest[0] === 'all' ? Math.min(have, BET_MAX) : /^\d{1,9}$/.test(rest[0]) ? Number(rest[0]) : 0
+      const amount = rest.length !== 1 ? 0 : rest[0] === 'all' ? Math.min(have, most(me, BET_MAX)) : /^\d{1,9}$/.test(rest[0]) ? Number(rest[0]) : 0
       if (!amount) return say(LINES.betHow)
       if (!side) return say(LINES.betSide(rest[0]))
       if (amount > have) return say(LINES.betTooMuch(have))
-      if (amount > BET_MAX) return say(LINES.betMax(BET_MAX))
+      if (amount > most(me, BET_MAX)) return say(LINES.betMax(most(me, BET_MAX)))
       coins.set(chatId, me, { betAt: now() })
       // Slightly under half, or everyone would be rich by Friday.
       const won = random(100) < 48
@@ -516,9 +520,9 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       if (!stated) return say(LINES.matchOne({ ...match, when: kickoff(match.at) }, team.name.toLowerCase()))
       const have = balance(me)
       if (!have) return say(LINES.broke)
-      const stake = stated === 'all' ? Math.min(have, BET_MAX) : Number(stated)
+      const stake = stated === 'all' ? Math.min(have, most(me, BET_MAX)) : Number(stated)
       if (stake > have) return say(LINES.betTooMuch(have))
-      if (stake > BET_MAX) return say(LINES.betMax(BET_MAX))
+      if (stake > most(me, BET_MAX)) return say(LINES.betMax(most(me, BET_MAX)))
       const placed = matchBets.place(chatId, me, request.name, match, onDraw ? 'draw' : side, stake)
       if (placed.error === 'closed') return say(LINES.matchClosed)
       if (placed.error === 'had') return say(LINES.matchHad(placed.bet))
@@ -568,6 +572,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
         // Both may have spent their coins since.
         if (balance(from) < amount) return say(LINES.duelGone(duel.fromName))
         if (balance(me) < amount) return say(LINES.betTooMuch(balance(me)))
+        if (amount > most(me, DUEL_MAX)) return say(LINES.betMax(most(me, DUEL_MAX)))
         let mine, theirs
         do { theirs = random(6) + 1; mine = random(6) + 1 } while (mine === theirs)
         const [winner, loser] = theirs > mine ? [from, me] : [me, from]
@@ -589,7 +594,7 @@ export function playCommands({ request, args, chatId, send, say, chat, activity,
       const them = idsOf(targets[0])
       if (!them) return say(LINES.coinsNobody)
       if (them.some(id => me.includes(id))) return say(LINES.duelSelf)
-      if (amount < DUEL_MIN || amount > DUEL_MAX) return say(LINES.duelRange(DUEL_MIN, DUEL_MAX))
+      if (amount < DUEL_MIN || amount > most(me, DUEL_MAX)) return say(LINES.duelRange(DUEL_MIN, most(me, DUEL_MAX)))
       if (balance(me) < amount) return say(LINES.betTooMuch(balance(me)))
       if (balance(them) < amount) return send({ text: LINES.duelTheyPoor(tag(them[0]), balance(them)), mentions: [them[0]] })
       const asked = duels.challenge(chatId, me, who, them, amount)

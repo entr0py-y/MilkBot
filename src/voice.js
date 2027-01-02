@@ -1059,7 +1059,7 @@ export const LINES = {
   crashOver: (news, rows, toPot) => `${news}\n\n${rows.map(({ who, stake, back, out, gain }) => out ? `✅ ${who} out at ${out}x, +${gain} 🪙` : back ? `🪂 ${who} -${stake - back} 🪙, the parachute saved ${back}` : `❌ ${who} -${stake} 🪙`).join('\n')}${toPot ? `\n> ${toPot} 🪙 of it went into the lottery pot` : ''}`,
   crashPoor: (who, have, min) => `${who}, you only have ${have} 🪙. ${have >= min ? `\`/crash ${have}\` bets what you have` : '`/daily` has some'}`,
   crashHow: 'how much do you want to bet. like `/crash 1000`',
-  crashRange: (min, max) => `crash is ${min} to ${max} 🪙`,
+  crashRange: (min, max) => `crash is ${min} to ${max} 🪙 at your rank`,
   crashIn: "you're on it already. whoever started it can say `/crash go`",
   crashNotYours: 'only whoever started it can send it off early',
   crashOn: "it already left. next one's yours",
@@ -1088,7 +1088,7 @@ export const LINES = {
   rouletteMe: "🏆 i win. it's my gun, what did you expect",
   roulettePoor: (who, have, stake) => `${who}, you have ${have} 🪙 and this table is ${stake}`,
   rouletteHow: 'how much do you want to bet. like `/roulette 1000`, or `/roulette 1000 me` to play against me',
-  rouletteRange: (min, max) => `roulette is ${min} to ${max} 🪙`,
+  rouletteRange: (min, max) => `roulette is ${min} to ${max} 🪙 at your rank`,
   rouletteJoin: 'react to the roulette message to join. whoever started it can say `/roulette go`',
   rouletteOn: "there's already a gun going around. wait for it",
   rouletteNone: 'no roulette here. `/roulette 1000` starts one',
@@ -1117,7 +1117,7 @@ export const LINES = {
   horseAlone: (name, stake) => `nobody else came, so no race. ${name} keeps the ${stake} 🪙`,
   horsePoor: (who, have, stake) => `${who}, you have ${have} 🪙 and this race is ${stake}`,
   horseHow: 'how much do you want to bet. like `/horse 1000`',
-  horseRange: (min, max) => `a horse race is ${min} to ${max} 🪙`,
+  horseRange: (min, max) => `a horse race is ${min} to ${max} 🪙 at your rank`,
   horseIn: "you're in already. `/horse 3` moves you to horse 3",
   horseNotYours: 'only whoever started it can send them off early',
   horseOn: "they're already running. next one's yours",
@@ -1360,7 +1360,7 @@ export const LINES = {
   bountyMe: "on me? nobody here could collect it",
   duelHow: 'duel who, for how much. like `/duel @someone 1000`',
   duelSelf: "you can't duel yourself. you'd still lose",
-  duelRange: (min, max) => `duels are ${min} to ${max} 🪙`,
+  duelRange: (min, max) => `duels are ${min} to ${max} 🪙 at your rank`,
   duelTheyPoor: (who, have) => `${who} only has *${have}* 🪙. pick on someone richer`,
   duelWaiting: 'you already challenged someone. wait for them, or `/duel cancel`',
   duelBusy: "they're already in a duel. try in a bit",
@@ -1378,7 +1378,8 @@ export const LINES = {
   ticketBought: ({ bought, mine, pot, balance, most }) => `🎟️ +${bought} ticket${bought === 1 ? '' : 's'}, you have ${mine} this week\npot is *${pot}* 🪙, drawn sunday at 10 pm. you have *${balance}* left`,
   lotteryWon: ({ winners, pot, tickets }) => `*🎟️ WEEKLY LOTTERY*\n*${pot}* 🪙, ${tickets} tickets\n\n${winners.map(({ who, prize, count }, place) => `${['🥇', '🥈', '🥉'][place]} ${who} wins *${prize}* 🪙 with ${count}`).join('\n')}\n> next week's tickets: \`/ticket\``,
   lotteryAlone: ({ who, refund, pot }) => `*🎟️ LOTTERY*\nonly ${who} bought tickets, so no draw. ${refund} 🪙 back to them${pot ? `\n> the other ${pot} 🪙 stay in for next week` : ''}`,
-  betMax: max => `max bet is ${max}. i'm saving you from yourself`,
+  betMax: max => `max bet at your rank is ${max}. rank up in \`/xp\` to bet more`,
+  stakeOverRank: (who, max) => `${who}, that's over your rank's max bet of ${max} 🪙`,
   betWait: seconds => `breathe. next bet in ${seconds}s`,
   betTooMuch: have => `you only have *${have}* 🪙. this isn't a bank`,
   betWon: [
@@ -1729,10 +1730,11 @@ football: https://www.espn.com/soccer
       `${who}, ${count(total)} xp${place ? `, #${count(place)} of ${count(people)}` : ''}`,
       `${'▓'.repeat(filled)}${'░'.repeat(10 - filled)}${next ? ` ${count(next.at - total)} to ${next.emoji} ${next.name}` : ' the top'}`,
       ...(parts.length ? ['', '*your bot usage so far*', ...parts.map(part => `${part.emoji} ${part.label}: ${count(part.count)} · +${count(part.xp)}`)] : []),
+      `🎲 max bet: ${count(rank.bet)}`,
       '> all ranks: `/xp ranks`'
     ].join('\n')
   },
-  xpRanks: ranks => ['*🪜 RANKS*', ...ranks.map(({ emoji, name, at }) => `${emoji} ${name}: ${at.toLocaleString('en-US')} xp`), '> chat, play and use commands to climb'].join('\n'),
+  xpRanks: ranks => ['*🪜 RANKS*', ...ranks.map(({ emoji, name, at, bet }) => `${emoji} ${name}: ${at.toLocaleString('en-US')} xp, bets up to ${bet.toLocaleString('en-US')}`), '> chat, play and use commands to climb'].join('\n'),
   profileLine: ({ messages, coins, rank, people, stones }) =>
     rank === 1 && people > 2 ? 'richest one of all. be nice to them.'
       : messages === 0 ? "hasn't said a word all week."

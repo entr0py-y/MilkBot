@@ -21,7 +21,7 @@ const clean = name => (name ?? '').replace(/[*_~`]/g, '').trim() || 'someone'
  * When nobody backed the one that came first, the best placed one that someone did back counts, so there's always a winner and every backed horse has the same chance.
  * `say(chat, { text, mentions })` sends something and returns the sent message, or changes an earlier one with `edit: key`.
  */
-export function createHorse({ store, say, coins, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout }) {
+export function createHorse({ store, say, coins, mark = () => {}, beat = () => {}, random = randomInt, later = setTimeout, most = () => Infinity }) {
   const games = new Map(), stakes = createStakes({ store, coins, what: 'horse race' })
   const after = (chat, game, ms, act) => {
     const step = ++game.step
@@ -134,6 +134,10 @@ export function createHorse({ store, say, coins, mark = () => {}, beat = () => {
         game.players = game.players.filter(player => player !== mine)
         stakes.refund(chat, ids)
         change(chat, game.post, poster(game))
+        return true
+      }
+      if (!mine && game.stake > most(ids)) {
+        if (!same(game.told, ids)) { game.told.push(...ids); tell(chat, LINES.stakeOverRank(tag(ids[0]), most(ids)), [{ ids }]).catch(() => null) }
         return true
       }
       const have = mine ? game.stake : coins.balance(chat, ids)

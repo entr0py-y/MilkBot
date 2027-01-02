@@ -58,7 +58,8 @@ test('the next draw is the coming sunday at 10 pm', () => {
   assert.equal(nextDraw(at('2027-01-03T22:00')), at('2027-01-10T22:00'))
 })
 
-test('the page knows the same ranks as the bot', () => assert.deepEqual(SITE_RANKS, RANKS))
+// The page shows no bet limits, so the bot's are left out.
+test('the page knows the same ranks as the bot', () => assert.deepEqual(SITE_RANKS, RANKS.map(({ bet, ...rank }) => rank)))
 
 test('the battery is read where Android allows it', () => {
   const file = path.join(dir, 'capacity')

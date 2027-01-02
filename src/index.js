@@ -65,6 +65,7 @@ import { createHorse } from './horse.js'
 import { createPenalty } from './penalty.js'
 import { createRoulette } from './roulette.js'
 import { createCrash } from './crash.js'
+import { betMost } from './xp.js'
 import { createTaboo } from './taboo.js'
 import { renderTomatoes } from './tomato.js'
 import { createBounties } from './bounty.js'
@@ -159,9 +160,11 @@ const imposter = createImposter({
 })
 const ttt = createTtt({ say: sendInGame, pay, beat, mark: (...about) => mark(...about) })
 const penalty = createPenalty({ say: sendInGame, pay, beat, mark: (...about) => mark(...about), link: () => `https://wa.me/${sock.user.id.split(/[:@]/)[0]}` })
-const horse = createHorse({ store: openStore(path.join(DATA_DIR, 'horse.json')), say: sendInGame, coins, beat, mark: (...about) => mark(...about) })
-const roulette = createRoulette({ store: openStore(path.join(DATA_DIR, 'roulette.json')), say: sendInGame, coins, lottery, beat, mark: (...about) => mark(...about) })
-const crashes = createCrash({ store: openStore(path.join(DATA_DIR, 'crash.json')), say: sendInGame, coins, lottery, beat, mark: (...about) => mark(...about) })
+/** The biggest bet someone's rank allows, for joining a game with a reaction. */
+const mostBet = ids => betMost({ stones, poke }, ids)
+const horse = createHorse({ store: openStore(path.join(DATA_DIR, 'horse.json')), say: sendInGame, coins, most: mostBet, beat, mark: (...about) => mark(...about) })
+const roulette = createRoulette({ store: openStore(path.join(DATA_DIR, 'roulette.json')), say: sendInGame, coins, most: mostBet, lottery, beat, mark: (...about) => mark(...about) })
+const crashes = createCrash({ store: openStore(path.join(DATA_DIR, 'crash.json')), say: sendInGame, coins, most: mostBet, lottery, beat, mark: (...about) => mark(...about) })
 const taboo = createTaboo({ store: openStore(path.join(DATA_DIR, 'taboo.json')), coins, lottery })
 const sketch = createSketch({
   store: openStore(path.join(DATA_DIR, 'draw.json')), page: createDrawPage({ ...config.live, post: createPost() }), draw: data => draw(data),

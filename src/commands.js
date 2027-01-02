@@ -195,7 +195,7 @@ export async function runCommand({ command: { name, word = name, args }, request
 
   const commands = {
     ...funCommands({ request, args, chatId, send, say, chat, state, activity, coins, judgeQuote, postSticker, stones, mark: stones?.mark }),
-    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble, stones, lottery, duels, matchBets, imposter, ttt, penalty, horse, roulette, crash, taboo, bounties, sketch, survive, mark: stones?.mark }),
+    ...playCommands({ request, args, chatId, send, say, chat, activity, coins, hangman, flags, wyr, bomb, pokeGuess, pokeZoom, closest, math, scramble, stones, lottery, duels, matchBets, imposter, ttt, penalty, horse, roulette, crash, taboo, bounties, sketch, survive, poke, mark: stones?.mark }),
     ...loreCommands({ request, args, chatId, say, chat, activity, lore, judgeQuote }),
     ...bombCommands({ request, args, chatId, say, chat, bomb, otherGame: name => runningGame({ hangman, flags, pokeGuess, pokeZoom, closest, math, scramble, wyr, bomb, imposter, ttt, penalty, horse, roulette, crash, sketch, survive }, chatId, name) }),
     ...birthdayCommands({ request, args, chatId, send, say, chat, activity, people }),
